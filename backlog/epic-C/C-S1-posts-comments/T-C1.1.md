@@ -8,8 +8,8 @@
 | Point-bearing | no |
 | Wave | 2 |
 
-**Depends on:** T-A1.4 (S3 media adapter) · **Blocks:** T-C1.2, T-C1.3, T-C1.6
-**Consumes contracts:** CONTRACT-S3 · **Freezes contract:** —
+**Depends on:** T-A1.4 (Blob media adapter) · **Blocks:** T-C1.2, T-C1.3, T-C1.6
+**Consumes contracts:** CONTRACT-BLOB · **Freezes contract:** —
 
 ### Owns (may edit — exclusive)
 - `backend/app/modules/forum/posts` + new `forum_posts` table
@@ -19,10 +19,10 @@
 - `SE4ML_PRD_C_Forum-Moderation.md` §5 (FR-C1), §7 (data model: `forum_posts`), §9 (AC-C1)
 
 ### Build
-**Posts** with title, body, image/video, visible to all clients. Media stored via the S3 adapter (CONTRACT-S3). Persist to a new `forum_posts` table.
+**Posts** with title, body, image/video, visible to all clients. Media stored via the Azure Blob adapter (CONTRACT-BLOB). Persist to a new `forum_posts` table.
 
 ### Definition of Done (acceptance test)
-- **AC-C1 (posts):** posts function and are visible to all clients; media round-trips through S3.
+- **AC-C1 (posts):** posts function and are visible to all clients; media round-trips through Azure Blob (Azurite locally).
 - Tests: integration (create post + media → visible to others).
 
 ### Out of scope

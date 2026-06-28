@@ -20,7 +20,7 @@
 
 ### Build
 The worker pool **scales** (more workers / replicas) and a **semaphore caps concurrent
-model calls** (local: MockLLM concurrency; cloud: Modal). **This task owns the SEM
+model calls** (local: MockLLM concurrency; cloud: vLLM on the Azure T4 GPU VM). **This task owns the SEM
 contract** — Epic C's concurrent moderation (T-C2.2) shares this exact semaphore so
 moderation never starves the document queue. Define the semaphore interface and
 acquisition discipline and write it down.

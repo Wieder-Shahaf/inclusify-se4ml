@@ -19,7 +19,7 @@
 - `SE4ML_PRD_0_Overview.md` §4 (local vs cloud table)
 
 ### Build
-Document the **realized service topology** — edge, stateless backend ×N, db/redis/storage private, MinIO→R2, agent sidecar — and record **Decision A1.1** (nginx's role under Railway). Must match the running compose topology.
+Document the **realized service topology** — edge, stateless backend ×N, db/redis/storage private, Azure Blob (Azurite local), agent sidecar — and record **Decision A1.1** (nginx's role under Azure Container Apps ingress). Must match the running compose topology.
 
 ### Definition of Done (acceptance test)
 - The report contains an accurate service map consistent with the running stack; feeds the final report (T-E3).

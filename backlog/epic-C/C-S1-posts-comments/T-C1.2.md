@@ -9,7 +9,7 @@
 | Wave | 2 |
 
 **Depends on:** T-C1.1 (posts exist) · **Blocks:** T-C1.3, T-C1.6
-**Consumes contracts:** CONTRACT-S3 · **Freezes contract:** —
+**Consumes contracts:** CONTRACT-BLOB · **Freezes contract:** —
 
 ### Owns (may edit — exclusive)
 - `backend/app/modules/forum/comments` + new `forum_comments` table

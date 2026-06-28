@@ -19,7 +19,10 @@
 - `SE4ML_PRD_D_Deployment-CICD.md` §5 (FR-D4/D5), §6 (NFR-D2), §9 (AC-D2/D3/D5)
 
 ### Build
-Verify the app is **public on a domain over HTTPS** and **scales** (Railway replicas observed). Ensure **secrets live only in Railway/Modal env**, never in the repo or its history; add a **secret scan** to CI.
+Verify the app is **public on a domain over HTTPS** (Azure Container Apps ingress, managed
+TLS) and **scales** (Container Apps replicas observed). Ensure **secrets live only in Azure
+Container Apps secrets / GitHub Actions secrets** (incl. the GHCR pull credential), never in
+the repo or its history; add a **secret scan** to CI.
 
 ### Definition of Done (acceptance test)
 - **AC-D2 + AC-D3 + AC-D5:** public HTTPS domain serves the app; scaling replicas increases capacity (observed); a secret scan of repo/history finds no credentials.

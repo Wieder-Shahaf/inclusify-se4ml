@@ -2,6 +2,8 @@
 
 Read-only pass over `/Users/shahafwieder/inclusify` (2026-06-25). Corrects `owns:` paths, tags, and contract interfaces in `index.yaml` and the briefs against the real baseline. **No source code was modified.**
 
+> **rev. 2026-06-28 — Azure alignment.** Reconciled the deploy/storage track to PRD 0 §4 (rev 2026-06-26): SE4ML targets **Azure** (Container Apps + PostgreSQL Flexible Server + Cache for Redis + Blob + T4 vLLM VM); container images from **GHCR** (not ACR). Storage stays on the existing **Azure Blob** module (`CONTRACT-S3` → **`CONTRACT-BLOB`**) — no S3/boto3/MinIO/R2 migration (that is the separate P1/client track). Epic D briefs (T-D2.1–2.4), T-A1.4, and Modal/Railway references across the briefs updated accordingly.
+
 ## Baseline facts (verified)
 - **Git repo ✓** — worktree isolation works; the earlier "git init" prerequisite is moot. Repo already uses Claude Code (`.claude/`, `.planning/` GSD phases, `.claude/worktrees/`, `CLAUDE.md`, `ONBOARDING.md`). Put the SE4ML `backlog/` at repo top-level alongside `.planning/`.
 - **Backend convention:** `backend/app/modules/<x>/` (modules: `admin, analysis, contact, feedback, ingestion, profile`). Cross-cutting in `backend/app/core/` (`config.py`, `redis.py`, `blob_storage.py`). DB layer `backend/app/db/repository.py`. Extra routers in `backend/app/routers/`.
@@ -14,14 +16,14 @@ Read-only pass over `/Users/shahafwieder/inclusify` (2026-06-25). Corrects `owns
 - **Analyze:** `backend/app/modules/analysis/{router,hybrid_detector,llm_client,circuit_breaker,call_metrics}.py`; `pybreaker` present. **`classify_span`/`run_audit` are NOT in this repo** → the audit agent is a separate project; sidecar integration is genuinely greenfield.
 - **Rate limiting:** only an ad-hoc **in-memory per-IP limiter** in `feedback/router.py` (10/min, not cross-replica). No slowapi.
 - **Load testing:** `backend/loadtests/` already uses **Locust** (`locustfile_analyze_*.py`, `locustfile_upload.py`, `fixtures/`) → the queue stress test belongs here.
-- **CI:** `.github/workflows/{ci.yml, deploy.yml, vllm-integration.yml}`. **Deps absent → to add:** `arq`, `boto3`/`minio`, `opentelemetry-*`, `slowapi`. Present: fastapi-users 13, pwdlib[argon2], python-jose, redis 5, asyncpg, httpx, pybreaker, azure-storage-blob, docling/pypdf, pysbd.
+- **CI:** `.github/workflows/{ci.yml, deploy.yml, vllm-integration.yml}`. **Deps absent → to add:** `arq`, `opentelemetry-*`, `slowapi`. (No `boto3`/`minio` — storage stays on `azure-storage-blob`.) Present: fastapi-users 13, pwdlib[argon2], python-jose, redis 5, asyncpg, httpx, pybreaker, azure-storage-blob, docling/pypdf, pysbd.
 
 ## Path / tag corrections applied
 | Task | was → now |
 |---|---|
 | T-A1.2 | `backend/app/config` → `backend/app/core/config.py` |
 | T-A1.3 | `docker-compose.prod.yml` → `docker-compose.yml` (prod profile; already omits data svcs) |
-| T-A1.4 | `.../storage/` → `backend/app/core/storage/` (replaces `core/blob_storage.py`) |
+| T-A1.4 | `.../storage/` (new S3 adapter) → **keep `backend/app/core/blob_storage.py`** (Azure Blob); formalize a port interface, no S3/MinIO migration |
 | T-A3.2 | `.../cors.py` → `backend/app/main.py` (CORS middleware) |
 | T-A3.3 | `.../ratelimit.py` → `backend/app/core/ratelimit.py` + refactor `feedback/router.py` in-memory limiter |
 | T-A3.4 | `.../analyze` → `modules/analysis/circuit_breaker.py` + `router.py` (pybreaker exists) |
@@ -35,8 +37,8 @@ Read-only pass over `/Users/shahafwieder/inclusify` (2026-06-25). Corrects `owns
 | T-B3.1 | `tests/stress/` → `backend/loadtests/locustfile_queue_stress.py` (reuse Locust harness) |
 | T-F1.2 / T-F2.1 / T-F2.2 | `backend/app/.../telemetry/` → `backend/app/core/telemetry/` |
 
-Contract interfaces (S3, RL, AGENT, JOBS, WS, SEM, OTEL) updated to match.
+Contract interfaces (BLOB, RL, AGENT, JOBS, WS, SEM, OTEL) updated to match.
 
 ## Design calls left for build time
 - Whether the queue's `analysis_jobs` should **extend `analysis_runs`** (status already has `queued`/`running`) or be a separate scheduling table — decide in T-B1.1.
-- Staff Q1 (Railway/Modal/R2) and Q2 (moderation model) remain open.
+- Staff Q1 is **resolved → Azure** (Container Apps + PostgreSQL + Cache for Redis + Blob + T4 vLLM VM; GHCR images). Q2 (moderation model) remains open.

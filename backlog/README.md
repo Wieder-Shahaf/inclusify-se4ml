@@ -15,7 +15,7 @@ backlog/
 ## The model (why it's shaped this way)
 
 1. **Epics already existed** — they are PRDs A–E. We added the **Story** layer (a coherent vertical slice one agent can own) and expanded each one-line PRD task into a **self-contained brief**.
-2. **Contract-first, then fan out.** The epics collide on a few shared seams (`ws_manager`, the `analysis_jobs` schema, the `run_audit`/`classify_span` agent interface, the S3 adapter, the rate limiter, the semaphore). These are listed under `contracts:` in `index.yaml`. **Freeze and merge them (Wave 0) before fanning out** — otherwise parallel agents each re-infer them and diverge.
+2. **Contract-first, then fan out.** The epics collide on a few shared seams (`ws_manager`, the `analysis_jobs` schema, the `run_audit`/`classify_span` agent interface, the Azure Blob adapter, the rate limiter, the semaphore). These are listed under `contracts:` in `index.yaml`. **Freeze and merge them (Wave 0) before fanning out** — otherwise parallel agents each re-infer them and diverge.
 3. **Dispatch by wave, isolate by worktree.** `waves:` is a topological grouping of the DAG. Run a wave's tasks in parallel, **one git worktree per agent**, gate the next wave on the prior merging.
 
 ## How an orchestrator consumes `index.yaml`
@@ -40,6 +40,6 @@ All **55 task briefs are present** (Epics A–F), and the `owns:` paths, tags, a
 
 Residual decisions left for build time (not blockers):
 - Whether the queue's `analysis_jobs` extends the existing `analysis_runs` (its `status` already has `queued`/`running`) or is a separate scheduling table — T-B1.1.
-- Staff **Q1** (Railway/Modal/R2 earns the 10) and **Q2** (moderation model) remain open.
+- Staff **Q1** is **resolved → Azure** (Container Apps + PostgreSQL + Cache for Redis + Blob + T4 vLLM VM; images from GHCR). Railway/Modal/R2 is the separate P1/client track, out of SE4ML scope. **Q2** (moderation model) remains open.
 
 To regenerate a brief after editing `index.yaml`, expand its entry through `TEMPLATE.md`.

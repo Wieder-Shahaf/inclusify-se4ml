@@ -19,7 +19,7 @@
 - `SE4ML_PRD_B_Document-Queue.md` §9 (AC-B5 — queue write-up **required**); `SE4ML_PRD_C_Forum-Moderation.md` §13
 
 ### Activity
-Assemble the **final report**: service map (Railway/Modal/R2), the **required** queue algorithm + fairness/scalability justification, moderation + anti-spam design, security/CORS, and the agent-integration note. The queue write-up is explicitly required (the richest quality bucket) and likely part of the extra 10.
+Assemble the **final report**: service map (Azure Container Apps / T4 vLLM VM / Azure Blob, images from GHCR), the **required** queue algorithm + fairness/scalability justification, moderation + anti-spam design, security/CORS, and the agent-integration note. The queue write-up is explicitly required (the richest quality bucket) and likely part of the extra 10.
 
 ### Definition of Done
 - **AC-E3:** the report contains the required queue justification and the moderation/anti-spam section.

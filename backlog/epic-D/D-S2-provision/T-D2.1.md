@@ -1,4 +1,4 @@
-# T-D2.1 — Confirm Q1; provision Railway (app+PG+Redis) + Modal + R2 + domain
+# T-D2.1 — Provision Azure (Container Apps + PostgreSQL + Cache for Redis + Blob + T4 vLLM VM) + domain
 
 | Field | Value |
 |---|---|
@@ -8,21 +8,28 @@
 | Point-bearing | no |
 | Wave | 4 |
 
-**Depends on:** — · **Blocks:** T-D2.2 · **Gate:** staff Q1 answered **and** Epics A–C green locally
+**Depends on:** — · **Blocks:** T-D2.2 · **Gate:** Epics A–C green locally
 **Consumes contracts:** — · **Freezes contract:** —
 
 ### Owns (may edit — exclusive)
-- `infra/` (provisioning config / IaC)
+- `infra/` (provisioning config / IaC; existing `infra/scripts/azure-setup.sh`, `infra/azure/vllm-vm/`)
 
 ### Reads (context to load — and nothing else)
-- `SE4ML_PRD_D_Deployment-CICD.md` §5 (FR-D4), §7, §11 (dep: Q1)
-- `SE4ML_PRD_0_Overview.md` §8 (Q1)
+- `SE4ML_PRD_D_Deployment-CICD.md` §5 (FR-D4), §7, §11
+- `SE4ML_PRD_0_Overview.md` §4 (Azure target — Q1 resolved)
 
 ### Build
-**Confirm staff Q1** (Railway+Modal+R2 earns the full 10). Provision **Railway** (app + managed Postgres + Redis), the **Modal** GPU endpoint target, the **R2** bucket + S3 credentials, and a **domain**. ⚠️ Hard gate: do not start until A–C are green locally and Q1 is answered (else fall back to CI-only, banking 5).
+Staff **Q1 is resolved**: SE4ML deploys to the **Azure** stack the brief offered (PRD 0 §4, §8).
+Provision **Azure Container Apps** (backend + frontend, in a resource group),
+**Azure Database for PostgreSQL — Flexible Server**, **Azure Cache for Redis**, an **Azure
+Blob Storage** account/container, and the **T4 GPU VM** running vLLM (systemd unit in
+`infra/azure/vllm-vm/`). Container images are pulled from **GHCR** (`ghcr.io`), so configure
+the Container Apps **registry credentials for GHCR** (no ACR). Map a **domain** to the
+Container Apps ingress (managed TLS). Reuse `infra/scripts/azure-setup.sh`. ⚠️ Hard gate: do
+not start until A–C are green locally (else fall back to CI-only, banking 5).
 
 ### Definition of Done (acceptance test)
-- **AC-D2 (provisioning half):** the platform resources exist and are reachable.
+- **AC-D2 (provisioning half):** the Azure resources exist and are reachable; Container Apps can pull from GHCR.
 
 ### Out of scope
-Deploy wiring (T-D2.2), auto-deploy (T-D2.3).
+Deploy wiring (T-D2.2), auto-deploy (T-D2.3). Any Railway/Modal/R2 path (separate P1 client track).

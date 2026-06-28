@@ -20,11 +20,11 @@
 - `SE4ML_PRD_0_Overview.md` §4 (architecture table)
 
 ### Build
-Add an nginx reverse-proxy as the **only public entry**; internal services (db/redis/storage) are not publicly reachable. **Record Decision A1.1** in the report: nginx as an internal `limit_req` layer vs. relying on Railway's edge in cloud. This task **freezes CONTRACT-TOPO** — Epic B worker scaling (T-B2.4) and Epic D deploy (T-D2.2) build on the "single edge + stateless backend" shape, so define it here.
+Add an nginx reverse-proxy as the **only public entry**; internal services (db/redis/storage) are not publicly reachable. **Record Decision A1.1** in the report: nginx as an internal `limit_req` layer vs. relying on Azure Container Apps ingress in cloud. This task **freezes CONTRACT-TOPO** — Epic B worker scaling (T-B2.4) and Epic D deploy (T-D2.2) build on the "single edge + stateless backend" shape, so define it here.
 
 ### Definition of Done (acceptance test)
 - **AC-A1 (entry half):** `docker compose up --scale backend=3` serves through one public entry; internal ports not exposed.
 - Tests: compose smoke test asserting only the edge port is reachable.
 
 ### Out of scope
-Statelessness (T-A1.2), prod-profile port hiding (T-A1.3), the S3 adapter (T-A1.4).
+Statelessness (T-A1.2), prod-profile port hiding (T-A1.3), the Blob adapter (T-A1.4).

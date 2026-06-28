@@ -21,7 +21,7 @@
 - `SE4ML_PRD_0_Overview.md` §4 (agent role), §10 (provider swap)
 
 ### Build
-Run `inclusify-audit-agent` as a **sidecar service**; the backend calls `run_audit` over HTTP. Provider swap: `LLM_PROVIDER=mock` locally → Modal endpoint in cloud, **no code change**. **Freezes CONTRACT-AGENT** — Epic B worker (T-B2.5), the mock-delay provider (T-B3.2), Epic C moderation (T-C2.1), and the standalone-agent guard (T-E6) all build on this interface. Sidecar isolation keeps agent deps out of the backend image. The swap point is `backend/app/modules/analysis/llm_client.py` (today calls vLLM via `VLLM_URL`); `classify_span`/`run_audit` live in the **separate** audit-agent repo, reached over HTTP.
+Run `inclusify-audit-agent` as a **sidecar service**; the backend calls `run_audit` over HTTP. Provider swap: `LLM_PROVIDER=mock` locally → vLLM on the Azure T4 GPU VM in cloud, **no code change**. **Freezes CONTRACT-AGENT** — Epic B worker (T-B2.5), the mock-delay provider (T-B3.2), Epic C moderation (T-C2.1), and the standalone-agent guard (T-E6) all build on this interface. Sidecar isolation keeps agent deps out of the backend image. The swap point is `backend/app/modules/analysis/llm_client.py` (today calls vLLM via `VLLM_URL`); `classify_span`/`run_audit` live in the **separate** audit-agent repo, reached over HTTP.
 
 ### Definition of Done (acceptance test)
 - **AC-A5 (sidecar half):** with the sidecar **up**, `run_audit` returns over the frozen interface; with it **down**, `/analyze` still returns via `HybridDetector` (see T-A4.4).

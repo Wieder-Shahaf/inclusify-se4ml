@@ -29,7 +29,7 @@ conventions:
 # never re-infer it. This is what stops parallel agents from diverging.
 contracts:
   - id: CONTRACT-TOPO  ; name: "nginx edge + stateless backend (--scale backend=N)"     ; owner: T-A1.1 ; consumers: [T-B2.4, T-D2.2]            ; interface: "docker-compose.yml (dev/prod profiles), nginx/"
-  - id: CONTRACT-S3    ; name: "S3/boto3 storage adapter (MinIO→R2)"                     ; owner: T-A1.4 ; consumers: [T-C1.1, T-C1.4, T-D2.2]    ; interface: "backend/app/core/storage/ (replaces core/blob_storage.py)"
+  - id: CONTRACT-BLOB  ; name: "Azure Blob storage adapter (Azurite→Azure Blob)"           ; owner: T-A1.4 ; consumers: [T-C1.1, T-C1.4, T-D2.2]    ; interface: "backend/app/core/blob_storage.py (Azure Blob; Azurite local — NOT S3/boto3)"
   - id: CONTRACT-RL    ; name: "Redis-backed rate limiter (cross-replica) 429+Retry-After"; owner: T-A3.3 ; consumers: [T-C2.3]                   ; interface: "backend/app/core/ratelimit.py (replaces feedback in-memory limiter)"
   - id: CONTRACT-AGENT ; name: "run_audit / classify_span provider-swap interface"        ; owner: T-A4.1 ; consumers: [T-B2.5, T-C2.1, T-B3.2]   ; interface: "agent sidecar HTTP + LLM_PROVIDER env; swap at modules/analysis/llm_client.py (classify_span is in the separate agent repo)"
   - id: CONTRACT-JOBS  ; name: "analysis_jobs schema + Redis scheduling index"            ; owner: T-B1.1 ; consumers: [T-B2.2, T-B2.3, T-B2.5]   ; interface: "analysis_jobs (relate to existing analysis_runs.status) + Redis index"
@@ -65,7 +65,7 @@ epics:
     note: "Story scope for A is the proposal PDF/infographic, not just PRD-A — DoD is 'every claim in the proposal'."
     stories:
       - { id: A-S1, title: "Topology & scaling (nginx edge, stateless, --scale)", tasks: [T-A1.1, T-A1.2, T-A1.3] }
-      - { id: A-S2, title: "S3 storage adapter (MinIO→R2)",                        tasks: [T-A1.4] }
+      - { id: A-S2, title: "Azure Blob storage adapter (Azurite→Azure Blob)",      tasks: [T-A1.4] }
       - { id: A-S3, title: "Personal area / per-document dashboard",               tasks: [T-A2.2] }
       - { id: A-S4, title: "Security, CORS & Redis rate limiting",                 tasks: [T-A3.1, T-A3.2, T-A3.3, T-A3.4] }
       - { id: A-S5, title: "Agent sidecar + cited analysis",                       tasks: [T-A4.1, T-A4.2, T-A4.3, T-A4.4] }
@@ -97,8 +97,8 @@ epics:
     note: "CI half (5 pts) can run day 1 in GitHub Actions; deploy half (5 pts) only after A–C green."
     stories:
       - { id: D-S1, title: "CI: full suite on every commit (banks 5)", tasks: [T-D1.1, T-D1.2] }
-      - { id: D-S2, title: "Provision Railway/Modal/R2 + domain",      tasks: [T-D2.1] }
-      - { id: D-S3, title: "Auto-deploy on green",                     tasks: [T-D2.2, T-D2.3] }
+      - { id: D-S2, title: "Provision Azure (Container Apps/PG/Redis/Blob/T4 VM) + domain", tasks: [T-D2.1] }
+      - { id: D-S3, title: "Auto-deploy on green (GHCR → Azure Container Apps)",  tasks: [T-D2.2, T-D2.3] }
       - { id: D-S4, title: "Secrets hygiene + secret scan",            tasks: [T-D2.4] }
   - id: E ; title: "Grade Protection" ; points: "protects 100" ; priority: "continuous→P0 at freeze" ; prd: SE4ML_PRD_E_Grade-Protection.md
     note: "Not build work — verification/reconciliation/docs. Different DoD; do not hand to a build agent the same way."
@@ -130,7 +130,7 @@ tasks:
   - { id: T-A1.1, epic: A, story: A-S1, tag: GAP,  priority: P0, point_bearing: false, depends_on: [],              blocks: [T-A1.2,T-A1.3,T-A1.4], owns: ["docker-compose.yml","nginx/"], dod: [AC-A1], title: "Decide nginx role; add nginx edge to compose (single public entry)" }
   - { id: T-A1.2, epic: A, story: A-S1, tag: GAP,  priority: P0, point_bearing: false, depends_on: [T-A1.1],        blocks: [T-B2.4,T-D2.2],        owns: ["backend/app/core/config.py","backend/app/main.py"], dod: [AC-A1], title: "Make backend stateless; verify --scale backend=3 behind the edge" }
   - { id: T-A1.3, epic: A, story: A-S1, tag: GAP,  priority: P1, point_bearing: false, depends_on: [T-A1.1],        blocks: [],                     owns: ["docker-compose.yml (prod profile — already omits data svcs)"], dod: [AC-A1], title: "Keep internal services private (no published ports in prod profile)" }
-  - { id: T-A1.4, epic: A, story: A-S2, tag: GAP,  priority: P1, point_bearing: false, depends_on: [T-A1.1],        blocks: [T-C1.1,T-C1.4],        owns: ["backend/app/core/storage/ (replaces core/blob_storage.py)","docker-compose.yml (add MinIO)"], dod: [AC-A6], title: "S3/boto3 storage adapter + MinIO in compose (freezes CONTRACT-S3)" }
+  - { id: T-A1.4, epic: A, story: A-S2, tag: GAP,  priority: P1, point_bearing: false, depends_on: [T-A1.1],        blocks: [T-C1.1,T-C1.4],        owns: ["backend/app/core/blob_storage.py (Azure Blob; Azurite already in compose)"], dod: [AC-A6], title: "Formalize Azure Blob storage-port interface (Azurite→Azure Blob) (freezes CONTRACT-BLOB)" }
   - { id: T-A1.5, epic: A, story: A-S7, tag: GAP,  priority: P2, point_bearing: false, depends_on: [T-A1.1,T-A1.2,T-A1.3,T-A1.4], blocks: [T-E3], owns: ["report/"], dod: [], title: "Document the service map in the report" }
   - { id: T-A2.1, epic: A, story: A-S6, tag: BASELINE, priority: P1, point_bearing: false, depends_on: [],          blocks: [T-A2.2,T-A2.3],        owns: [], dod: [], title: "Verify Argon2/JWT/OAuth/RBAC live (verify-only)" }
   - { id: T-A2.2, epic: A, story: A-S3, tag: NEW,  priority: P0, point_bearing: false, depends_on: [T-A2.1],        blocks: [T-B1.2],               owns: ["frontend/.../dashboard","backend/app/modules/documents"], dod: [AC-A2], title: "Personal dashboard: per-document list + status (feeds Epic B)" }
@@ -169,9 +169,9 @@ tasks:
   # Epic D
   - { id: T-D1.1, epic: D, story: D-S1, tag: NEW,  priority: P0, point_bearing: false, depends_on: [],              blocks: [T-D2.3],               owns: [".github/workflows/ci.yml"], dod: [AC-D1], title: "Extend GH Actions to run tests on EVERY commit on deploy branch (banks 5)" }
   - { id: T-D1.2, epic: D, story: D-S1, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-B3.1],        blocks: [],                     owns: [".github/workflows/ci.yml"], dod: [AC-D1], title: "Add B/C tests (incl. stress test) to the required gate" }
-  - { id: T-D2.1, epic: D, story: D-S2, tag: NEW,  priority: P1, point_bearing: false, depends_on: [],              blocks: [T-D2.2],               owns: ["infra/"], dod: [AC-D2], title: "Confirm Q1; provision Railway(app+PG+Redis)+Modal+R2+domain", gate: "staff Q1; A–C green" }
-  - { id: T-D2.2, epic: D, story: D-S3, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-D2.1],        blocks: [T-D2.3,T-D2.4],        owns: ["infra/","modal/"], dod: [AC-D4], title: "Railway deploy (replicas) + modal deploy endpoint + R2 bucket" }
-  - { id: T-D2.3, epic: D, story: D-S3, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-D2.2,T-D1.1], blocks: [],                     owns: [".github/workflows/deploy.yml"], dod: [AC-D1], title: "Auto-deploy on green (GH Actions → Railway/Modal)" }
+  - { id: T-D2.1, epic: D, story: D-S2, tag: NEW,  priority: P1, point_bearing: false, depends_on: [],              blocks: [T-D2.2],               owns: ["infra/"], dod: [AC-D2], title: "Provision Azure (Container Apps + PostgreSQL + Cache for Redis + Blob + T4 vLLM VM) + domain; GHCR pull creds", gate: "A–C green (Q1 resolved → Azure)" }
+  - { id: T-D2.2, epic: D, story: D-S3, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-D2.1],        blocks: [T-D2.3,T-D2.4],        owns: ["infra/"], dod: [AC-D4], title: "Azure Container Apps deploy (replicas) from GHCR + T4 vLLM endpoint + Azure Blob" }
+  - { id: T-D2.3, epic: D, story: D-S3, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-D2.2,T-D1.1], blocks: [],                     owns: [".github/workflows/deploy.yml"], dod: [AC-D1], title: "Auto-deploy on green (GH Actions → GHCR build/push → az containerapp update)" }
   - { id: T-D2.4, epic: D, story: D-S4, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-D2.2],        blocks: [],                     owns: ["infra/","CI secret scan"], dod: [AC-D5], title: "Public domain + scaling verified; secrets in env only + secret scan" }
   # Epic E (continuous)
   - { id: T-E1, epic: E, story: E-S1, tag: NEW, priority: P2, point_bearing: false, depends_on: [],                  blocks: [],                     owns: [], dod: [], title: "Confirm proposal=70; weight effort accordingly" }

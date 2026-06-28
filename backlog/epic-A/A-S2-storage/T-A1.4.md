@@ -1,30 +1,40 @@
-# T-A1.4 — S3/boto3 storage adapter + MinIO in compose
+# T-A1.4 — Azure Blob storage adapter (Azurite local → Azure Blob cloud)
 
 | Field | Value |
 |---|---|
-| Epic / Story | A · A-S2 (S3 storage adapter) |
-| Tags | [GAP] |
+| Epic / Story | A · A-S2 (Blob storage adapter) |
+| Tags | [BASELINE] / [GAP] |
 | Priority | P1 |
 | Point-bearing | no |
 | Wave | 0 |
 
 **Depends on:** T-A1.1 (compose edge baseline) · **Blocks:** T-C1.1, T-C1.4
-**Consumes contracts:** — · **Freezes contract:** CONTRACT-S3 (S3/boto3 adapter, MinIO→R2)
+**Consumes contracts:** — · **Freezes contract:** CONTRACT-BLOB (Azure Blob adapter, Azurite→Azure Blob)
 
 ### Owns (may edit — exclusive)
-- `backend/app/core/storage/` (new S3 adapter, **replacing `backend/app/core/blob_storage.py`** — the current Azure-blob module)
-- `docker-compose.yml` → add MinIO (coordinate: T-A1.1 owns the edge edits)
+- `backend/app/core/blob_storage.py` (the existing Azure-blob module — formalize the port interface; do NOT replace with S3/boto3)
+- `docker-compose.yml` → Azurite is already present (dev profile); no new storage service to add
 
 ### Reads (context to load — and nothing else)
 - `SE4ML_PRD_A_Core-Webapp.md` §5 (FR-A5), §7 (storage), §8
-- `SE4ML_PRD_0_Overview.md` §4, §6 (MinIO recommended for R2 parity)
+- `SE4ML_PRD_0_Overview.md` §4, §6 (Azurite locally for Azure-Blob parity)
 
 ### Build
-Introduce an **S3/boto3 storage adapter** and run **MinIO** locally so the storage code path is identical to R2 (env swap later, Epic D). Replace `backend/app/core/blob_storage.py` (Azure `azure-storage-blob`, `ensure_container`) — the refs are `documents.text_storage_ref` / `documents.file_storage_ref`. **Freezes CONTRACT-S3** — Epic C media uploads (T-C1.1, T-C1.4) consume it. Avoids a deploy-time SDK rewrite.
+The baseline **already** stores via Azure Blob (`backend/app/core/blob_storage.py`,
+`azure-storage-blob`, `ensure_container`), with **Azurite** as the local emulator — so the
+storage code path already matches the Azure Blob cloud target via the
+`AZURE_STORAGE_CONNECTION_STRING` env swap. **Do NOT migrate to S3/boto3/MinIO/R2** — that
+belongs to the separate P1/client track, out of SE4ML scope (PRD 0 §4).
+
+The remaining work is to **formalize a small storage-port interface** (`put`/`get`/`delete`
+over `documents.text_storage_ref` / `documents.file_storage_ref`) around the existing
+module so Epic C forum media (T-C1.1, T-C1.4) consumes one stable seam. **Freezes
+CONTRACT-BLOB.** No SDK change, no new dependency (`azure-storage-blob` is already pinned).
 
 ### Definition of Done (acceptance test)
-- **AC-A6:** uploads round-trip through the S3 adapter against MinIO.
-- Tests: unit (adapter put/get/delete); integration (upload → MinIO → retrieve).
+- **AC-A6:** uploads round-trip through the Blob adapter against Azurite locally.
+- Tests: unit (adapter put/get/delete); integration (upload → Azurite → retrieve).
 
 ### Out of scope
-R2 cloud config (T-D2.2), forum media wiring (Epic C consumes the adapter).
+Azure Blob cloud config (T-D2.2), forum media wiring (Epic C consumes the adapter),
+any S3/boto3/MinIO/R2 path (separate P1 client migration).

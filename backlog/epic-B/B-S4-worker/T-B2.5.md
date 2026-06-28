@@ -20,8 +20,8 @@
 
 ### Build
 Each worker processes a job by invoking the **audit agent** via `run_audit` over the
-frozen CONTRACT-AGENT interface (provider swap: MockLLM local → Modal cloud, no code
-change). Map agent output to the job's report and persist; flip status to `done` and
+frozen CONTRACT-AGENT interface (provider swap: MockLLM local → vLLM on the Azure T4 GPU
+VM cloud, no code change). Map agent output to the job's report and persist; flip status to `done` and
 emit the `report_ready` event (via the WS contract / T-B1.3). Acquire the semaphore
 (CONTRACT-SEM) around the model call.
 

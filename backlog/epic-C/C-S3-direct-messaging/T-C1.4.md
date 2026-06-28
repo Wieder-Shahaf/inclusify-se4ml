@@ -8,8 +8,8 @@
 | Point-bearing | no |
 | Wave | 2 |
 
-**Depends on:** T-B1.3 (per-user WS channels), T-A1.4 (media) · **Blocks:** T-C1.5
-**Consumes contracts:** CONTRACT-WS, CONTRACT-S3 · **Freezes contract:** —
+**Depends on:** T-B1.3 (per-user WS channels), T-A1.4 (Blob media) · **Blocks:** T-C1.5
+**Consumes contracts:** CONTRACT-WS, CONTRACT-BLOB · **Freezes contract:** —
 
 ### Owns (may edit — exclusive)
 - `backend/app/modules/forum/dm` + new `direct_messages` table (sender, receiver, body, media_url, created_at)

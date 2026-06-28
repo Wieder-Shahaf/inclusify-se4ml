@@ -1,4 +1,4 @@
-# T-D2.3 — Auto-deploy on green (GH Actions → Railway/Modal)
+# T-D2.3 — Auto-deploy on green (GH Actions → GHCR build/push → Azure Container Apps)
 
 | Field | Value |
 |---|---|
@@ -18,7 +18,10 @@
 - `SE4ML_PRD_D_Deployment-CICD.md` §5 (FR-D3), §7, §9 (AC-D1)
 
 ### Build
-On a **passing run on the deploy branch**, automatically trigger the Railway deploy + `modal deploy`. Upgrades the existing `deploy.yml` (which builds images but does not deploy) into a true deploy-on-green pipeline.
+On a **passing run on the deploy branch**, automatically **build + push images to GHCR**
+and run `az containerapp update` to roll out the new revision on **Azure Container Apps**
+(login via `azure/login` + a service principal). Upgrades the existing `deploy.yml` (which
+builds images but does not deploy) into a true deploy-on-green pipeline.
 
 ### Definition of Done (acceptance test)
 - **AC-D1 (deploy half):** a green commit auto-deploys the new version; a red commit does not deploy.

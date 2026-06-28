@@ -13,14 +13,14 @@
 
 ### Owns (may edit — exclusive)
 - `observability/` cloud export config
-- the `OTEL_EXPORTER_OTLP_ENDPOINT` env wiring (Railway/Modal)
+- the `OTEL_EXPORTER_OTLP_ENDPOINT` env wiring (Azure Container Apps)
 
 ### Reads (context to load — and nothing else)
 - `SE4ML_PRD_D_Deployment-CICD.md` §7 (provider swap at deploy)
 - `SE4ML_PRD_0_Overview.md` §4 (env-swap, no code change)
 
 ### Build
-Point the deployed app's telemetry at a cloud backend — either a Collector/Grafana on Railway or **Grafana Cloud** via OTLP — by flipping **`OTEL_EXPORTER_OTLP_ENDPOINT`** only. Exactly mirrors the `LLM_PROVIDER`/storage swaps: same instrumentation, **no code change** (the local-first payoff applied to observability).
+Point the deployed app's telemetry at a cloud backend — either a Collector/Grafana on Azure (Container Apps) or **Grafana Cloud** via OTLP — by flipping **`OTEL_EXPORTER_OTLP_ENDPOINT`** only. Exactly mirrors the `LLM_PROVIDER`/storage swaps: same instrumentation, **no code change** (the local-first payoff applied to observability).
 
 ### Definition of Done (acceptance test)
 - **AC-F5:** the deployed app exports traces + metrics to the cloud backend via env-swap only; they are visible in the cloud Grafana. No instrumentation code differs from local.
