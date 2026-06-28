@@ -43,10 +43,13 @@ Built as a final academic project at the Technion by a team of five, and deliver
 
 ## Local Development
 
-The full stack runs via Docker Compose — Postgres, Redis, an Azure Blob emulator (Azurite), the FastAPI backend, and the Next.js frontend.
+The full stack runs via Docker Compose — Postgres, Redis, an Azure Blob emulator (Azurite), the FastAPI backend, the Next.js frontend, and an **nginx edge**.
 
 ```bash
-# Start everything with hot-reload (backend :8000, frontend :3000)
+# Start everything with hot-reload. Single entry: http://localhost (nginx edge).
+# The backend is reachable only via the edge (so `--scale backend=N` works);
+# the frontend is also still on :3000. Scale the backend with:
+#   docker compose --profile dev up --scale backend=3
 docker compose --profile dev up
 
 # Apply DB schema + seed (run once; auto-applied on first postgres start)

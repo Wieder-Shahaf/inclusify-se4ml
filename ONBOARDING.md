@@ -127,33 +127,36 @@ Run through this checklist after setup:
 
 **Health check:**
 
+> With docker compose, everything is behind the nginx edge at `http://localhost`
+> (the backend has no direct port). For a non-Docker backend run, use `http://localhost:8000`.
+
 ```bash
-curl http://localhost:8000/
-# Expected: {"message":"Inclusify API is running","status":"OK"}
+curl http://localhost/health
+# Expected: {"status":"healthy", ...}
 ```
 
 > **Windows:** `curl` works in PowerShell and Git Bash. Alternatively, just open the URL in your browser.
 
 **Swagger UI:**
 
-Open [http://localhost:8000/docs](http://localhost:8000/docs) in your browser — you should see the interactive API docs.
+Open [http://localhost/docs](http://localhost/docs) in your browser — you should see the interactive API docs.
 
 **Frontend:**
 
-Open [http://localhost:3000](http://localhost:3000) — you should see the Inclusify landing page.
+Open [http://localhost](http://localhost) (or [http://localhost:3000](http://localhost:3000)) — you should see the Inclusify landing page.
 
 **Test the analysis endpoint:**
 
 ```bash
 # macOS / Linux / Git Bash
-curl -X POST http://localhost:8000/api/v1/analysis/analyze \
+curl -X POST http://localhost/api/v1/analysis/analyze \
   -H "Content-Type: application/json" \
   -d '{"text": "The homosexual lifestyle is a choice.", "language": "en", "private_mode": true}'
 ```
 
 ```powershell
 # Windows PowerShell
-Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/v1/analysis/analyze `
+Invoke-RestMethod -Method Post -Uri http://localhost/api/v1/analysis/analyze `
   -ContentType "application/json" `
   -Body '{"text": "The homosexual lifestyle is a choice.", "language": "en", "private_mode": true}'
 ```
@@ -380,7 +383,7 @@ Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 |----------|-----|
 | GitHub Repo | [github.com/Wieder-Shahaf/inclusify](https://github.com/Wieder-Shahaf/inclusify) |
 | GitHub Actions (CI) | [github.com/Wieder-Shahaf/inclusify/actions](https://github.com/Wieder-Shahaf/inclusify/actions) |
-| Local Swagger UI | [localhost:8000/docs](http://localhost:8000/docs) |
+| Local Swagger UI | [localhost/docs](http://localhost/docs) (via the nginx edge) |
 | Local Frontend | [localhost:3000](http://localhost:3000) |
 | DB Schema | `db/schema.sql` |
 | Production Frontend | `https://inclusify-frontend.azurecontainerapps.io` |

@@ -117,8 +117,10 @@ services:
       # Blob storage (Azurite locally, Azure Blob in prod)
       - AZURE_STORAGE_CONNECTION_STRING=${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}
       - AZURE_STORAGE_CONTAINER=${AZURE_STORAGE_CONTAINER:-texts}
-    ports:
-      - "8000:8000"
+    # No published port — the backend is reachable only via the nginx edge
+    # (CONTRACT-TOPO). This is what lets `--scale backend=N` sit behind one entry.
+    expose:
+      - "8000"
     volumes:
       # Mount source for hot-reload in dev
       - ./backend:/app:cached
@@ -156,10 +158,15 @@ services:
       dockerfile: infra/docker/frontend.Dockerfile
       target: ${BUILD_TARGET:-development}
     environment:
-      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      # Calls go through the nginx edge (CONTRACT-TOPO): the browser hits
+      # http://localhost and nginx routes /api,/auth,/users,/health → backend.
+      # (For a non-Docker `npm run dev`, leave unset → falls back to :8000.)
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost}
       # Hot-reload file watching — required on Mac/WSL inside Docker
       - WATCHPACK_POLLING=true
       - CHOKIDAR_USEPOLLING=true
+    # Still published directly for dev convenience / OAuth (FRONTEND_URL=:3000);
+    # the edge additionally serves it at :80. Only the scaled backend is edge-only.
     ports:
       - "3000:3000"
     volumes:
@@ -170,6 +177,22 @@ services:
       - /app/.next
     depends_on:
       - backend
+
+  # ============================================
+  # nginx — the single public entry (CONTRACT-TOPO)
+  # ============================================
+  nginx:
+    image: nginx:1.27-alpine
+    profiles:
+      - dev
+      - prod
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend
 
 volumes:
   postgres_data:
