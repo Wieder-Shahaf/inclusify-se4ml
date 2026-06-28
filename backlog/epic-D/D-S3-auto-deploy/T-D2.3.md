@@ -1,0 +1,28 @@
+# T-D2.3 — Auto-deploy on green (GH Actions → Railway/Modal)
+
+| Field | Value |
+|---|---|
+| Epic / Story | D · D-S3 (Auto-deploy on green) |
+| Tags | [NEW] |
+| Priority | P1 |
+| Point-bearing | no (the +5 deploy points) |
+| Wave | 4 |
+
+**Depends on:** T-D2.2 (deploy works), T-D1.1 (CI gate) · **Blocks:** —
+**Consumes contracts:** — · **Freezes contract:** —
+
+### Owns (may edit — exclusive)
+- `.github/workflows/deploy.yml`
+
+### Reads (context to load — and nothing else)
+- `SE4ML_PRD_D_Deployment-CICD.md` §5 (FR-D3), §7, §9 (AC-D1)
+
+### Build
+On a **passing run on the deploy branch**, automatically trigger the Railway deploy + `modal deploy`. Upgrades the existing `deploy.yml` (which builds images but does not deploy) into a true deploy-on-green pipeline.
+
+### Definition of Done (acceptance test)
+- **AC-D1 (deploy half):** a green commit auto-deploys the new version; a red commit does not deploy.
+- Tests: pipeline dry-run (green→deploy, red→blocked).
+
+### Out of scope
+Provisioning (T-D2.1), deploy mechanics (T-D2.2).

@@ -1,0 +1,189 @@
+# Inclusify SE4ML — backlog orchestration spine
+# Machine-readable registry of epics, stories, tasks, the dependency DAG,
+# frozen shared contracts, and the wave plan. An orchestrator reads THIS file
+# to decide what each coding agent may start now vs. what is still blocked.
+#
+# Derived from: SE4ML_PRD_0_Overview.md (shared context + build sequence §7)
+#               SE4ML_PRD_{A,B,C,D,E}_*.md (the five epics)
+# Source of truth for status lives in the per-task brief files (epic-*/…/T-*.md).
+
+meta:
+  project: Inclusify (SE4ML hardening of the B.Sc. NLP webapp)
+  final_due: 2026-08-23
+  penalties: "-5 per bug, -5 per week late"
+  baseline_repo: "/Users/shahafwieder/inclusify (git repo ✓)"
+  note: >
+    All `owns:` paths are RELATIVE TO THE BASELINE REPO (a git repo ✓). Place
+    backlog/ at the repo top-level alongside the existing .planning/. Agents use
+    git worktree isolation. Do NOT break [BASELINE]-tagged code.
+  reconciled: "2026-06-25 against /Users/shahafwieder/inclusify — see RECONCILIATION.md"
+
+conventions:
+  tags:      { BASELINE: "exists/verify-only", GAP: "promised, not built", NEW: "net-new SE4ML", AGENT: "audit-agent integration" }
+  priority:  { P0: "blocks the grade", P1: "core points", P2: "quality/polish" }
+  fields:    "depends_on/blocks reference task IDs; owns = files this agent may edit; reads = context to load; dod = acceptance-criteria IDs to satisfy"
+  scheduling: "topologically sort by depends_on; a task is dispatchable when every depends_on is merged AND every contract it consumes is frozen"
+
+# ── Frozen shared contracts (seams). FREEZE THESE BEFORE FANNING OUT. ───────────
+# Each is owned by one task; consumers must build against the frozen interface,
+# never re-infer it. This is what stops parallel agents from diverging.
+contracts:
+  - id: CONTRACT-TOPO  ; name: "nginx edge + stateless backend (--scale backend=N)"     ; owner: T-A1.1 ; consumers: [T-B2.4, T-D2.2]            ; interface: "docker-compose.yml (dev/prod profiles), nginx/"
+  - id: CONTRACT-S3    ; name: "S3/boto3 storage adapter (MinIO→R2)"                     ; owner: T-A1.4 ; consumers: [T-C1.1, T-C1.4, T-D2.2]    ; interface: "backend/app/core/storage/ (replaces core/blob_storage.py)"
+  - id: CONTRACT-RL    ; name: "Redis-backed rate limiter (cross-replica) 429+Retry-After"; owner: T-A3.3 ; consumers: [T-C2.3]                   ; interface: "backend/app/core/ratelimit.py (replaces feedback in-memory limiter)"
+  - id: CONTRACT-AGENT ; name: "run_audit / classify_span provider-swap interface"        ; owner: T-A4.1 ; consumers: [T-B2.5, T-C2.1, T-B3.2]   ; interface: "agent sidecar HTTP + LLM_PROVIDER env; swap at modules/analysis/llm_client.py (classify_span is in the separate agent repo)"
+  - id: CONTRACT-JOBS  ; name: "analysis_jobs schema + Redis scheduling index"            ; owner: T-B1.1 ; consumers: [T-B2.2, T-B2.3, T-B2.5]   ; interface: "analysis_jobs (relate to existing analysis_runs.status) + Redis index"
+  - id: CONTRACT-WS    ; name: "ws_manager per-user channel protocol {event,...}"         ; owner: T-B1.3 ; consumers: [T-C1.4, T-C1.5]           ; interface: "backend/app/modules/admin/router.py AdminWSManager (flat broadcast → per-user)"
+  - id: CONTRACT-SEM   ; name: "concurrency semaphore bounding model calls"               ; owner: T-B2.4 ; consumers: [T-C2.2]                   ; interface: "backend/app/modules/queue/semaphore.py"
+  - id: CONTRACT-OTEL  ; name: "OTel conventions + trace-context propagation (HTTP→Arq job→worker→sidecar→WS)" ; owner: T-F1.2 ; consumers: [T-F2.1, T-F2.2] ; interface: "backend/app/core/telemetry/ (SDK bootstrap + span/metric naming + traceparent inject/extract + log trace_id)"
+
+# ── Wave plan (read off PRD 0 §7: A1→A4→B ; A1→C ; A3.3→C2 ; A–C→D ; E continuous)
+# Run a wave's tasks in parallel (worktree per agent); gate the next wave on the prior merging.
+waves:
+  - id: 0 ; name: "Foundations & contracts (serialize/lead — freeze the seams)"
+    gate: "all CONTRACT-* frozen + merged"
+    tasks: [T-A1.1, T-A1.2, T-A1.3, T-A1.4, T-A3.3, T-A4.1, T-B1.1, T-B1.3, T-B2.1, T-B2.4, T-A2.1, T-D1.1, T-F1.1, T-F1.2]
+  - id: 1 ; name: "Epic A build-out + Epic B intake (parallel)"
+    gate: "wave 0 merged"
+    tasks: [T-A2.2, T-A2.3, T-A3.1, T-A3.2, T-A3.4, T-A4.2, T-A4.3, T-A4.4, T-B1.2, T-B3.2]
+  - id: 2 ; name: "Queue core (the 7 quality pts) + Forum CRUD (parallel)"
+    gate: "wave 1 merged"
+    tasks: [T-B2.2, T-B2.3, T-B2.5, T-C1.1, T-C1.2, T-C1.3, T-C1.4, T-C1.5, T-C1.6, T-F2.1]
+  - id: 3 ; name: "Stress proof + moderation + anti-spam (parallel)"
+    gate: "wave 2 merged"
+    tasks: [T-B3.1, T-B2.6, T-C2.1, T-C2.2, T-C2.3, T-C2.4, T-A1.5, T-F2.2, T-F3.1]
+  - id: 4 ; name: "Deploy on green (A–C must be green locally)"
+    gate: "wave 3 merged + staff Q1 confirmed"
+    tasks: [T-D1.2, T-D2.1, T-D2.2, T-D2.3, T-D2.4, T-F4.1]
+  - id: continuous ; name: "Grade protection (runs throughout; intensifies at freeze)"
+    gate: "none"
+    tasks: [T-E1, T-E2, T-E3, T-E4, T-E5, T-E6]
+
+# ── Epics → Stories (Stories are the layer inserted on top of the PRD task lists) ──
+epics:
+  - id: A ; title: "Faithful Proposal Delivery (Core Webapp)" ; points: "60-70" ; priority: P0 ; prd: SE4ML_PRD_A_Core-Webapp.md
+    note: "Story scope for A is the proposal PDF/infographic, not just PRD-A — DoD is 'every claim in the proposal'."
+    stories:
+      - { id: A-S1, title: "Topology & scaling (nginx edge, stateless, --scale)", tasks: [T-A1.1, T-A1.2, T-A1.3] }
+      - { id: A-S2, title: "S3 storage adapter (MinIO→R2)",                        tasks: [T-A1.4] }
+      - { id: A-S3, title: "Personal area / per-document dashboard",               tasks: [T-A2.2] }
+      - { id: A-S4, title: "Security, CORS & Redis rate limiting",                 tasks: [T-A3.1, T-A3.2, T-A3.3, T-A3.4] }
+      - { id: A-S5, title: "Agent sidecar + cited analysis",                       tasks: [T-A4.1, T-A4.2, T-A4.3, T-A4.4] }
+      - { id: A-S6, title: "Baseline verification (auth/history/export/private)",  tasks: [T-A2.1, T-A2.3] }
+      - { id: A-S7, title: "Service-map report section",                           tasks: [T-A1.5] }
+  - id: B ; title: "Parallelization I — Multi-Document Priority Queue" ; points: 10 ; priority: P0 ; prd: SE4ML_PRD_B_Document-Queue.md
+    note: "3 feature + 7 QUALITY pts. The 7 ride on fairness + scalability + the report justification."
+    stories:
+      - { id: B-S1, title: "Multi-doc upload → N jobs",                tasks: [T-B1.1] }
+      - { id: B-S2, title: "Per-document reports + status",            tasks: [T-B1.2] }
+      - { id: B-S3, title: "Per-user WebSocket notifications",         tasks: [T-B1.3] }
+      - { id: B-S4, title: "Broker + worker pool (Arq)",               tasks: [T-B2.1, T-B2.4, T-B2.5] }
+      - { id: B-S5, title: "Intra-client priority (urgent/SJF/aging)", tasks: [T-B2.2] }
+      - { id: B-S6, title: "Fair-share dispatcher (WFQ) — anti-starvation core", tasks: [T-B2.3] }
+      - { id: B-S7, title: "Stress harness (≥50 docs, mock-delay LLM)", tasks: [T-B3.1, T-B3.2] }
+      - { id: B-S8, title: "Report: algorithm + fairness/scalability justification", tasks: [T-B2.6] }
+  - id: C ; title: "Parallelization II — Online Forum + LLM Moderation" ; points: 10 ; priority: P1 ; prd: SE4ML_PRD_C_Forum-Moderation.md
+    note: "5 feature + 5 QUALITY pts. The 5 ride on harmful-content detection + anti-spam."
+    stories:
+      - { id: C-S1, title: "Posts & comments",                tasks: [T-C1.1, T-C1.2] }
+      - { id: C-S2, title: "Reactions + personal-area stats", tasks: [T-C1.3] }
+      - { id: C-S3, title: "Direct messaging (real-time)",    tasks: [T-C1.4] }
+      - { id: C-S4, title: "Live notifications",              tasks: [T-C1.5] }
+      - { id: C-S5, title: "Cold seeding",                    tasks: [T-C1.6] }
+      - { id: C-S6, title: "Pre-publish LLM moderation (shared semaphore)", tasks: [T-C2.1, T-C2.2] }
+      - { id: C-S7, title: "Anti-spam (rate limit + burst + media cap)",    tasks: [T-C2.3] }
+      - { id: C-S8, title: "Report: moderation + anti-spam design",         tasks: [T-C2.4] }
+  - id: D ; title: "Deployment & CI/CD" ; points: 10 ; priority: P1 ; prd: SE4ML_PRD_D_Deployment-CICD.md
+    note: "CI half (5 pts) can run day 1 in GitHub Actions; deploy half (5 pts) only after A–C green."
+    stories:
+      - { id: D-S1, title: "CI: full suite on every commit (banks 5)", tasks: [T-D1.1, T-D1.2] }
+      - { id: D-S2, title: "Provision Railway/Modal/R2 + domain",      tasks: [T-D2.1] }
+      - { id: D-S3, title: "Auto-deploy on green",                     tasks: [T-D2.2, T-D2.3] }
+      - { id: D-S4, title: "Secrets hygiene + secret scan",            tasks: [T-D2.4] }
+  - id: E ; title: "Grade Protection" ; points: "protects 100" ; priority: "continuous→P0 at freeze" ; prd: SE4ML_PRD_E_Grade-Protection.md
+    note: "Not build work — verification/reconciliation/docs. Different DoD; do not hand to a build agent the same way."
+    stories:
+      - { id: E-S1, title: "Bug hunt + proposal-claim reconciliation", tasks: [T-E2, T-E1] }
+      - { id: E-S2, title: "Final report",                             tasks: [T-E3] }
+      - { id: E-S3, title: "Demo video",                               tasks: [T-E4] }
+      - { id: E-S4, title: "Freeze release tag before 23 Aug",         tasks: [T-E5] }
+      - { id: E-S5, title: "Keep standalone agent green (AI-Agents Demo Day)", tasks: [T-E6] }
+  - id: F ; title: "Observability & Telemetry (OpenTelemetry + Grafana)" ; points: "0 (cross-cutting NFR-X8 upgrade)" ; priority: P1 ; prd: "(none — upgrades Overview NFR-X8; scope = traces + metrics, logs = structured stdout)"
+    note: >
+      Not itself graded — it produces the trace/metric EVIDENCE the report (T-B2.6/T-C2.4/T-E3) and demo (T-E4) cite, and makes the graded concurrency debuggable. Local-first; keep lean (4 services). Acceptance:
+      AC-F1 stack up via compose + Grafana reachable + Collector→Tempo/Prometheus ·
+      AC-F2 one connected trace request→enqueue→worker→sidecar→DB→notify visible in Tempo ·
+      AC-F3 queue/forum metrics in Prometheus + Grafana under stress ·
+      AC-F4 'Queue Fairness' board shows Client A bounded-wait vs Client B 100-doc batch (AC-B2 made visual) ·
+      AC-F5 deployed app exports via env-swap only (no code change).
+    stories:
+      - { id: F-S1, title: "Telemetry stack (compose: Collector+Tempo+Prometheus+Grafana)", tasks: [T-F1.1] }
+      - { id: F-S2, title: "Instrumentation contract + base auto-instrument + trace-context propagation", tasks: [T-F1.2] }
+      - { id: F-S3, title: "Queue telemetry (fairness/scalability metrics + spans)", tasks: [T-F2.1] }
+      - { id: F-S4, title: "Forum/moderation telemetry", tasks: [T-F2.2] }
+      - { id: F-S5, title: "Grafana dashboards", tasks: [T-F3.1] }
+      - { id: F-S6, title: "Cloud telemetry on deploy", tasks: [T-F4.1] }
+
+# ── Task DAG (the dispatch unit). Full briefs for Epic B live in epic-B/. ────────
+tasks:
+  # Epic A
+  - { id: T-A1.1, epic: A, story: A-S1, tag: GAP,  priority: P0, point_bearing: false, depends_on: [],              blocks: [T-A1.2,T-A1.3,T-A1.4], owns: ["docker-compose.yml","nginx/"], dod: [AC-A1], title: "Decide nginx role; add nginx edge to compose (single public entry)" }
+  - { id: T-A1.2, epic: A, story: A-S1, tag: GAP,  priority: P0, point_bearing: false, depends_on: [T-A1.1],        blocks: [T-B2.4,T-D2.2],        owns: ["backend/app/core/config.py","backend/app/main.py"], dod: [AC-A1], title: "Make backend stateless; verify --scale backend=3 behind the edge" }
+  - { id: T-A1.3, epic: A, story: A-S1, tag: GAP,  priority: P1, point_bearing: false, depends_on: [T-A1.1],        blocks: [],                     owns: ["docker-compose.yml (prod profile — already omits data svcs)"], dod: [AC-A1], title: "Keep internal services private (no published ports in prod profile)" }
+  - { id: T-A1.4, epic: A, story: A-S2, tag: GAP,  priority: P1, point_bearing: false, depends_on: [T-A1.1],        blocks: [T-C1.1,T-C1.4],        owns: ["backend/app/core/storage/ (replaces core/blob_storage.py)","docker-compose.yml (add MinIO)"], dod: [AC-A6], title: "S3/boto3 storage adapter + MinIO in compose (freezes CONTRACT-S3)" }
+  - { id: T-A1.5, epic: A, story: A-S7, tag: GAP,  priority: P2, point_bearing: false, depends_on: [T-A1.1,T-A1.2,T-A1.3,T-A1.4], blocks: [T-E3], owns: ["report/"], dod: [], title: "Document the service map in the report" }
+  - { id: T-A2.1, epic: A, story: A-S6, tag: BASELINE, priority: P1, point_bearing: false, depends_on: [],          blocks: [T-A2.2,T-A2.3],        owns: [], dod: [], title: "Verify Argon2/JWT/OAuth/RBAC live (verify-only)" }
+  - { id: T-A2.2, epic: A, story: A-S3, tag: NEW,  priority: P0, point_bearing: false, depends_on: [T-A2.1],        blocks: [T-B1.2],               owns: ["frontend/.../dashboard","backend/app/modules/documents"], dod: [AC-A2], title: "Personal dashboard: per-document list + status (feeds Epic B)" }
+  - { id: T-A2.3, epic: A, story: A-S6, tag: BASELINE, priority: P1, point_bearing: false, depends_on: [T-A2.1],    blocks: [],                     owns: [], dod: [], title: "Verify history/export(PDF)/private-mode vs proposal" }
+  - { id: T-A3.1, epic: A, story: A-S4, tag: BASELINE, priority: P1, point_bearing: false, depends_on: [],          blocks: [],                     owns: [], dod: [], title: "Verify parameterized SQL, Pydantic validation, security headers" }
+  - { id: T-A3.2, epic: A, story: A-S4, tag: GAP,  priority: P1, point_bearing: false, depends_on: [],              blocks: [],                     owns: ["backend/app/main.py (CORS middleware)"], dod: [AC-A4], title: "CORS allowlist (no *+credentials), per-env origins, preflight cache" }
+  - { id: T-A3.3, epic: A, story: A-S4, tag: GAP,  priority: P0, point_bearing: false, depends_on: [],              blocks: [T-C2.3],               owns: ["backend/app/core/ratelimit.py","backend/app/modules/feedback/router.py (replace in-memory limiter)"], dod: [], title: "Redis-backed rate limiter (cross-replica) + 429/Retry-After (freezes CONTRACT-RL)" }
+  - { id: T-A3.4, epic: A, story: A-S4, tag: BASELINE, priority: P1, point_bearing: false, depends_on: [],          blocks: [],                     owns: ["backend/app/modules/analysis/circuit_breaker.py","backend/app/modules/analysis/router.py"], dod: [AC-A5], title: "Circuit breaker → clean 503 + banner" }
+  - { id: T-A4.1, epic: A, story: A-S5, tag: AGENT, priority: P0, point_bearing: false, depends_on: [],             blocks: [T-A4.2,T-A4.4,T-B2.5,T-B3.2,T-C2.1,T-E6], owns: ["agent-sidecar/","docker-compose.yml","backend/app/modules/analysis/agent_client.py (new)"], dod: [AC-A5], title: "Agent sidecar; classify_span via provider swap (MockLLM local) (freezes CONTRACT-AGENT)" }
+  - { id: T-A4.2, epic: A, story: A-S5, tag: AGENT, priority: P0, point_bearing: false, depends_on: [T-A4.1],       blocks: [T-A4.3],               owns: ["backend/app/db/repository.py (insert_finding/insert_suggestion + source_id)","backend/app/modules/analysis/router.py (agent→DB mapping)"], dod: [AC-A3], title: "Wire citations: tables EXIST (seeded) — populate the unused suggestions.source_id linkage" }
+  - { id: T-A4.3, epic: A, story: A-S5, tag: AGENT, priority: P1, point_bearing: false, depends_on: [T-A4.2],       blocks: [],                     owns: ["frontend/components/ResultCard.tsx","frontend/components/AnnotationSidePanel.tsx"], dod: [AC-A3], title: "Surface citations in the 'Why?' UI" }
+  - { id: T-A4.4, epic: A, story: A-S5, tag: BASELINE, priority: P1, point_bearing: false, depends_on: [T-A4.1],    blocks: [],                     owns: ["backend/app/modules/analysis/router.py (HybridDetector fallback flag)"], dod: [AC-A5], title: "Feature flag for HybridDetector fallback (instant)" }
+  # Epic B  (full briefs in epic-B/)
+  - { id: T-B1.1, epic: B, story: B-S1, tag: NEW,  priority: P0, point_bearing: false, depends_on: [],              blocks: [T-B1.2,T-B2.2,T-B2.3,T-B2.5], owns: ["backend/app/modules/ingestion/router.py","db/migrations/00N_analysis_jobs.sql + db/schema.sql"], dod: [AC-B4], title: "POST /upload accepts N docs → N jobs (+urgent flag) (freezes CONTRACT-JOBS)" }
+  - { id: T-B1.2, epic: B, story: B-S2, tag: NEW,  priority: P0, point_bearing: false, depends_on: [T-B1.1,T-A2.2], blocks: [],                     owns: ["backend/app/db/repository.py (per-run listing)","frontend/app/[locale]/history/"], dod: [AC-B4], title: "Per-document report rows + status in personal area" }
+  - { id: T-B1.3, epic: B, story: B-S3, tag: NEW,  priority: P1, point_bearing: false, depends_on: [],              blocks: [T-C1.4,T-C1.5],        owns: ["backend/app/modules/admin/router.py (AdminWSManager → per-user)"], dod: [AC-B4], title: "Extend ws_manager to per-user 'report ready' channels (freezes CONTRACT-WS)" }
+  - { id: T-B2.1, epic: B, story: B-S4, tag: NEW,  priority: P0, point_bearing: false, depends_on: [],              blocks: [T-B2.2,T-B2.3,T-B2.4,T-B2.5], owns: ["backend/app/modules/queue/worker.py"], dod: [AC-B3], title: "Adopt Arq; wire Redis broker + worker entrypoint" }
+  - { id: T-B2.2, epic: B, story: B-S5, tag: NEW,  priority: P0, point_bearing: true,  depends_on: [T-B2.1,T-B1.1], blocks: [T-B2.3,T-B3.1],        owns: ["backend/app/modules/queue/scheduler.py"], dod: [AC-B1], title: "Implement urgent-tier + SJF-by-length + aging" }
+  - { id: T-B2.3, epic: B, story: B-S6, tag: NEW,  priority: P0, point_bearing: true,  depends_on: [T-B2.1,T-B2.2], blocks: [T-B3.1],               owns: ["backend/app/modules/queue/dispatcher.py"], dod: [AC-B2], title: "Per-client fair-share dispatcher (WFQ/round-robin) — anti-starvation core" }
+  - { id: T-B2.4, epic: B, story: B-S4, tag: NEW,  priority: P1, point_bearing: true,  depends_on: [T-B2.1,T-A1.2], blocks: [T-C2.2],               owns: ["backend/app/modules/queue/semaphore.py"], dod: [AC-B3], title: "Worker pool scaling + concurrency semaphore (freezes CONTRACT-SEM)" }
+  - { id: T-B2.5, epic: B, story: B-S4, tag: AGENT, priority: P0, point_bearing: false, depends_on: [T-B2.1,T-A4.1], blocks: [T-B3.1],              owns: ["backend/app/modules/queue/tasks.py"], dod: [], title: "Worker invokes run_audit (Epic A4)" }
+  - { id: T-B2.6, epic: B, story: B-S8, tag: NEW,  priority: P1, point_bearing: true,  depends_on: [T-B2.2,T-B2.3], blocks: [T-E3],                 owns: ["report/"], dod: [AC-B5], title: "Report section: algorithm + fairness/scalability justification" }
+  - { id: T-B3.1, epic: B, story: B-S7, tag: NEW,  priority: P0, point_bearing: true,  depends_on: [T-B2.2,T-B2.3,T-B2.4,T-B2.5,T-B3.2], blocks: [T-D1.2], owns: ["backend/loadtests/locustfile_queue_stress.py (+ fixtures)"], dod: [AC-B2,AC-B3], title: "Stress test: ≥50 docs, many clients, fairness + scalability assertions" }
+  - { id: T-B3.2, epic: B, story: B-S7, tag: NEW,  priority: P0, point_bearing: false, depends_on: [T-A4.1],        blocks: [T-B3.1],               owns: ["backend/app/modules/analysis/llm_client.py (MockLLM delay mode) / agent-sidecar mock"], dod: [], title: "Mock LLM with artificial per-call delay for the queue test" }
+  # Epic C
+  - { id: T-C1.1, epic: C, story: C-S1, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-A1.4],        blocks: [T-C1.2,T-C1.3,T-C1.6], owns: ["backend/app/modules/forum/posts","frontend/.../forum"], dod: [AC-C1], title: "Posts (title/body/media)" }
+  - { id: T-C1.2, epic: C, story: C-S1, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-C1.1],        blocks: [T-C1.3,T-C1.6],        owns: ["backend/app/modules/forum/comments"], dod: [AC-C1], title: "Comments (body/media)" }
+  - { id: T-C1.3, epic: C, story: C-S2, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-C1.1,T-C1.2], blocks: [T-C1.5],               owns: ["backend/app/modules/forum/reactions"], dod: [AC-C1], title: "Like/dislike + counts + personal-area stats" }
+  - { id: T-C1.4, epic: C, story: C-S3, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-B1.3,T-A1.4], blocks: [T-C1.5],               owns: ["backend/app/modules/forum/dm","ws DM channel"], dod: [AC-C2], title: "Direct messaging — real-time, persisted history (consumes CONTRACT-WS)" }
+  - { id: T-C1.5, epic: C, story: C-S4, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-B1.3,T-C1.3,T-C1.4], blocks: [],            owns: ["backend/app/modules/forum/notifications"], dod: [AC-C2], title: "Live notifications (DMs + reactions) via ws_manager" }
+  - { id: T-C1.6, epic: C, story: C-S5, tag: NEW,  priority: P2, point_bearing: false, depends_on: [T-C1.1,T-C1.2], blocks: [],                     owns: ["db/seed.sql"], dod: [AC-C6], title: "Cold seeding (fake clients + posts/comments)" }
+  - { id: T-C2.1, epic: C, story: C-S6, tag: AGENT, priority: P0, point_bearing: true,  depends_on: [T-A4.1,T-B2.4], blocks: [T-C2.2,T-C2.4],       owns: ["backend/app/modules/forum/moderation"], dod: [AC-C3], title: "Pre-publish moderation (fast classify; MockLLM local)" }
+  - { id: T-C2.2, epic: C, story: C-S6, tag: NEW,  priority: P1, point_bearing: true,  depends_on: [T-C2.1,T-B2.4], blocks: [],                     owns: ["backend/app/modules/forum/moderation (concurrency)"], dod: [AC-C5], title: "Concurrent moderation on shared async/semaphore infra (consumes CONTRACT-SEM)" }
+  - { id: T-C2.3, epic: C, story: C-S7, tag: NEW,  priority: P0, point_bearing: true,  depends_on: [T-A3.3],        blocks: [T-C2.4],               owns: ["backend/app/modules/forum/antispam"], dod: [AC-C4], title: "Anti-spam: per-user limits, burst rejection, media size cap (consumes CONTRACT-RL)" }
+  - { id: T-C2.4, epic: C, story: C-S8, tag: NEW,  priority: P2, point_bearing: true,  depends_on: [T-C2.1,T-C2.3], blocks: [T-E3],                 owns: ["report/"], dod: [], title: "Report section: moderation + anti-spam design" }
+  # Epic D
+  - { id: T-D1.1, epic: D, story: D-S1, tag: NEW,  priority: P0, point_bearing: false, depends_on: [],              blocks: [T-D2.3],               owns: [".github/workflows/ci.yml"], dod: [AC-D1], title: "Extend GH Actions to run tests on EVERY commit on deploy branch (banks 5)" }
+  - { id: T-D1.2, epic: D, story: D-S1, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-B3.1],        blocks: [],                     owns: [".github/workflows/ci.yml"], dod: [AC-D1], title: "Add B/C tests (incl. stress test) to the required gate" }
+  - { id: T-D2.1, epic: D, story: D-S2, tag: NEW,  priority: P1, point_bearing: false, depends_on: [],              blocks: [T-D2.2],               owns: ["infra/"], dod: [AC-D2], title: "Confirm Q1; provision Railway(app+PG+Redis)+Modal+R2+domain", gate: "staff Q1; A–C green" }
+  - { id: T-D2.2, epic: D, story: D-S3, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-D2.1],        blocks: [T-D2.3,T-D2.4],        owns: ["infra/","modal/"], dod: [AC-D4], title: "Railway deploy (replicas) + modal deploy endpoint + R2 bucket" }
+  - { id: T-D2.3, epic: D, story: D-S3, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-D2.2,T-D1.1], blocks: [],                     owns: [".github/workflows/deploy.yml"], dod: [AC-D1], title: "Auto-deploy on green (GH Actions → Railway/Modal)" }
+  - { id: T-D2.4, epic: D, story: D-S4, tag: NEW,  priority: P1, point_bearing: false, depends_on: [T-D2.2],        blocks: [],                     owns: ["infra/","CI secret scan"], dod: [AC-D5], title: "Public domain + scaling verified; secrets in env only + secret scan" }
+  # Epic E (continuous)
+  - { id: T-E1, epic: E, story: E-S1, tag: NEW, priority: P2, point_bearing: false, depends_on: [],                  blocks: [],                     owns: [], dod: [], title: "Confirm proposal=70; weight effort accordingly" }
+  - { id: T-E2, epic: E, story: E-S1, tag: NEW, priority: P0, point_bearing: false, depends_on: [],                  blocks: [T-E5],                 owns: [], dod: [AC-E1,AC-E2], title: "Pre-submission bug hunt; reconcile all proposal claims (P0 at freeze)" }
+  - { id: T-E3, epic: E, story: E-S2, tag: NEW, priority: P0, point_bearing: false, depends_on: [T-B2.6,T-C2.4,T-A1.5], blocks: [T-E5],              owns: ["report/"], dod: [AC-E3], title: "Write final report (incl. required queue + moderation sections)" }
+  - { id: T-E4, epic: E, story: E-S3, tag: NEW, priority: P1, point_bearing: false, depends_on: [],                  blocks: [],                     owns: [], dod: [AC-E4], title: "Record the demo video" }
+  - { id: T-E5, epic: E, story: E-S4, tag: NEW, priority: P0, point_bearing: false, depends_on: [T-E2,T-E3],         blocks: [],                     owns: [], dod: [AC-E5], title: "Freeze a release tag before 23 Aug; bug-fix-only after" }
+  - { id: T-E6, epic: E, story: E-S5, tag: AGENT, priority: P1, point_bearing: false, depends_on: [T-A4.1],          blocks: [],                     owns: [], dod: [AC-E6], title: "Keep standalone agent green for AI-Agents Demo Day (by mid-Jul)" }
+  # Epic F — Observability & Telemetry (traces + metrics; logs = structured stdout, trace_id-correlated)
+  - { id: T-F1.1, epic: F, story: F-S1, tag: NEW, priority: P1, point_bearing: false, depends_on: [],                   blocks: [T-F3.1],         owns: ["docker-compose.observability.yml","observability/ (collector+tempo+prometheus+grafana config & provisioning)"], dod: [AC-F1], title: "Stand up telemetry stack in compose (OTel Collector + Tempo + Prometheus + Grafana) + provisioning" }
+  - { id: T-F1.2, epic: F, story: F-S2, tag: NEW, priority: P1, point_bearing: false, depends_on: [T-A4.1,T-B1.1,T-B2.1], blocks: [T-F2.1,T-F2.2], owns: ["backend/app/core/telemetry/ (SDK bootstrap, resource attrs, log trace_id, Arq traceparent inject/extract, WS span helper)","+ thin propagation hooks at Arq worker lifecycle + enqueue (lands AFTER owners merge)"], dod: [AC-F2], title: "OTel SDK bootstrap + auto-instrument (FastAPI/asyncpg/redis/httpx) + trace-context propagation HTTP→Arq→worker→sidecar→WS (freezes CONTRACT-OTEL)" }
+  - { id: T-F2.1, epic: F, story: F-S3, tag: NEW, priority: P1, point_bearing: false, depends_on: [T-F1.2,T-B2.2,T-B2.3,T-B2.4], blocks: [T-F3.1], owns: ["backend/app/core/telemetry/queue_metrics.py","+ thin emit hooks in the queue path (after B tasks merge)"], dod: [AC-F3], title: "Queue telemetry: per-client wait histogram, queue depth, worker/semaphore saturation, throughput + dispatch→worker→agent spans" }
+  - { id: T-F2.2, epic: F, story: F-S4, tag: NEW, priority: P2, point_bearing: false, depends_on: [T-F1.2,T-C2.1,T-C2.3], blocks: [],          owns: ["backend/app/core/telemetry/forum_metrics.py","+ thin emit hooks in moderation/anti-spam paths"], dod: [AC-F3], title: "Forum telemetry: moderation latency, shared-semaphore contention, rate-limit + oversize rejects" }
+  - { id: T-F3.1, epic: F, story: F-S5, tag: NEW, priority: P1, point_bearing: false, depends_on: [T-F1.1,T-F2.1],    blocks: [],               owns: ["observability/grafana/dashboards/ (Fairness, Scalability, Moderation, HTTP-by-replica)"], dod: [AC-F4], title: "Grafana dashboards (provisioned JSON) — feeds T-B2.6/T-C2.4/T-E3/T-E4" }
+  - { id: T-F4.1, epic: F, story: F-S6, tag: NEW, priority: P2, point_bearing: false, depends_on: [T-F1.1,T-F1.2,T-D2.2], blocks: [],          owns: ["observability/ cloud export config","OTEL_EXPORTER_OTLP_ENDPOINT env wiring"], dod: [AC-F5], title: "Cloud telemetry on deploy (Collector/Grafana or Grafana Cloud OTLP) via env-swap only" }
