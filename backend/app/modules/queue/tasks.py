@@ -11,6 +11,7 @@ from app.core.blob_storage import download_text
 from app.db import repository as repo
 from app.modules.admin.router import publish_to_user, report_ready_event
 from app.modules.analysis.provider import get_provider
+from app.modules.queue.semaphore import model_call_slot
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,9 @@ async def process_analysis(conn, job, redis_client=None) -> str:
 
     language = doc["language"] or "auto"
     started = time.monotonic()
-    issues, analysis_mode, _ = await get_provider().analyze(text, language=language)
+    # Bound concurrent model calls (CONTRACT-SEM) — shared with forum moderation.
+    async with model_call_slot():
+        issues, analysis_mode, _ = await get_provider().analyze(text, language=language)
     runtime_ms = int((time.monotonic() - started) * 1000)
 
     run_id = await repo.create_run(
