@@ -386,7 +386,7 @@ class TestPrivateModeGate:
     async def test_private_mode_skips_persist_results(self):
         with patch("app.modules.analysis.router._persist_results", new_callable=AsyncMock) as mock_persist, \
              patch("app.modules.analysis.router._persist_metrics", new_callable=AsyncMock), \
-             patch("app.modules.analysis.router._hybrid_detector") as mock_detector:
+             patch("app.modules.analysis.router._provider") as mock_detector:
 
             mock_detector.analyze = AsyncMock(return_value=([], "llm", MagicMock()))
 
@@ -407,7 +407,7 @@ class TestPrivateModeGate:
     async def test_non_private_mode_calls_persist_results(self):
         with patch("app.modules.analysis.router._persist_results", new_callable=AsyncMock) as mock_persist, \
              patch("app.modules.analysis.router._persist_metrics", new_callable=AsyncMock), \
-             patch("app.modules.analysis.router._hybrid_detector") as mock_detector:
+             patch("app.modules.analysis.router._provider") as mock_detector:
 
             mock_persist.return_value = None
             mock_detector.analyze = AsyncMock(return_value=([], "llm", MagicMock()))
@@ -433,7 +433,7 @@ class TestPrivateModeGate:
         """
         with patch("app.modules.analysis.router._persist_results", new_callable=AsyncMock) as mock_persist, \
              patch("app.modules.analysis.router._persist_metrics", new_callable=AsyncMock), \
-             patch("app.modules.analysis.router._hybrid_detector") as mock_detector:
+             patch("app.modules.analysis.router._provider") as mock_detector:
 
             mock_persist.return_value = None
             mock_detector.analyze = AsyncMock(return_value=([], "llm", MagicMock()))
