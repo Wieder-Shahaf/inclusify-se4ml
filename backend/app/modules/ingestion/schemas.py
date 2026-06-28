@@ -21,3 +21,17 @@ class UploadResponse(BaseModel):
 
 class UploadError(BaseModel):
     detail: str
+
+
+class JobCreated(BaseModel):
+    job_id: str
+    document_id: str
+    filename: str
+    doc_length: int
+    urgent: bool
+    status: str = "queued"
+
+
+class BatchUploadResponse(BaseModel):
+    count: int
+    jobs: List[JobCreated]

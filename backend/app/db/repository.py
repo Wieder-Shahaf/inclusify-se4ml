@@ -65,6 +65,31 @@ async def create_run(conn: asyncpg.Connection, document_id, model_version: str, 
     return row["run_id"]
 
 
+async def create_job(
+    conn: asyncpg.Connection,
+    client_id: str,
+    document_id,
+    doc_length: int,
+    urgent: bool = False,
+):
+    """Create a queued analysis_jobs row (CONTRACT-JOBS). Returns job_id.
+
+    status defaults to 'queued' and submitted_at to NOW() in the schema.
+    """
+    row = await conn.fetchrow(
+        """
+        INSERT INTO analysis_jobs (client_id, document_id, doc_length, urgent)
+        VALUES ($1,$2,$3,$4)
+        RETURNING job_id;
+        """,
+        client_id,
+        document_id,
+        doc_length,
+        urgent,
+    )
+    return row["job_id"]
+
+
 #  Added error_message parameter to handle 'failed' runs
 async def finish_run(
     conn: asyncpg.Connection, 

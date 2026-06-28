@@ -95,6 +95,27 @@ CREATE TABLE analysis_runs (
 CREATE INDEX idx_runs_document ON analysis_runs(document_id);
 CREATE INDEX idx_runs_status ON analysis_runs(status);
 
+-- 4b) Analysis Jobs (document-queue scheduling layer — CONTRACT-JOBS).
+-- Distinct from analysis_runs (the execution record); links to a run via
+-- run_id once the worker executes it. Redis holds the scheduling index; this
+-- table is the durable source of truth. See app/modules/queue/scheduling_index.py.
+CREATE TABLE analysis_jobs (
+  job_id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id     TEXT NOT NULL,
+  document_id   UUID NOT NULL REFERENCES documents(document_id) ON DELETE CASCADE,
+  doc_length    INT NOT NULL CHECK (doc_length >= 0),
+  urgent        BOOLEAN NOT NULL DEFAULT FALSE,
+  status        TEXT NOT NULL DEFAULT 'queued'
+                  CHECK (status IN ('queued','running','done','failed')),
+  run_id        UUID REFERENCES analysis_runs(run_id) ON DELETE SET NULL,
+  error_message TEXT,
+  submitted_at  TIMESTAMP NOT NULL DEFAULT NOW(),
+  started_at    TIMESTAMP,
+  finished_at   TIMESTAMP
+);
+CREATE INDEX idx_jobs_status ON analysis_jobs(status);
+CREATE INDEX idx_jobs_client ON analysis_jobs(client_id, status);
+
 -- 5) Guideline Sources (must precede rules and suggestions which FK into it)
 CREATE TABLE guideline_sources (
   source_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
