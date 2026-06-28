@@ -82,6 +82,27 @@ def _upload_file_sync(sha256: str, filename: str, data: bytes) -> str:
     return f"blob://{settings.AZURE_STORAGE_CONTAINER}/{blob_name}"
 
 
+def _download_text_sync(ref: str) -> str:
+    # ref format: blob://{container}/{blob_name}
+    rest = ref.split("blob://", 1)[-1]
+    container, _, blob_name = rest.partition("/")
+    client = _get_client()
+    blob = client.get_blob_client(container=container, blob=blob_name)
+    return blob.download_blob().readall().decode("utf-8")
+
+
+async def download_text(ref: Optional[str]) -> Optional[str]:
+    """Download text previously stored via upload_text(). Returns None on miss."""
+    if not ref or not settings.AZURE_STORAGE_CONNECTION_STRING:
+        return None
+    try:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, _download_text_sync, ref)
+    except Exception as e:
+        logger.warning("Blob download failed for %s: %s", ref, e)
+        return None
+
+
 async def upload_file_bytes(sha256: str, filename: str, data: bytes) -> Optional[str]:
     if not settings.AZURE_STORAGE_CONNECTION_STRING:
         return None
