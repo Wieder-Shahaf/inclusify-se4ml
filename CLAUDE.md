@@ -154,5 +154,8 @@ Shahaf Wieder, Barak Sharon, Rasha Daher, Lama Zarka, Adan Daxa
   (`<type>/<short-description>`, e.g. `feat/queue-scheduler`, `fix/ws-per-user`,
   `docs/azure-reconcile`), commit there, push the branch, and open a PR with `gh pr create`.
 - `main` is updated only by merging a reviewed PR.
+- A `pre-push` hook in `.githooks/` enforces this locally. **Enable it once per clone:**
+  `git config core.hooksPath .githooks` (emergency override: `git push --no-verify`).
+  Server-side branch protection is unavailable (private repo on a free plan).
 - Do NOT add "Co-Authored-By" lines to commit messages
 - Commits should only include the committer, not AI attribution
