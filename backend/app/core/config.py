@@ -57,6 +57,13 @@ class Settings(BaseSettings):
     # When True, vLLM errors return a simulated response instead of None (for load testing only).
     VLLM_LOAD_TEST_MODE: bool = False
 
+    # Analysis provider seam (CONTRACT-AGENT). "vllm" (default) = HybridDetector → vLLM;
+    # "mock" = deterministic MockLLM (no GPU/keys) for local dev + concurrency tests.
+    LLM_PROVIDER: str = "vllm"
+    # Artificial per-call delay (ms) the mock provider sleeps to simulate model
+    # latency — lets the queue stress test (T-B3.2) exercise scheduling/fairness.
+    MOCK_LLM_DELAY_MS: int = 0
+
     # Azure Blob Storage
     AZURE_STORAGE_CONNECTION_STRING: str = ""
     AZURE_STORAGE_CONTAINER: str = "texts"
