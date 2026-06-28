@@ -90,6 +90,28 @@ async def create_job(
     return row["job_id"]
 
 
+async def get_job(conn: asyncpg.Connection, job_id):
+    """Fetch a single analysis_jobs row (or None)."""
+    return await conn.fetchrow("SELECT * FROM analysis_jobs WHERE job_id = $1", job_id)
+
+
+async def set_job_status(conn: asyncpg.Connection, job_id, status: str, error_message: str = None):
+    """Transition a job's queue status, stamping started_at/finished_at as it moves."""
+    await conn.execute(
+        """
+        UPDATE analysis_jobs
+        SET status = $2,
+            started_at  = CASE WHEN $2 = 'running'           THEN NOW() ELSE started_at END,
+            finished_at = CASE WHEN $2 IN ('done','failed')  THEN NOW() ELSE finished_at END,
+            error_message = COALESCE($3, error_message)
+        WHERE job_id = $1
+        """,
+        job_id,
+        status,
+        error_message,
+    )
+
+
 #  Added error_message parameter to handle 'failed' runs
 async def finish_run(
     conn: asyncpg.Connection, 
