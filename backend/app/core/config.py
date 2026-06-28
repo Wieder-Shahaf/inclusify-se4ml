@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     # Artificial per-call delay (ms) the mock provider sleeps to simulate model
     # latency — lets the queue stress test (T-B3.2) exercise scheduling/fairness.
     MOCK_LLM_DELAY_MS: int = 0
+    # Max concurrent model calls per worker process (CONTRACT-SEM). Shared by the
+    # document queue and forum moderation so neither starves the model. Match the
+    # GPU's --max-num-seqs; with --scale worker=N the effective bound is N×this.
+    QUEUE_MAX_CONCURRENT: int = 16
 
     # Azure Blob Storage
     AZURE_STORAGE_CONNECTION_STRING: str = ""
