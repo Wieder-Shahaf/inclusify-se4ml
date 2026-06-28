@@ -30,7 +30,8 @@ from app.auth.users import current_user_optional
 from app.db.models import User
 from app.db import repository as repo
 from app.modules.analysis.call_metrics import CallMetrics
-from app.modules.analysis.hybrid_detector import HybridDetector, detect_language
+from app.modules.analysis.hybrid_detector import detect_language
+from app.modules.analysis.provider import get_provider
 from app.modules.admin.router import ws_manager
 from app.core.blob_storage import upload_text as _blob_upload_text
 
@@ -237,7 +238,8 @@ async def _persist_metrics(
 # Endpoint (Hybrid Detection + Optional DB Persistence)
 # =============================================================================
 
-_hybrid_detector = HybridDetector()
+# Analysis provider selected by LLM_PROVIDER (vllm default | mock). See provider.py.
+_provider = get_provider()
 
 
 @router.post("/analyze", response_model=AnalysisResponse)
@@ -282,7 +284,7 @@ async def analyze_text(
 
     start_time = time.monotonic()
 
-    issues, analysis_mode, call_metrics = await _hybrid_detector.analyze(
+    issues, analysis_mode, call_metrics = await _provider.analyze(
         body.text, language=language, chunks=body.chunks,
     )
 
