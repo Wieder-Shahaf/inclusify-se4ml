@@ -95,6 +95,19 @@ async def get_job(conn: asyncpg.Connection, job_id):
     return await conn.fetchrow("SELECT * FROM analysis_jobs WHERE job_id = $1", job_id)
 
 
+async def list_queued_jobs(conn: asyncpg.Connection, client_id: str):
+    """Queued jobs for a client with their wait age — feeds the scheduler (T-B2.2)."""
+    return await conn.fetch(
+        """
+        SELECT job_id, urgent, doc_length,
+               EXTRACT(EPOCH FROM (NOW() - submitted_at)) AS age_seconds
+        FROM analysis_jobs
+        WHERE client_id = $1 AND status = 'queued'
+        """,
+        client_id,
+    )
+
+
 async def set_job_status(conn: asyncpg.Connection, job_id, status: str, error_message: str = None):
     """Transition a job's queue status, stamping started_at/finished_at as it moves."""
     await conn.execute(
