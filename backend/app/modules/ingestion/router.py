@@ -7,11 +7,15 @@ Uses subprocess isolation to protect the API server from memory exhaustion.
 import asyncio
 import hashlib
 import logging
+import time
 
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Request
 from app.modules.ingestion.service import parse_document_async
-from app.modules.ingestion.schemas import UploadResponse
+from app.modules.ingestion.schemas import UploadResponse, BatchUploadResponse, JobCreated
 from app.core.blob_storage import upload_file_bytes as _blob_upload_file
+from app.core.blob_storage import upload_text as _blob_upload_text
+from app.db import repository as repo
+from app.modules.queue.scheduling_index import enqueue_job
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +33,14 @@ ALLOWED_CONTENT_TYPES = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",  # DOCX
     "application/vnd.openxmlformats-officedocument.presentationml.presentation", # PPTX
     "text/plain" # TXT
+}
+
+# content-type → documents.input_type (CHECK IN ('pdf','docx','pptx','txt'))
+_INPUT_TYPE = {
+    "application/pdf": "pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+    "text/plain": "txt",
 }
 
 @router.post("/upload", response_model=UploadResponse)
@@ -110,3 +122,74 @@ async def upload_document(
         page_sizes=result.get("page_sizes"),
         markdown_text=result.get("markdown_text"),
     )
+
+
+@router.post("/upload/batch", response_model=BatchUploadResponse)
+async def upload_batch(
+    request: Request,
+    files: list[UploadFile] = File(...),
+    client_id: str = Form("anonymous"),
+    urgent: bool = Form(False),
+):
+    """Queue intake (CONTRACT-JOBS): accept N documents → create N queued
+    analysis_jobs (one per document). Extraction is synchronous here (needed for
+    doc_length / SJF); the slow LLM analysis is done later by the worker (Epic B).
+
+    The synchronous single-file /upload is unchanged. Queued jobs are persisted
+    (private_mode does not apply — the worker must re-read the text later).
+    """
+    pool = getattr(request.app.state, "db_pool", None)
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Queue unavailable: no database connection.")
+    redis_client = getattr(getattr(request.app.state, "redis", None), "client", None)
+
+    if not files:
+        raise HTTPException(status_code=400, detail="No files provided.")
+
+    jobs: list[JobCreated] = []
+    async with pool.acquire(timeout=10.0) as conn:
+        for file in files:
+            filename = file.filename or "unknown.ext"
+            if file.content_type not in ALLOWED_CONTENT_TYPES:
+                raise HTTPException(status_code=400, detail=f"Unsupported file format: {filename}")
+            data = await file.read()
+            if len(data) > MAX_FILE_SIZE:
+                raise HTTPException(status_code=400, detail=f"File too large (50MB limit): {filename}")
+
+            async with parse_semaphore:
+                result = await parse_document_async(data, filename)
+            if "error" in result:
+                raise HTTPException(status_code=400, detail=f"{filename}: {result['error']}")
+            text = result["text"]
+            if not text.strip():
+                raise HTTPException(status_code=422, detail=f"No extractable text in {filename} (scanned PDF?).")
+
+            # Persist the extracted text so the worker can fetch it for analysis.
+            text_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            text_ref = await _blob_upload_text(text_sha, text)
+
+            doc_id = await repo.create_document(
+                conn=conn,
+                user_id=None,  # ponytail: anon until upload auth is re-enabled (see /upload TODO)
+                input_type=_INPUT_TYPE[file.content_type],
+                language="auto",
+                private_mode=False,
+                mime_type=file.content_type,
+                original_filename=filename,
+                text_storage_ref=text_ref,
+                text_sha256=text_sha,
+                detected_language=result.get("detected_language"),
+                page_count=result.get("page_count"),
+            )
+            job_id = await repo.create_job(
+                conn=conn, client_id=client_id, document_id=doc_id,
+                doc_length=len(text), urgent=urgent,
+            )
+            await enqueue_job(redis_client, job_id, client_id, time.time(), urgent)
+            jobs.append(JobCreated(
+                job_id=str(job_id), document_id=str(doc_id), filename=filename,
+                doc_length=len(text), urgent=urgent,
+            ))
+
+    logger.info("Batch upload: client=%s files=%d jobs=%d urgent=%s", client_id, len(files), len(jobs), urgent)
+    return BatchUploadResponse(count=len(jobs), jobs=jobs)
