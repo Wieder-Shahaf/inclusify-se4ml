@@ -5,6 +5,9 @@ Requirements: ADMIN-01 (analytics), ADMIN-02 (user/org management)
 
 All endpoints require site_admin role (403 for non-admins).
 """
+import asyncio
+import json
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, HTTPException, status, WebSocket, WebSocketDisconnect
@@ -24,13 +27,49 @@ from .schemas import (
 )
 from . import queries
 
+logger = logging.getLogger(__name__)
+
+
+# CONTRACT-WS — per-user real-time channel protocol.
+# Every message is a JSON envelope: {"event": <str>, ...payload}.
+#   Epic B: {"event":"report_ready","document_id":..,"report_id":..}
+#   Epic C: {"event":"dm","from":..,"text":..}  /  {"event":"reaction",...}
+# Cross-replica delivery: send_to_user publishes to WS_USER_CHANNEL; every
+# replica's subscriber delivers to its locally-connected sockets for that user.
+# Redis optional — without it, delivery is local-only (single replica).
+WS_USER_CHANNEL = "ws:user_notify"
+
+
+def report_ready_event(document_id, report_id=None) -> dict:
+    """Build the report_ready envelope (CONTRACT-WS). Worker emits this on job done."""
+    return {
+        "event": "report_ready",
+        "document_id": str(document_id),
+        "report_id": str(report_id) if report_id else None,
+    }
+
+
+async def publish_to_user(redis_client, user_id, message: dict) -> bool:
+    """Publish a per-user envelope to the WS channel. Usable by any process
+    (e.g. the queue worker) holding a redis client. Returns False if no redis."""
+    if redis_client is None:
+        return False
+    await redis_client.publish(
+        WS_USER_CHANNEL, json.dumps({"user_id": str(user_id), "message": message})
+    )
+    return True
+
 
 class AdminWSManager:
-    """Manages WebSocket connections for admin real-time updates."""
+    """WebSocket manager: admin broadcast (unchanged) + per-user channels (CONTRACT-WS)."""
 
     def __init__(self):
-        self.connections: list[WebSocket] = []
+        self.connections: list[WebSocket] = []                 # admin broadcast
+        self.user_connections: dict[str, set[WebSocket]] = {}  # user_id -> sockets on THIS replica
+        self._redis = None
+        self._subscriber_task = None
 
+    # --- admin broadcast (unchanged) ---
     async def connect(self, ws: WebSocket):
         await ws.accept()
         self.connections.append(ws)
@@ -49,6 +88,59 @@ class AdminWSManager:
         for ws in dead:
             if ws in self.connections:
                 self.connections.remove(ws)
+
+    # --- per-user channels (CONTRACT-WS) ---
+    async def connect_user(self, ws: WebSocket, user_id: str, redis_client=None):
+        await ws.accept()
+        self.user_connections.setdefault(user_id, set()).add(ws)
+        if redis_client is not None:
+            self._ensure_subscriber(redis_client)
+
+    def disconnect_user(self, ws: WebSocket, user_id: str):
+        socks = self.user_connections.get(user_id)
+        if socks:
+            socks.discard(ws)
+            if not socks:
+                self.user_connections.pop(user_id, None)
+
+    async def _deliver_local(self, user_id: str, message: dict):
+        dead = []
+        for ws in list(self.user_connections.get(user_id, ())):
+            try:
+                await ws.send_json(message)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.disconnect_user(ws, user_id)
+
+    async def send_to_user(self, user_id: str, message: dict):
+        """Deliver an event envelope to one user across all replicas."""
+        if self._redis is not None:
+            await publish_to_user(self._redis, user_id, message)  # subscriber delivers (incl. here)
+        else:
+            await self._deliver_local(user_id, message)           # single-replica fallback
+
+    def _ensure_subscriber(self, redis_client):
+        if self._subscriber_task is None:
+            self._redis = redis_client
+            self._subscriber_task = asyncio.create_task(self._run_subscriber())
+
+    async def _run_subscriber(self):
+        try:
+            pubsub = self._redis.pubsub()
+            await pubsub.subscribe(WS_USER_CHANNEL)
+            async for msg in pubsub.listen():
+                if msg.get("type") != "message":
+                    continue
+                try:
+                    data = json.loads(msg["data"])
+                    await self._deliver_local(data["user_id"], data["message"])
+                except Exception:
+                    logger.warning("WS subscriber: bad message", exc_info=True)
+        except Exception:
+            # ponytail: lazy restart on next connect; delivery degrades to local-only.
+            logger.warning("WS Redis subscriber stopped — per-user delivery is local-only", exc_info=True)
+            self._subscriber_task = None
 
 
 ws_manager = AdminWSManager()
@@ -253,3 +345,38 @@ async def admin_ws(websocket: WebSocket, token: str = None):
             await websocket.receive_text()
     except WebSocketDisconnect:
         ws_manager.disconnect(websocket)
+
+
+@router.websocket("/ws/user")
+async def user_ws(websocket: WebSocket, token: str = None):
+    """Per-user real-time channel (CONTRACT-WS): report_ready, DMs, notifications.
+
+    Any authenticated user (JWT in query param — Depends() doesn't work in WS
+    handlers). Closes 4001 on missing/invalid token. Messages are delivered only
+    to the matching user, across replicas (Redis pub/sub when available).
+    """
+    if not token:
+        await websocket.close(code=4001)
+        return
+    try:
+        payload = jwt.decode(
+            token,
+            settings.JWT_SECRET,
+            algorithms=["HS256"],
+            audience="fastapi-users:auth",
+        )
+    except JWTError:
+        await websocket.close(code=4001)
+        return
+    user_id = payload.get("sub")
+    if not user_id:
+        await websocket.close(code=4001)
+        return
+
+    redis_client = getattr(getattr(websocket.app.state, "redis", None), "client", None)
+    await ws_manager.connect_user(websocket, user_id, redis_client)
+    try:
+        while True:
+            await websocket.receive_text()  # keep-alive
+    except WebSocketDisconnect:
+        ws_manager.disconnect_user(websocket, user_id)
