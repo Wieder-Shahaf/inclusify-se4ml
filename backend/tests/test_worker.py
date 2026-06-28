@@ -37,11 +37,17 @@ async def test_process_job_queued_to_done(monkeypatch):
     monkeypatch.setattr("app.db.repository.get_job", AsyncMock(return_value={"status": "queued"}))
     set_status = AsyncMock()
     monkeypatch.setattr("app.db.repository.set_job_status", set_status)
+    # T-B2.5: the analysis is exercised in test_tasks; here mock it to focus on lifecycle.
+    analyze = AsyncMock(return_value="run-9")
+    monkeypatch.setattr("app.modules.queue.worker.process_analysis", analyze)
 
     result = await process_job(_ctx(), "job-1")
 
     assert result == "done"
     assert _statuses(set_status) == ["running", "done"]
+    analyze.assert_awaited_once()
+    # the produced run is linked when marking done
+    assert set_status.await_args_list[-1].kwargs.get("run_id") == "run-9"
 
 
 @pytest.mark.asyncio
@@ -70,11 +76,15 @@ async def test_process_job_missing(monkeypatch):
 @pytest.mark.asyncio
 async def test_process_job_marks_failed_and_reraises(monkeypatch):
     monkeypatch.setattr("app.db.repository.get_job", AsyncMock(return_value={"status": "queued"}))
-    # running → ok, done → raises, failed → ok
-    set_status = AsyncMock(side_effect=[None, RuntimeError("boom"), None])
+    set_status = AsyncMock()
     monkeypatch.setattr("app.db.repository.set_job_status", set_status)
+    # the analysis blows up → job marked failed and the error re-raised
+    monkeypatch.setattr(
+        "app.modules.queue.worker.process_analysis",
+        AsyncMock(side_effect=RuntimeError("boom")),
+    )
 
     with pytest.raises(RuntimeError):
         await process_job(_ctx(), "job-1")
 
-    assert _statuses(set_status) == ["running", "done", "failed"]
+    assert _statuses(set_status) == ["running", "failed"]

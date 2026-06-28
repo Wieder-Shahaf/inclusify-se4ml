@@ -108,20 +108,28 @@ async def list_queued_jobs(conn: asyncpg.Connection, client_id: str):
     )
 
 
-async def set_job_status(conn: asyncpg.Connection, job_id, status: str, error_message: str = None):
-    """Transition a job's queue status, stamping started_at/finished_at as it moves."""
+async def get_document(conn: asyncpg.Connection, document_id):
+    """Fetch a single documents row (or None)."""
+    return await conn.fetchrow("SELECT * FROM documents WHERE document_id = $1", document_id)
+
+
+async def set_job_status(conn: asyncpg.Connection, job_id, status: str, error_message: str = None, run_id=None):
+    """Transition a job's queue status, stamping started_at/finished_at as it
+    moves, and linking the produced run when given (run_id)."""
     await conn.execute(
         """
         UPDATE analysis_jobs
         SET status = $2,
             started_at  = CASE WHEN $2 = 'running'           THEN NOW() ELSE started_at END,
             finished_at = CASE WHEN $2 IN ('done','failed')  THEN NOW() ELSE finished_at END,
-            error_message = COALESCE($3, error_message)
+            error_message = COALESCE($3, error_message),
+            run_id = COALESCE($4, run_id)
         WHERE job_id = $1
         """,
         job_id,
         status,
         error_message,
+        run_id,
     )
 
 

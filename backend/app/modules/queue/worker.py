@@ -18,6 +18,7 @@ from arq.connections import RedisSettings
 from app.core.config import settings
 from app.db import repository as repo
 from app.db.connection import create_pool as create_db_pool
+from app.modules.queue.tasks import process_analysis
 
 logger = logging.getLogger(__name__)
 
@@ -41,10 +42,12 @@ async def process_job(ctx, job_id) -> str:
 
         await repo.set_job_status(conn, job_id, "running")
         try:
-            # ponytail: the audit call is T-B2.5; the skeleton only transitions
-            # lifecycle — B-S5/B-S6 (scheduling/dispatch) and T-B2.5 plug in here.
-            await repo.set_job_status(conn, job_id, "done")
-            logger.info("process_job: job %s done", job_id)
+            # T-B2.5: analyze via the provider, persist the run, notify the owner.
+            # ctx["redis"] is Arq's redis pool (a redis client) — used for the
+            # cross-replica report_ready publish.
+            run_id = await process_analysis(conn, job, redis_client=ctx.get("redis"))
+            await repo.set_job_status(conn, job_id, "done", run_id=run_id)
+            logger.info("process_job: job %s done (run %s)", job_id, run_id)
             return "done"
         except Exception as e:
             await repo.set_job_status(conn, job_id, "failed", error_message=str(e))

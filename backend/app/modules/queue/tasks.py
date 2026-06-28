@@ -1,0 +1,77 @@
+"""Job body (T-B2.5): run the analysis for one queued job.
+
+Invokes the analysis provider (CONTRACT-AGENT — MockLLM locally, vLLM/agent in
+cloud, selected by LLM_PROVIDER), persists an analysis_runs + findings, and emits
+report_ready (CONTRACT-WS) to the owner. Called by the worker (process_job).
+"""
+import logging
+import time
+
+from app.core.blob_storage import download_text
+from app.db import repository as repo
+from app.modules.admin.router import publish_to_user, report_ready_event
+from app.modules.analysis.provider import get_provider
+
+logger = logging.getLogger(__name__)
+
+# ponytail: mirror of analysis.router._SEVERITY_TO_DB (4 entries) — avoids importing
+# the heavy analysis router into the worker. Keep in sync if the mapping changes.
+_SEVERITY_TO_DB = {
+    "potentially_offensive": "high",
+    "biased": "medium",
+    "factually_incorrect": "medium",
+    "outdated": "low",
+}
+
+
+async def process_analysis(conn, job, redis_client=None) -> str:
+    """Analyze a job's document, persist the run + findings, notify the owner.
+    Returns the run_id. Raises on unrecoverable errors (worker marks job failed)."""
+    document_id = job["document_id"]
+    doc = await repo.get_document(conn, document_id)
+    if doc is None:
+        raise RuntimeError(f"document {document_id} not found for job {job['job_id']}")
+
+    text = await download_text(doc["text_storage_ref"])
+    if not text:
+        raise RuntimeError(f"no stored text for document {document_id}")
+
+    language = doc["language"] or "auto"
+    started = time.monotonic()
+    issues, analysis_mode, _ = await get_provider().analyze(text, language=language)
+    runtime_ms = int((time.monotonic() - started) * 1000)
+
+    run_id = await repo.create_run(
+        conn=conn,
+        document_id=document_id,
+        model_version=f"queue-{analysis_mode}",
+        status="running",
+        config_snapshot={"mode": analysis_mode, "language": language, "source": "queue"},
+    )
+    async with conn.transaction():
+        for iss in issues:
+            finding_id = await repo.insert_finding(
+                conn=conn,
+                run_id=run_id,
+                category=iss.type,
+                severity=_SEVERITY_TO_DB.get(iss.severity, "medium"),
+                start_idx=iss.start,
+                end_idx=iss.end,
+                explanation=iss.description,
+                excerpt_redacted=iss.phrase or iss.flagged_text,
+                confidence=iss.confidence,
+            )
+            if iss.suggestion:
+                await repo.insert_suggestion(
+                    conn=conn,
+                    finding_id=finding_id,
+                    language=language if language in ("he", "en") else "he",
+                    replacement_text=iss.suggestion,
+                )
+        await repo.finish_run(conn, run_id=run_id, status="succeeded", runtime_ms=runtime_ms)
+
+    # Notify the owner exactly once. client_id is the WS channel key (== user_id
+    # once upload auth is wired). report_id is filled in by B-S2 (report render).
+    await publish_to_user(redis_client, job["client_id"], report_ready_event(document_id))
+    logger.info("process_analysis: job %s → run %s (%d findings)", job["job_id"], run_id, len(issues))
+    return str(run_id)
