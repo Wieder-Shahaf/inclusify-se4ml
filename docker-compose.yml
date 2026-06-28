@@ -79,14 +79,14 @@ services:
     # collide on the same name (avoids `up` silently reusing a stale image
     # built for the other target).
     image: inclusify-backend:${BUILD_TARGET:-development}
-    build:
+    build: &backend_build
       context: .
       dockerfile: infra/docker/backend.Dockerfile
       target: ${BUILD_TARGET:-development}
       args:
         BUILD_TIME: ${BUILD_TIME:-}
         GIT_COMMIT: ${GIT_COMMIT:-}
-    environment:
+    environment: &backend_env
       - PGHOST=${PGHOST:-postgres}
       - PGPORT=${PGPORT:-5432}
       - PGDATABASE=${PGDATABASE:-inclusify}
@@ -141,6 +141,33 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # ============================================
+  # Arq Worker — document-queue job processor (T-B2.1)
+  # Same image/env as backend; runs the Arq worker instead of uvicorn.
+  # Scale with: docker compose --profile dev up --scale worker=N
+  # ============================================
+  worker:
+    profiles:
+      - dev
+      - prod
+    image: inclusify-backend:${BUILD_TARGET:-development}
+    build: *backend_build
+    command: arq app.modules.queue.worker.WorkerSettings
+    environment: *backend_env
+    volumes:
+      - ./backend:/app:cached
+      - ./backend/text_store:/app/text_store
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+      redis:
+        condition: service_healthy
+        required: false
+      azurite:
+        condition: service_healthy
+        required: false
 
   # ============================================
   # Next.js Frontend
