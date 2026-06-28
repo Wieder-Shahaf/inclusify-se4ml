@@ -10,32 +10,21 @@ Vote mapping:
 """
 
 import logging
-import time
-from collections import defaultdict
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from app.auth.users import current_user_optional
+from app.core.ratelimit import check_rate_limit, rl_key
 from app.db import repository as repo
 from fastapi import Depends
 from app.db.models import User
 
-# Simple in-memory rate limit: max 10 votes per IP per minute
-_rate_store: dict[str, list[float]] = defaultdict(list)
+# Cross-replica rate limit: max 10 feedback votes per IP per minute (CONTRACT-RL).
 _RATE_LIMIT = 10
-_RATE_WINDOW = 60.0
-
-
-def _check_rate_limit(ip: str) -> None:
-    now = time.monotonic()
-    timestamps = _rate_store[ip]
-    _rate_store[ip] = [t for t in timestamps if now - t < _RATE_WINDOW]
-    if len(_rate_store[ip]) >= _RATE_LIMIT:
-        raise HTTPException(status_code=429, detail="Too many feedback submissions")
-    _rate_store[ip].append(now)
+_RATE_WINDOW = 60
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +64,8 @@ async def submit_feedback(
     DB persistence fails silently — the response is always 200.
     """
     client_ip = request.client.host if request.client else "unknown"
-    _check_rate_limit(client_ip)
+    redis_client = getattr(getattr(request.app.state, "redis", None), "client", None)
+    await check_rate_limit(redis_client, rl_key("feedback", client_ip), _RATE_LIMIT, _RATE_WINDOW)
 
     if body.vote not in ("up", "down"):
         return FeedbackResponse(success=False)
