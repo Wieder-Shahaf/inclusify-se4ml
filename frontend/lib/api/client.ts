@@ -490,11 +490,13 @@ export async function submitFeedback(payload: FeedbackPayload): Promise<void> {
 }
 
 // Health check
+// Hits the backend's /health endpoint (not "/", which behind the nginx edge
+// belongs to the frontend SPA). Returns true when the API + DB are healthy.
 export async function healthCheck(): Promise<boolean> {
   try {
-    const response = await fetch(`${API_BASE_URL}/`);
+    const response = await fetch(`${API_BASE_URL}/health`);
     const data = await response.json();
-    return data.status === 'OK';
+    return data.status === 'healthy';
   } catch {
     return false;
   }

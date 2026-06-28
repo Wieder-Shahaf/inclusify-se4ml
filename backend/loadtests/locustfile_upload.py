@@ -1,11 +1,11 @@
 """Locust load test for POST /api/v1/ingestion/upload.
 
-Usage:
+Usage (point --host at the nginx edge; a directly-run backend is at :8000):
     cd backend
-    locust -f loadtests/locustfile_upload.py --host=http://localhost:8000
+    locust -f loadtests/locustfile_upload.py --host=http://localhost
 
 Or headless (5 users, 1 spawn/sec, 2-minute run):
-    locust -f loadtests/locustfile_upload.py --host=http://localhost:8000 \\
+    locust -f loadtests/locustfile_upload.py --host=http://localhost \\
         -u 5 -r 1 -t 2m --headless --csv=upload_5u
 
 Put sample documents to upload under backend/loadtests/fixtures/.
