@@ -1,0 +1,23 @@
+#!/bin/sh
+#
+# Block direct pushes to main. All remote changes must go through a PR.
+# See CLAUDE.md → "Git Rules". Enable once per clone:
+#     git config core.hooksPath .githooks
+#
+# Emergency override (use sparingly):  git push --no-verify
+
+protected="refs/heads/main"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "$protected" ]; then
+    echo "" >&2
+    echo "✗ Direct push to 'main' is blocked." >&2
+    echo "  Create a branch and open a PR instead (see CLAUDE.md → Git Rules):" >&2
+    echo "      git switch -c <type>/<short-description>" >&2
+    echo "      git push -u origin HEAD && gh pr create" >&2
+    echo "" >&2
+    exit 1
+  fi
+done
+
+exit 0
