@@ -8,15 +8,24 @@ see T-B3.2) and asserts, as hard checks (nonzero exit on failure):
                               40-doc client's backlog: its max wait stays under
                               a bound, and it drains while most of the heavy
                               backlog is still pending.
-    (b) urgent-first       — AC-B1: an urgent doc is dispatched ahead of ALL
-                              of its client's already-queued non-urgent
-                              siblings (asserted on the recorded WFQ dispatch
-                              order — deterministic, no timing jitter).
+    (b) urgent-first       — AC-B1: an urgent doc is enqueued to Arq by the
+                              dispatcher ahead of ALL of its client's
+                              already-queued non-urgent siblings — asserted on
+                              each job's Arq `enqueue_time` (millisecond
+                              resolution, stamped the instant dispatch_round()
+                              submits it; see `_job_enqueue_time`).
     (c) throughput scales  — AC-B3: run this script twice (once per worker
                               count) and pass --baseline-throughput from run 1
                               into run 2; asserts a measurable improvement.
     (d) all jobs complete  — none left queued/running past a deadline, none
                               failed.
+
+This harness only submits jobs and observes — dispatching is done by the
+SHIPPED dispatcher, started from every Arq worker replica's on_startup (see
+worker.py._startup, PR #16). Earlier revisions ran their own dispatcher loop
+here because nothing in the app called run_dispatcher() yet; that gap (and a
+duplicate-dispatch bug it exposed) are both fixed on main now, so this exercises
+the real production wiring end to end.
 
 Two ways to run this file, matching "locust --headless or an equivalent
 scripted runner" (T-B3.1 brief):
@@ -34,60 +43,37 @@ scripted runner" (T-B3.1 brief):
   2. The interactive/manual Locust swarm (QueueStressUser below), for eyeballing
      the endpoint under generic concurrent load via the Locust web UI or CLI:
          locust -f loadtests/locustfile_queue_stress.py --host=http://localhost
-
-# ponytail/BUG #1 (found, not fixed — out of scope for T-B3.1, "own
-# loadtests/** only"): nothing in the shipped app ever calls run_dispatcher().
-# It's not started in main.py's lifespan, not in worker.py's WorkerSettings,
-# and there is no separate "dispatcher" service in docker-compose.yml. Without
-# some process running that loop, jobs enqueued by /upload/batch sit in Redis's
-# scheduling index and Postgres (status='queued') forever — they never reach
-# Arq. Until that's wired up for real, this harness runs the ONE global
-# dispatcher instance itself for the test's duration (`_dispatcher_pump`),
-# looping the real dispatch_round()/scheduler code — not a reimplementation —
-# so the assertions below exercise the actual algorithm.
-#
-# ponytail/BUG #2 (found, not fixed — same scope reason): dispatch_round
-# re-dispatches in-flight jobs. A popped job's PG status stays 'queued' until
-# the worker picks it up, so the next round's reprioritize_client() ZADDs it
-# right back and ZPOPMIN pops it again; enqueue_for_processing() gives Arq a
-# random job id each time, so nothing dedups. Under load this floods Arq with
-# duplicates of the head job (observed: ~20 no-op copies per real job,
-# serializing dispatch to ~2 s/job), and two duplicates picked up in the same
-# Arq poll batch can BOTH pass the terminal-status check and run the analysis
-# twice (duplicate runs/findings/notifications). Root fix belongs in app code
-# (e.g. pass _job_id=str(job_id) so Arq dedups natively). The harness sidesteps
-# it with _DedupArq below so the assertions measure scheduling, not the bug.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
-import contextlib
 import logging
 import os
 import sys
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 import aiohttp
 import asyncpg
-import redis.asyncio as aioredis
 from arq import create_pool as arq_create_pool
 from arq.connections import RedisSettings
+from arq.jobs import Job
 
-# `app.*` imports (dispatch_round — the real fairness code under test) resolve
-# when this file is run from `backend/` (matches every other command in this
-# repo: uvicorn, pytest, ruff, arq).
+# `app.*` imports (Settings — for MOCK_LLM_DELAY_MS/LLM_PROVIDER) resolve when
+# this file is run from `backend/` (matches every other command in this repo:
+# uvicorn, pytest, ruff, arq).
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from app.modules.queue.dispatcher import dispatch_round  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s [%(name)s] %(message)s")
 logger = logging.getLogger("queue_stress")
 
-# Our pump's cadence. Faster than run_dispatcher's 0.5s default so the test's
-# wall time is dominated by worker capacity (what AC-B3 measures), not by
-# dispatch pacing; WFQ ordering — what a/b assert — is interval-independent.
-DISPATCH_INTERVAL = 0.1
+# The shipped dispatcher's poll interval (see dispatcher.run_dispatcher's
+# default) — used only to size the AC-B2 wait bound below. We don't run a
+# dispatch loop ourselves anymore (PR #16 wires it into every worker's
+# on_startup instead).
+DISPATCH_INTERVAL = 0.5
 ARQ_POLL_DELAY = 0.5     # arq Worker default poll_delay; factors into wait bounds
 POLL_INTERVAL = 0.25     # how often we re-check job status in Postgres
 
@@ -135,6 +121,10 @@ class Scenario:
     light_job_ids: list[str]
     urgent_sibling_job_ids: list[str]
     urgent_job_id: str
+    # Redis-server clock (see submit_scenario) taken right before the urgent
+    # job was submitted — same clock domain as the dispatcher's enqueue_time,
+    # so it doubles as the earliest instant urgent could have been dispatched.
+    urgent_ready_at: datetime
     filler_job_ids: list[str] = field(default_factory=list)
 
     @property
@@ -148,63 +138,60 @@ class Scenario:
         ]
 
 
-async def submit_scenario(session: aiohttp.ClientSession, host: str, cfg: argparse.Namespace) -> Scenario:
+async def submit_scenario(
+    session: aiohttp.ClientSession, host: str, cfg: argparse.Namespace, arq_redis
+) -> Scenario:
     """Fire every client's batch concurrently (many concurrent clients hitting
-    the endpoint at once). The dispatcher pump is NOT running yet during this
-    phase, so every job lands in 'queued' before any dispatch decision is
-    made — this removes submission-order races from the fairness assertions
-    below; what's tested is the scheduler's ordering policy, not luck.
+    the endpoint at once) — the SHIPPED dispatcher (worker.py's on_startup,
+    PR #16) is already running continuously in the background while this
+    happens, so unlike the old harness-owned pump, dispatch is not something
+    we can hold off until submission finishes.
+
+    That matters for the urgent-client sequence below: its non-urgent
+    siblings land in the Redis scheduling index (and become dispatchable)
+    the moment their batch request completes, so the real dispatcher could
+    legitimately pop one before the urgent job (a separate, later request)
+    even exists — not a fairness bug, just an ordering fact of life. Two
+    mitigations: (1) chain siblings->urgent as its own task instead of
+    waiting on the slower heavy/filler batches first, keeping the exposure
+    window to a single small round-trip; (2) record `urgent_ready_at` (this
+    task's own dispatch-clock cutoff) so the assertion in main() can tell a
+    genuine urgent-tier miss apart from a sibling that was dispatched before
+    urgent could possibly have existed.
     """
     # Unique per-run client ids so a rerun (or an aborted previous run's
     # leftover queued jobs) can't contaminate this run's dispatch order.
     nonce = f"{int(time.time()):x}"
     heavy_fut = submit_batch(session, host, f"heavy-client-{nonce}", cfg.heavy_docs, False)
     light_fut = submit_batch(session, host, f"light-client-{nonce}", cfg.light_docs, False)
-    urgent_siblings_fut = submit_batch(session, host, f"urgent-test-client-{nonce}", cfg.urgent_sibling_docs, False)
     filler_futs = [
         submit_batch(session, host, f"filler-client-{i}-{nonce}", cfg.filler_docs, False)
         for i in range(cfg.filler_clients)
     ]
-    heavy_ids, light_ids, urgent_sibling_ids, filler_id_lists = await asyncio.gather(
-        heavy_fut, light_fut, urgent_siblings_fut, asyncio.gather(*filler_futs)
+
+    async def _urgent_client_sequence() -> tuple[list[str], str, datetime]:
+        siblings = await submit_batch(
+            session, host, f"urgent-test-client-{nonce}", cfg.urgent_sibling_docs, False
+        )
+        # Redis TIME (server clock — the same clock the dispatcher's
+        # enqueue_time is stamped from) right before urgent goes out, not
+        # the host's own clock (this process runs on the host per the module
+        # docstring; comparing host wall-clock to a Docker container's clock
+        # is exactly the kind of skew that would make this fragile).
+        secs, micros = await arq_redis.time()
+        ready_at = datetime.fromtimestamp(secs + micros / 1_000_000, tz=timezone.utc)
+        # Same client, second request — urgent=True. Submitted AFTER its 8
+        # queued siblings, so beating them is purely the scheduler's urgent
+        # tier at work.
+        urgent_ids = await submit_batch(session, host, f"urgent-test-client-{nonce}", 1, True)
+        return siblings, urgent_ids[0], ready_at
+
+    heavy_ids, light_ids, (sibling_ids, urgent_id, ready_at), filler_id_lists = await asyncio.gather(
+        heavy_fut, light_fut, _urgent_client_sequence(), asyncio.gather(*filler_futs)
     )
-    # Same client, second request — urgent=True. Submitted AFTER its 8 queued
-    # siblings, so beating them is purely the scheduler's urgent tier at work.
-    urgent_ids = await submit_batch(session, host, f"urgent-test-client-{nonce}", 1, True)
 
     filler_ids = [jid for batch in filler_id_lists for jid in batch]
-    return Scenario(heavy_ids, light_ids, urgent_sibling_ids, urgent_ids[0], filler_ids)
-
-
-class _DedupArq:
-    """Submit each job_id to Arq at most once — the harness-side workaround for
-    BUG #2 (see module docstring). Handed to dispatch_round in place of the raw
-    arq pool; first-dispatch order (what a/b assert) is unchanged."""
-
-    def __init__(self, arq_redis):
-        self._arq = arq_redis
-        self.seen: set[str] = set()
-
-    async def enqueue_job(self, fn: str, job_id, *args, **kwargs):
-        if str(job_id) in self.seen:
-            return None
-        self.seen.add(str(job_id))
-        return await self._arq.enqueue_job(fn, job_id, *args, **kwargs)
-
-
-async def _dispatcher_pump(pg_pool, redis_client, arq_redis, dispatch_log: list[str]) -> None:
-    """The run_dispatcher() loop, inlined so each round's dispatch order is
-    recorded — urgent-first (b) is asserted on the scheduler's actual decision
-    sequence, not on finish timestamps that jitter with arq's poll batching.
-    Runs the REAL dispatch_round (WFQ + urgent/SJF/aging rescoring)."""
-    dedup = _DedupArq(arq_redis)
-    while True:
-        try:
-            async with pg_pool.acquire() as conn:
-                dispatch_log.extend(await dispatch_round(redis_client, conn, dedup))
-        except Exception:
-            logger.exception("dispatch round failed; continuing")
-        await asyncio.sleep(DISPATCH_INTERVAL)
+    return Scenario(heavy_ids, light_ids, sibling_ids, urgent_id, ready_at, filler_ids)
 
 
 async def wait_for_jobs(
@@ -229,6 +216,27 @@ async def wait_for_jobs(
             if pending:
                 await asyncio.sleep(POLL_INTERVAL)
     return results, pending
+
+
+async def _job_enqueue_time(arq_redis, job_id: str) -> datetime:
+    """The instant dispatch_round() called arq's enqueue_job() for job_id —
+    i.e. the real dispatcher's actual dispatch timestamp, millisecond
+    resolution (arq stamps `enqueue_time` from `time.time()*1000`, see
+    arq.connections.ArqRedis.enqueue_job). Read from the job's result envelope
+    (`arq:result:<job_id>`, default keep_result=3600s — plenty for this run).
+
+    The worker writes that key AFTER our own conn.set_job_status(..., "done")
+    call returns (see worker.process_job) — a same-process, sub-millisecond
+    race against wait_for_jobs() polling Postgres for "terminal" — hence the
+    short retry instead of a single read.
+    """
+    job = Job(job_id, arq_redis)
+    for _ in range(20):
+        info = await job.result_info()
+        if info is not None:
+            return info.enqueue_time
+        await asyncio.sleep(0.1)
+    raise RuntimeError(f"no Arq result info for job {job_id} 2s after it went terminal in Postgres")
 
 
 def _build_argparser() -> argparse.ArgumentParser:
@@ -278,9 +286,8 @@ async def _connect(args: argparse.Namespace):
         host=args.pg_host, port=args.pg_port, database=args.pg_database,
         user=args.pg_user, password=args.pg_password, min_size=2, max_size=10,
     )
-    redis_client = aioredis.from_url(args.redis_url)
     arq_redis = await arq_create_pool(RedisSettings.from_dsn(args.redis_url))
-    return pg_pool, redis_client, arq_redis
+    return pg_pool, arq_redis
 
 
 async def main(argv: list[str] | None = None) -> int:
@@ -301,27 +308,29 @@ async def main(argv: list[str] | None = None) -> int:
     )
     total_clients = 3 + args.filler_clients
 
-    pg_pool, redis_client, arq_redis = await _connect(args)
+    pg_pool, arq_redis = await _connect(args)
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as session:
             t_start = time.monotonic()
-            scenario = await submit_scenario(session, args.host, args)
+            scenario = await submit_scenario(session, args.host, args, arq_redis)
         logger.info("Submitted %d jobs across %d clients", total_docs, total_clients)
 
-        # ponytail/BUG workaround — see module docstring: we ARE the dispatcher
-        # for the duration of this run (nothing else runs it).
-        dispatch_log: list[str] = []
-        pump = asyncio.create_task(_dispatcher_pump(pg_pool, redis_client, arq_redis, dispatch_log))
-        try:
-            results, pending = await wait_for_jobs(pg_pool, scenario.all_job_ids, timeout_s=args.timeout_s)
-        finally:
-            pump.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await pump
+        # No dispatcher pump here — the shipped worker(s) dispatch for real
+        # (see module docstring). We just wait for Postgres to show terminal.
+        results, pending = await wait_for_jobs(pg_pool, scenario.all_job_ids, timeout_s=args.timeout_s)
         t_end = time.monotonic()
+
+        # (b)'s data: read while arq_redis is still open (assertions run below,
+        # after the `finally` closes it). Skipped if (d) is already going to
+        # fail — see the `if not pending` guard.
+        urgent_enqueue_time: datetime | None = None
+        sibling_enqueue_times: dict[str, datetime] = {}
+        if not pending:
+            urgent_enqueue_time = await _job_enqueue_time(arq_redis, scenario.urgent_job_id)
+            for jid in scenario.urgent_sibling_job_ids:
+                sibling_enqueue_times[jid] = await _job_enqueue_time(arq_redis, jid)
     finally:
         await pg_pool.close()
-        await redis_client.close()
         await arq_redis.close()
 
     elapsed = t_end - t_start
@@ -360,24 +369,42 @@ async def main(argv: list[str] | None = None) -> int:
             "heavy backlog; no fair-share round-robin observed"
         )
 
-        # (b) urgent-first (AC-B1): asserted on the recorded WFQ dispatch order —
-        # the urgent doc must be dispatched before ALL of its earlier-submitted
-        # non-urgent siblings (same client). First occurrence only: the log can
-        # contain re-pops of in-flight jobs (BUG #2), which _DedupArq drops.
-        order: dict[str, int] = {}
-        for i, jid in enumerate(dispatch_log):
-            order.setdefault(jid, i)
-        missing = [j for j in [scenario.urgent_job_id, *scenario.urgent_sibling_job_ids] if j not in order]
-        assert not missing, f"(b) FAILED: {len(missing)} urgent-client job(s) never dispatched: {missing}"
-        urgent_pos = order[scenario.urgent_job_id]
-        earlier_siblings = [j for j in scenario.urgent_sibling_job_ids if order[j] < urgent_pos]
-        assert not earlier_siblings, (
-            f"(b) AC-B1 FAILED: {len(earlier_siblings)}/{len(scenario.urgent_sibling_job_ids)} "
-            "non-urgent siblings were dispatched before the urgent job that outranks them — "
-            "the urgent tier is not jumping the queue"
+        # (b) urgent-first (AC-B1): asserted on the real dispatcher's Arq
+        # enqueue_time — the urgent job must have been enqueued to Arq before
+        # ALL of its non-urgent siblings that were still preemptable (i.e.
+        # dispatched after scenario.urgent_ready_at — see submit_scenario for
+        # why a sibling dispatched before that instant isn't a fairness miss,
+        # just a race the live dispatcher's background polling can legitimately
+        # win before the urgent job exists). With a 1500ms mock delay +
+        # semaphore pacing, dispatch rounds land seconds apart — far above
+        # arq's 1ms enqueue_time resolution, so ties are not a practical
+        # concern for whatever remains.
+        preemptable = {j: t for j, t in sibling_enqueue_times.items() if t > scenario.urgent_ready_at}
+        skipped = len(sibling_enqueue_times) - len(preemptable)
+        if skipped:
+            logger.info("(b) %d/%d siblings were already dispatched before the urgent job could exist "
+                        "(race with the live dispatcher's background polling) — excluded from the check",
+                        skipped, len(sibling_enqueue_times))
+        # If EVERY sibling got excluded, this run proved nothing about AC-B1 —
+        # that's a config/timing problem (e.g. --urgent-sibling-docs=0, or a
+        # dispatch stall), not a pass.
+        assert preemptable or not sibling_enqueue_times, (
+            "(b) AC-B1 INCONCLUSIVE: all non-urgent siblings were already dispatched before the "
+            "urgent job could exist — this run provides no evidence urgent jumps the queue"
         )
-        print(f"(b) urgent job dispatched first among its client's {1 + len(scenario.urgent_sibling_job_ids)} docs "
-              f"(position {urgent_pos} in the global dispatch order)")
+        earlier_siblings = [j for j, t in preemptable.items() if t <= urgent_enqueue_time]
+        assert not earlier_siblings, (
+            f"(b) AC-B1 FAILED: {len(earlier_siblings)}/{len(preemptable)} preemptable non-urgent "
+            "siblings were enqueued to Arq before the urgent job that outranks them — the urgent "
+            "tier is not jumping the queue"
+        )
+        if preemptable:
+            note = f" ({skipped} pre-dispatched siblings excluded)" if skipped else ""
+            print(f"(b) urgent job enqueued to Arq at {urgent_enqueue_time.isoformat()} — earliest of its "
+                  f"{len(preemptable)} preemptable non-urgent siblings at "
+                  f"{min(preemptable.values()).isoformat()}{note}")
+        else:
+            print(f"(b) urgent job enqueued to Arq at {urgent_enqueue_time.isoformat()} (no siblings configured)")
 
         # (c) throughput scales with worker count (AC-B3) — only assertable
         # across a pair of runs; this run reports its number either way.
