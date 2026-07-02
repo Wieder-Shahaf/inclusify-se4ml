@@ -69,21 +69,17 @@ async def test_delete_returns_false_when_blob_missing(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_put_returns_none_when_storage_unconfigured(monkeypatch):
+@pytest.mark.parametrize(
+    "coro_factory,expected",
+    [
+        (lambda: blob_storage.put("x.txt", b"data"), None),
+        (lambda: blob_storage.get("blob://texts/x.txt"), None),
+        (lambda: blob_storage.delete("blob://texts/x.txt"), False),
+    ],
+)
+async def test_ops_short_circuit_when_storage_unconfigured(monkeypatch, coro_factory, expected):
     monkeypatch.setattr(settings, "AZURE_STORAGE_CONNECTION_STRING", "")
-    assert await blob_storage.put("x.txt", b"data") is None
-
-
-@pytest.mark.asyncio
-async def test_get_returns_none_when_storage_unconfigured(monkeypatch):
-    monkeypatch.setattr(settings, "AZURE_STORAGE_CONNECTION_STRING", "")
-    assert await blob_storage.get("blob://texts/x.txt") is None
-
-
-@pytest.mark.asyncio
-async def test_delete_returns_false_when_storage_unconfigured(monkeypatch):
-    monkeypatch.setattr(settings, "AZURE_STORAGE_CONNECTION_STRING", "")
-    assert await blob_storage.delete("blob://texts/x.txt") is False
+    assert await coro_factory() == expected
 
 
 @pytest.mark.asyncio

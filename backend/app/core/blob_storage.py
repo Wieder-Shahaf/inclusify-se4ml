@@ -51,10 +51,6 @@ def _parse_ref(ref: str) -> tuple[str, str]:
     return container, blob_name
 
 
-# ---------------------------------------------------------------------------
-# CONTRACT-BLOB: put / get / delete
-# ---------------------------------------------------------------------------
-
 def _put_sync(blob_name: str, data: bytes, overwrite: bool) -> str:
     client = _get_client()
     blob = client.get_blob_client(container=settings.AZURE_STORAGE_CONTAINER, blob=blob_name)
@@ -131,11 +127,6 @@ async def delete(ref: Optional[str]) -> bool:
         logger.warning("Blob delete failed for %s: %s", ref, e)
         return False
 
-
-# ---------------------------------------------------------------------------
-# Existing convenience wrappers (unchanged signatures — backward compatible),
-# now implemented on top of put/get.
-# ---------------------------------------------------------------------------
 
 async def upload_text(sha256: str, text: str) -> Optional[str]:
     return await put(f"{sha256}.txt", text.encode("utf-8"))
