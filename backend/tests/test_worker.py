@@ -1,8 +1,10 @@
 """Tests for the Arq worker job lifecycle (T-B2.1)."""
+import asyncio
+
 import pytest
 from unittest.mock import AsyncMock
 
-from app.modules.queue.worker import process_job
+from app.modules.queue.worker import _shutdown, _startup, enqueue_for_processing, process_job
 
 
 class _FakePool:
@@ -88,3 +90,40 @@ async def test_process_job_marks_failed_and_reraises(monkeypatch):
         await process_job(_ctx(), "job-1")
 
     assert _statuses(set_status) == ["running", "failed"]
+
+
+@pytest.mark.asyncio
+async def test_enqueue_for_processing_uses_deterministic_job_id():
+    # BUG 2 regression: a random Arq id let the in-flight re-dispatch race
+    # (reprioritize_client re-ZADDs a job still PG status='queued') deliver
+    # the same job to Arq twice. _job_id=job_id makes the resubmit a no-op.
+    arq = AsyncMock()
+
+    await enqueue_for_processing(arq, "job-123")
+
+    arq.enqueue_job.assert_awaited_once_with("process_job", "job-123", _job_id="job-123")
+
+
+@pytest.mark.asyncio
+async def test_dispatcher_task_starts_on_startup_and_stops_on_shutdown(monkeypatch):
+    # BUG 1 regression: run_dispatcher() had no caller anywhere. It must now
+    # start with the worker process and stop cleanly on shutdown.
+    monkeypatch.setattr("app.modules.queue.worker.create_db_pool", AsyncMock(return_value=AsyncMock()))
+
+    started = asyncio.Event()
+
+    async def _fake_run_dispatcher(redis_client, pool, arq_redis):
+        started.set()
+        await asyncio.sleep(3600)  # would hang forever if _shutdown didn't cancel it
+
+    monkeypatch.setattr("app.modules.queue.dispatcher.run_dispatcher", _fake_run_dispatcher)
+
+    ctx = {"redis": AsyncMock()}
+    await _startup(ctx)
+    await asyncio.wait_for(started.wait(), timeout=1)
+    task = ctx["dispatcher_task"]
+    assert not task.done()
+
+    await _shutdown(ctx)
+
+    assert task.cancelled()
