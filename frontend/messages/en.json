@@ -12,7 +12,8 @@
     "footerTagline": "Built with accessibility and inclusion in mind.",
     "login": "Login",
     "profile": "Profile",
-    "myAnalyses": "My Analyses"
+    "myAnalyses": "My Analyses",
+    "myDocuments": "My Documents"
   },
   "admin": {
     "title": "Dashboard",

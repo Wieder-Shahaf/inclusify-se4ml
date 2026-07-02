@@ -18,6 +18,7 @@ from app.modules.admin import router as admin_router
 from app.modules.profile import router as profile_router
 from app.modules.contact import router as contact_router
 from app.modules.feedback import router as feedback_router
+from app.modules.documents import router as documents_router
 from app.routers.health import router as health_router
 from app.core.config import settings
 from app.db.connection import create_pool
@@ -153,6 +154,7 @@ app.include_router(admin_router.router, prefix="/api/v1/admin", tags=["Admin"])
 app.include_router(profile_router.router, prefix="/api/v1/users", tags=["Profile"])
 app.include_router(contact_router.router, prefix="/api/v1/contact", tags=["Contact"])
 app.include_router(feedback_router.router, prefix="/api/v1/feedback", tags=["Feedback"])
+app.include_router(documents_router.router, prefix="/api/v1/documents", tags=["Documents"])
 
 
 @app.get("/")

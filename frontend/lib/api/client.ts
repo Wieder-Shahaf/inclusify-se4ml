@@ -457,6 +457,43 @@ export async function getHistory(limit = 50, offset = 0): Promise<HistoryRespons
   return response.json();
 }
 
+// ── Personal dashboard (T-A2.2) ─────────────────────────────────────────────
+
+export interface DocumentReport {
+  run_id: string;
+  status: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  findings_count: number;
+}
+
+export interface MyDocument {
+  document_id: string;
+  title: string | null;
+  filename: string | null;
+  input_type: string;
+  language: string | null;
+  page_count: number | null;
+  created_at: string | null;
+  // Seam for T-B1.2: mirrors the latest report's status today; will be
+  // re-sourced from the queue (analysis_jobs.status) without a shape change.
+  status: string | null;
+  reports: DocumentReport[];
+}
+
+export interface MyDocumentsResponse {
+  documents: MyDocument[];
+  total: number;
+}
+
+export async function getMyDocuments(): Promise<MyDocumentsResponse> {
+  const response = await fetchWithAuth(`${API_BASE_URL}/api/v1/documents`);
+  if (!response.ok) {
+    throw new Error(`Failed to load documents: ${response.status}`);
+  }
+  return response.json();
+}
+
 export interface FeedbackPayload {
   vote: 'up' | 'down';
   flaggedText: string;
