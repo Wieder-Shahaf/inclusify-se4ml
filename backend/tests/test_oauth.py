@@ -18,8 +18,19 @@ import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 from unittest.mock import MagicMock, AsyncMock, patch
 from httpx_oauth.oauth2 import OAuth2Token
+from fastapi_users.router.oauth import generate_state_token
 
 pytest_plugins = ("pytest_asyncio",)
+
+
+def _valid_state() -> str:
+    """Build a real CSRF state token the callback will accept.
+
+    Mirrors what GET /auth/google/authorize now generates (T-A3.5).
+    """
+    from app.core.config import settings
+
+    return generate_state_token({}, settings.JWT_SECRET)
 
 
 @pytest.fixture
@@ -117,6 +128,9 @@ class TestGoogleOAuthAuthorize:
         location = response.headers.get("location", "")
         assert "accounts.google.com" in location or "googleapis.com" in location
 
+        # T-A3.5: must carry a CSRF state param
+        assert "state=" in location
+
 
 class TestGoogleOAuthCallback:
     """Tests for /auth/google/callback endpoint."""
@@ -142,7 +156,7 @@ class TestGoogleOAuthCallback:
             mock_client_ctx.return_value.__aexit__ = AsyncMock(return_value=None)
 
             response = await test_client.get(
-                "/auth/google/callback?code=mock-auth-code",
+                f"/auth/google/callback?code=mock-auth-code&state={_valid_state()}",
                 follow_redirects=False,
             )
 
@@ -172,7 +186,7 @@ class TestGoogleOAuthCallback:
             mock_client_ctx.return_value.__aexit__ = AsyncMock(return_value=None)
 
             response = await test_client.get(
-                "/auth/google/callback?code=mock-auth-code",
+                f"/auth/google/callback?code=mock-auth-code&state={_valid_state()}",
                 follow_redirects=False,
             )
 
@@ -222,7 +236,7 @@ class TestGoogleOAuthCallback:
             mock_client_ctx.return_value.__aexit__ = AsyncMock(return_value=None)
 
             response = await test_client.get(
-                "/auth/google/callback?code=mock-auth-code",
+                f"/auth/google/callback?code=mock-auth-code&state={_valid_state()}",
                 follow_redirects=False,
             )
 
@@ -233,9 +247,10 @@ class TestGoogleOAuthCallback:
 
     @pytest.mark.asyncio
     async def test_error_redirect(self, test_client):
-        """OAuth error redirects to frontend with error param."""
+        """OAuth error redirects to frontend with error param (state still required —
+        Google echoes back our state on error redirects too, per OAuth2)."""
         response = await test_client.get(
-            "/auth/google/callback?error=access_denied&error_description=User%20denied",
+            f"/auth/google/callback?error=access_denied&error_description=User%20denied&state={_valid_state()}",
             follow_redirects=False,
         )
 
@@ -245,16 +260,85 @@ class TestGoogleOAuthCallback:
         assert "error=access_denied" in location
 
     @pytest.mark.asyncio
-    async def test_state_validation(self, test_client):
-        """Missing code returns error."""
+    async def test_missing_code_returns_error(self, test_client):
+        """Missing code (but valid state) redirects with an error param."""
         response = await test_client.get(
-            "/auth/google/callback",  # No code or error
+            f"/auth/google/callback?state={_valid_state()}",  # No code or error
             follow_redirects=False,
         )
 
         assert response.status_code == 302
         location = response.headers.get("location", "")
         assert "error=" in location
+
+
+class TestGoogleOAuthState:
+    """T-A3.5: CSRF state validation on /auth/google/callback."""
+
+    @pytest.mark.asyncio
+    async def test_missing_state_rejected(self, test_client):
+        """No state param at all → 400, not a redirect."""
+        response = await test_client.get(
+            "/auth/google/callback?code=mock-auth-code",
+            follow_redirects=False,
+        )
+        assert response.status_code == 400
+
+    @pytest.mark.asyncio
+    async def test_tampered_state_rejected(self, test_client):
+        """Garbage/forged state → 400."""
+        response = await test_client.get(
+            "/auth/google/callback?code=mock-auth-code&state=not-a-real-jwt",
+            follow_redirects=False,
+        )
+        assert response.status_code == 400
+
+    @pytest.mark.asyncio
+    async def test_wrong_audience_state_rejected(self, test_client):
+        """A JWT signed with the right secret but wrong audience (e.g. an
+        access token, or a state token minted for a different flow) must
+        still be rejected — the audience scoping is the point."""
+        from app.core.config import settings
+        from jose import jwt as jose_jwt
+
+        # Build an access-token-shaped JWT instead (wrong audience for state).
+
+        wrong_aud_token = jose_jwt.encode(
+            {"sub": "someone", "aud": "fastapi-users:auth"},
+            settings.JWT_SECRET,
+            algorithm="HS256",
+        )
+        response = await test_client.get(
+            f"/auth/google/callback?code=mock-auth-code&state={wrong_aud_token}",
+            follow_redirects=False,
+        )
+        assert response.status_code == 400
+
+    @pytest.mark.asyncio
+    async def test_valid_state_accepted(
+        self, test_client, mock_google_token, mock_google_userinfo
+    ):
+        """A real state token from /authorize lets the callback proceed."""
+        with patch("app.auth.oauth.google_oauth_client.get_access_token", new_callable=AsyncMock) as mock_get_token, \
+             patch("app.auth.oauth.google_oauth_client.get_httpx_client") as mock_client_ctx:
+
+            mock_get_token.return_value = mock_google_token
+
+            mock_http_client = AsyncMock()
+            mock_response = MagicMock()
+            mock_response.json.return_value = mock_google_userinfo
+            mock_response.raise_for_status = MagicMock()
+            mock_http_client.get = AsyncMock(return_value=mock_response)
+
+            mock_client_ctx.return_value.__aenter__ = AsyncMock(return_value=mock_http_client)
+            mock_client_ctx.return_value.__aexit__ = AsyncMock(return_value=None)
+
+            response = await test_client.get(
+                f"/auth/google/callback?code=mock-auth-code&state={_valid_state()}",
+                follow_redirects=False,
+            )
+            assert response.status_code == 302
+            assert "access_token=" in response.headers.get("location", "")
 
 
 # Cleanup test database after module

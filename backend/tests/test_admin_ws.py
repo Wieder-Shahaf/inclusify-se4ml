@@ -83,3 +83,26 @@ async def test_ws_closes_4003_when_non_admin(monkeypatch):
         with client.websocket_connect(f"/api/v1/admin/ws?token={token}"):
             pass
     assert getattr(exc_info.value, "code", None) == 4003 or "4003" in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_ws_closes_4001_when_token_revoked(monkeypatch):
+    """T-A3.6: WS endpoint closes with 4001 for a token in the Redis denylist,
+    even though its signature/role would otherwise pass."""
+    from fastapi.testclient import TestClient
+    import app.core.redis as redis_module
+    from app.main import app
+
+    monkeypatch.setattr("app.modules.admin.router.settings", MagicMock(JWT_SECRET=JWT_SECRET))
+    token = _make_token("site_admin")
+
+    class _FakeDenylist:
+        async def is_revoked(self, t):
+            return t == token
+
+    monkeypatch.setattr(redis_module, "redis_manager", _FakeDenylist())
+    client = TestClient(app)
+    with pytest.raises(Exception) as exc_info:
+        with client.websocket_connect(f"/api/v1/admin/ws?token={token}"):
+            pass
+    assert getattr(exc_info.value, "code", None) == 4001 or "4001" in str(exc_info.value)

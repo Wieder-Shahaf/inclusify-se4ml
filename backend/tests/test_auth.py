@@ -226,3 +226,87 @@ class TestProtectedRoutes:
         response = await test_client.get("/users/me")
 
         assert response.status_code == 401
+
+
+class _FakeDenylist:
+    """Minimal in-memory stand-in for app.core.redis.TokenDenylist.
+
+    The test_client fixture patches app.core.redis.init_redis/close_redis and
+    sets app.state.redis directly, but JWTStrategyWithRole reads the Redis
+    denylist via the app.core.redis.redis_manager module global (it has no
+    request/app access — see app/auth/backend.py) — so tests that need real
+    revocation behavior patch that global to one of these instead.
+    """
+
+    def __init__(self):
+        self._revoked = set()
+
+    async def revoke(self, token, ttl_seconds):
+        self._revoked.add(token)
+
+    async def is_revoked(self, token):
+        return token in self._revoked
+
+
+class TestLogout:
+    """T-A3.6: /auth/jwt/logout revokes the token instead of being a no-op."""
+
+    @pytest.mark.asyncio
+    async def test_logout_revokes_token(self, test_client):
+        """Same token authenticates before logout, 401s after."""
+        import app.core.redis as redis_module
+
+        await test_client.post(
+            "/auth/jwt/register",
+            json={"email": "logouttest@example.com", "password": "testpass123"},
+        )
+        login_response = await test_client.post(
+            "/auth/jwt/login",
+            data={
+                "username": "logouttest@example.com",
+                "password": "testpass123",
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        token = login_response.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        with patch.object(redis_module, "redis_manager", _FakeDenylist()):
+            before = await test_client.get("/users/me", headers=headers)
+            assert before.status_code == 200
+
+            logout_response = await test_client.post("/auth/jwt/logout", headers=headers)
+            assert logout_response.status_code == 204
+
+            after = await test_client.get("/users/me", headers=headers)
+            assert after.status_code == 401
+
+    @pytest.mark.asyncio
+    async def test_logout_when_redis_down_fails_open(self, test_client):
+        """Redis-down path: logout still returns 204 (no 500), and — the
+        documented fail-open tradeoff, matching the app's existing
+        degraded-start philosophy — the token keeps authenticating until it
+        expires naturally rather than every request 401ing/500ing."""
+        import app.core.redis as redis_module
+
+        await test_client.post(
+            "/auth/jwt/register",
+            json={"email": "redisdown@example.com", "password": "testpass123"},
+        )
+        login_response = await test_client.post(
+            "/auth/jwt/login",
+            data={
+                "username": "redisdown@example.com",
+                "password": "testpass123",
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        token = login_response.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        with patch.object(redis_module, "redis_manager", None):
+            logout_response = await test_client.post("/auth/jwt/logout", headers=headers)
+            assert logout_response.status_code == 204
+
+            still_valid = await test_client.get("/users/me", headers=headers)
+            assert still_valid.status_code == 200

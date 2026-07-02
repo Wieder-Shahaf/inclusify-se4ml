@@ -10,8 +10,11 @@ import logging
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Request
+import jwt as pyjwt
+from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
+from fastapi_users.jwt import decode_jwt
+from fastapi_users.router.oauth import STATE_TOKEN_AUDIENCE, generate_state_token
 from httpx_oauth.clients.google import GoogleOAuth2
 from httpx_oauth.oauth2 import OAuth2Token
 from starlette.status import HTTP_302_FOUND
@@ -53,12 +56,20 @@ def get_oauth_callback_url(request: Request) -> str:
 async def google_authorize(request: Request):
     """Redirect to Google OAuth consent screen.
 
-    The state parameter is handled by httpx-oauth for CSRF protection.
+    This is a custom flow (not fastapi_users' built-in oauth router, which we
+    can't use as-is because of the email auto-link + redirect-with-token
+    behavior below), so CSRF state isn't handled for free. We reuse
+    fastapi_users' own JWT-based state token (generate_state_token) rather
+    than hand-rolling one: a short-lived signed JWT, scoped to the
+    "fastapi-users:oauth-state" audience so it can't be replayed as an access
+    token, verified on callback.
     """
     callback_url = get_oauth_callback_url(request)
+    state = generate_state_token({}, settings.JWT_SECRET)
 
     authorization_url = await google_oauth_client.get_authorization_url(
         redirect_uri=callback_url,
+        state=state,
         scope=["openid", "email", "profile"],
     )
 
@@ -69,6 +80,7 @@ async def google_authorize(request: Request):
 async def google_callback(
     request: Request,
     code: Optional[str] = None,
+    state: Optional[str] = None,
     error: Optional[str] = None,
     error_description: Optional[str] = None,
 ):
@@ -81,6 +93,19 @@ async def google_callback(
 
     frontend_url = settings.FRONTEND_URL.rstrip("/")
     callback_path = "/oauth/callback"
+
+    # CSRF check first, before anything else — Google echoes back whatever
+    # state we sent on both success and error redirects, so this also guards
+    # the error branch below. Missing/tampered/expired state is a hard 4xx,
+    # not a redirect, since it's not a "normal" OAuth failure.
+    if not state:
+        logger.warning("OAuth callback missing state parameter")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="missing_state")
+    try:
+        decode_jwt(state, settings.JWT_SECRET, [STATE_TOKEN_AUDIENCE])
+    except pyjwt.PyJWTError:
+        logger.warning("OAuth callback rejected: invalid or expired state token")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid_state")
 
     # Handle OAuth errors from Google
     if error:
