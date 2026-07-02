@@ -19,6 +19,7 @@ from app.modules.profile import router as profile_router
 from app.modules.contact import router as contact_router
 from app.modules.feedback import router as feedback_router
 from app.routers.health import router as health_router
+from app.core.config import settings
 from app.db.connection import create_pool
 from app.core.redis import init_redis, close_redis
 from app.auth.users import (
@@ -157,6 +158,14 @@ app.include_router(feedback_router.router, prefix="/api/v1/feedback", tags=["Fee
 @app.get("/")
 async def root():
     return {"message": "Inclusify API is running", "status": "OK"}
+
+
+@app.get("/api/v1/config")
+async def get_config():
+    """NFR-X9 capability check: which P2-only features are enabled. UI and API
+    both gate on this single source of truth — flag off means the unchanged
+    baseline P1 product, flag on is purely additive."""
+    return {"queue": settings.FEATURE_QUEUE, "forum": settings.FEATURE_FORUM}
 
 
 if __name__ == "__main__":

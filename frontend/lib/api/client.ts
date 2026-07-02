@@ -489,6 +489,20 @@ export async function submitFeedback(payload: FeedbackPayload): Promise<void> {
   }
 }
 
+// NFR-X9 capability check. UI gates P2-only features (queue, forum) on this
+// single backend source of truth — flag off means the unchanged baseline
+// product, flag on is purely additive.
+export interface AppConfig {
+  queue: boolean;
+  forum: boolean;
+}
+
+export async function getConfig(): Promise<AppConfig> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/config`);
+  if (!response.ok) throw new Error(`Failed to load config: ${response.status}`);
+  return response.json();
+}
+
 // Health check
 // Hits the backend's /health endpoint (not "/", which behind the nginx edge
 // belongs to the frontend SPA). Returns true when the API + DB are healthy.

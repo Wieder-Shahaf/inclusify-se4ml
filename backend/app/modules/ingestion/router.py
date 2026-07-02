@@ -9,11 +9,12 @@ import hashlib
 import logging
 import time
 
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Request
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Request, Depends
 from app.modules.ingestion.service import parse_document_async
 from app.modules.ingestion.schemas import UploadResponse, BatchUploadResponse, JobCreated
 from app.core.blob_storage import upload_file_bytes as _blob_upload_file
 from app.core.blob_storage import upload_text as _blob_upload_text
+from app.core.deps import require_feature
 from app.db import repository as repo
 from app.modules.queue.scheduling_index import enqueue_job
 
@@ -124,7 +125,11 @@ async def upload_document(
     )
 
 
-@router.post("/upload/batch", response_model=BatchUploadResponse)
+@router.post(
+    "/upload/batch",
+    response_model=BatchUploadResponse,
+    dependencies=[Depends(require_feature("queue"))],
+)
 async def upload_batch(
     request: Request,
     files: list[UploadFile] = File(...),

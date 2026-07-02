@@ -2,6 +2,7 @@
 import pytest
 from unittest.mock import AsyncMock
 
+from app.core.config import settings
 from app.modules.queue.scheduling_index import (
     enqueue_job,
     client_queue_key,
@@ -81,3 +82,18 @@ async def test_batch_upload_creates_n_jobs(test_client, monkeypatch):
     assert len(body["jobs"]) == 2
     assert all(j["status"] == "queued" and j["urgent"] is True for j in body["jobs"])
     assert create_job.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_batch_upload_404_when_queue_flag_off(test_client, monkeypatch):
+    """NFR-X9: flag off must 404, indistinguishable from a baseline product
+    that never shipped the queue route."""
+    monkeypatch.setattr(settings, "FEATURE_QUEUE", False)
+
+    files = [("files", ("a.txt", b"hello", "text/plain"))]
+    resp = await test_client.post(
+        "/api/v1/ingestion/upload/batch",
+        files=files,
+        data={"client_id": "alice"},
+    )
+    assert resp.status_code == 404
