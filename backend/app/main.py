@@ -116,23 +116,46 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS configuration
-# Default to localhost for development
-# Set ALLOWED_ORIGINS env var for production (comma-separated)
-_default_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
-_env_origins = os.getenv("ALLOWED_ORIGINS", "")
-_allowed_origins = (
-    [o.strip() for o in _env_origins.split(",") if o.strip()]
-    if _env_origins
-    else _default_origins
-)
+# CORS configuration (NFR-X2 / AC-A4, T-A3.2).
+#
+# Per-environment origins via ALLOWED_ORIGINS (comma-separated; see .env.example
+# for dev/prod values). Dev default covers the frontend dev server on :3000
+# calling the backend directly on :8000 — the dockerized nginx edge on :80
+# fronts both frontend and backend as one origin (nginx/nginx.conf), so that
+# path is same-origin and never needs CORS at all.
+def _resolve_allowed_origins(env_value: str) -> list[str]:
+    """Parse ALLOWED_ORIGINS into an explicit origin allowlist.
+
+    Fail-safe invariant (structural, not just documented): allow_credentials
+    is always True below, and "*" must never reach CORSMiddleware as an
+    origin in that case — the browser would let any site read authenticated
+    responses. So "*" is stripped here (loudly) rather than trusted, and an
+    unset/empty/wildcard-only env falls back to explicit local dev origins.
+    """
+    parsed = [o.strip() for o in env_value.split(",") if o.strip()]
+    if "*" in parsed:
+        logger.warning(
+            "ALLOWED_ORIGINS contained '*' — dropping it because "
+            "allow_credentials=True can never be combined with a wildcard "
+            "origin. Set explicit origins instead."
+        )
+        parsed = [o for o in parsed if o != "*"]
+    return parsed or ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+
+_allowed_origins = _resolve_allowed_origins(os.getenv("ALLOWED_ORIGINS", ""))
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    # Exactly the verbs the routers use (no PUT route exists) — no "*".
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    # Exactly what lib/api/client.ts sends — no "*". Content-Type is also
+    # CORS-safelisted by default, listed here for clarity.
+    allow_headers=["Authorization", "Content-Type"],
+    # Cache preflight responses so repeat calls skip the extra OPTIONS round-trip.
+    max_age=600,
 )
 
 # Health check router (before API prefix)
