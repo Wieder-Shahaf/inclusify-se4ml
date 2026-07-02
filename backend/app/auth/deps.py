@@ -4,7 +4,7 @@ RBAC (Role-Based Access Control) dependencies for FastAPI.
 Provides role-based access control using JWT claims. Roles are embedded in
 tokens at login time, enabling fast authorization checks without database lookups.
 
-Role hierarchy: site_admin > org_admin > user
+Role hierarchy: site_admin > user
 
 Per CONTEXT.md decisions:
 - 403 Forbidden with "Insufficient permissions" (not 404)
@@ -26,8 +26,7 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/jwt/login")
 
 # Role hierarchy: higher number = more privileges
 ROLE_HIERARCHY = {
-    "site_admin": 3,
-    "org_admin": 2,
+    "site_admin": 2,
     "user": 1,
 }
 
@@ -80,7 +79,7 @@ def require_role(required_role: str) -> Callable:
     endpoints requiring lower roles.
 
     Args:
-        required_role: Minimum role required ('user', 'org_admin', 'site_admin')
+        required_role: Minimum role required ('user', 'site_admin')
 
     Returns:
         Dependency that validates user has sufficient role level.
@@ -93,7 +92,7 @@ def require_role(required_role: str) -> Callable:
             ...
 
         @router.get("/data")
-        async def get_data(user: dict = Depends(require_role("org_admin"))):
+        async def get_data(user: dict = Depends(require_role("user"))):
             # user dict available with 'sub' and 'role'
             ...
     """
@@ -115,5 +114,4 @@ def require_role(required_role: str) -> Callable:
 
 # Convenience dependencies for common role checks
 require_admin = require_role("site_admin")
-require_org_admin = require_role("org_admin")
 require_authenticated = require_role("user")

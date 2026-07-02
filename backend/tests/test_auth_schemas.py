@@ -60,7 +60,7 @@ class TestJWTStrategy:
         # Create mock user
         user = MagicMock()
         user.id = uuid.UUID("12345678-1234-5678-1234-567812345678")
-        user.role = "org_admin"
+        user.role = "site_admin"
 
         token = await strategy.write_token(user)
 
@@ -81,7 +81,7 @@ class TestJWTStrategy:
         # Create and encode a token
         user = MagicMock()
         user.id = uuid.UUID("12345678-1234-5678-1234-567812345678")
-        user.role = "org_admin"
+        user.role = "site_admin"
 
         token = await strategy.write_token(user)
 
@@ -92,7 +92,7 @@ class TestJWTStrategy:
             algorithms=["HS256"],
             audience="fastapi-users:auth",
         )
-        assert payload.get("role") == "org_admin"
+        assert payload.get("role") == "site_admin"
         assert payload.get("sub") == str(user.id)
 
     @pytest.mark.asyncio

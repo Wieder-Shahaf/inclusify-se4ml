@@ -2,7 +2,7 @@
 RBAC (Role-Based Access Control) tests.
 
 Tests the require_role() dependency factory that enforces role-based access control
-using JWT claims. Follows the role hierarchy: site_admin > org_admin > user.
+using JWT claims. Follows the role hierarchy: site_admin > user.
 
 Per CONTEXT.md decisions:
 - 403 Forbidden with "Insufficient permissions" message for role check failures
@@ -25,12 +25,6 @@ app = FastAPI()
 async def admin_only():
     """Endpoint requiring site_admin role."""
     return {"message": "admin access granted"}
-
-
-@app.get("/org-admin", dependencies=[Depends(require_role("org_admin"))])
-async def org_admin_route():
-    """Endpoint requiring org_admin or higher."""
-    return {"message": "org admin access granted"}
 
 
 @app.get("/user-route", dependencies=[Depends(require_role("user"))])
@@ -61,13 +55,6 @@ class TestRequireRole:
         assert response.status_code == 200
         assert response.json()["message"] == "admin access granted"
 
-    def test_org_admin_forbidden_on_admin_route(self):
-        """org_admin gets 403 on site_admin-only route."""
-        token = create_token("org_admin")
-        response = client.get("/admin-only", headers={"Authorization": f"Bearer {token}"})
-        assert response.status_code == 403
-        assert response.json()["detail"] == "Insufficient permissions"
-
     def test_user_forbidden_on_admin_route(self):
         """Regular user gets 403 on site_admin-only route."""
         token = create_token("user")
@@ -75,27 +62,9 @@ class TestRequireRole:
         assert response.status_code == 403
         assert response.json()["detail"] == "Insufficient permissions"
 
-    def test_site_admin_can_access_org_admin_route(self):
-        """site_admin can access org_admin route (higher privilege)."""
-        token = create_token("site_admin")
-        response = client.get("/org-admin", headers={"Authorization": f"Bearer {token}"})
-        assert response.status_code == 200
-
-    def test_org_admin_can_access_org_admin_route(self):
-        """org_admin can access org_admin route."""
-        token = create_token("org_admin")
-        response = client.get("/org-admin", headers={"Authorization": f"Bearer {token}"})
-        assert response.status_code == 200
-
-    def test_user_forbidden_on_org_admin_route(self):
-        """Regular user gets 403 on org_admin route."""
-        token = create_token("user")
-        response = client.get("/org-admin", headers={"Authorization": f"Bearer {token}"})
-        assert response.status_code == 403
-
     def test_all_roles_can_access_user_route(self):
         """All authenticated users can access user-level routes."""
-        for role in ["user", "org_admin", "site_admin"]:
+        for role in ["user", "site_admin"]:
             token = create_token(role)
             response = client.get("/user-route", headers={"Authorization": f"Bearer {token}"})
             assert response.status_code == 200, f"{role} should access user route"
@@ -116,8 +85,7 @@ class TestRoleHierarchy:
 
     def test_hierarchy_order(self):
         """Verify role hierarchy is correctly ordered."""
-        assert ROLE_HIERARCHY["site_admin"] > ROLE_HIERARCHY["org_admin"]
-        assert ROLE_HIERARCHY["org_admin"] > ROLE_HIERARCHY["user"]
+        assert ROLE_HIERARCHY["site_admin"] > ROLE_HIERARCHY["user"]
 
 
 class TestTokenRevocation:

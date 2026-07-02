@@ -69,3 +69,16 @@ Per-control summary: Argon2 ✓ · JWT+refresh ⚠ (JWT good, revocation unwired
 - **[NEW] T-A3.5** — Add CSRF `state` generation + validation to the Google OAuth flow (`backend/app/auth/oauth.py`), or replace the hand-rolled router with FastAPI Users' `get_oauth_router` which already implements it.
 - **[NEW] T-A3.6** — Wire `RefreshTokenStore` (`backend/app/core/redis.py`) into the auth flow: issue + rotate a refresh token at login, add `/auth/jwt/refresh`, and call `invalidate_refresh_token` on logout so tokens are actually revocable before natural expiry.
 - **[NEW] T-A3.7** — Reconcile the RBAC tier count: either extend `db/schema.sql`'s role CHECK constraint + `RoleUpdateRequest` to admit `org_admin` and wire a real assignment path (with a DB-backed test), or drop `org_admin` from `deps.py`/`test_rbac.py` so the code matches the actual 2-tier baseline.
+
+### T-A3.7 resolved — 2026-07-02
+Resolved as a **claim amendment**, not a build: dropped `org_admin` from `ROLE_HIERARCHY`
+(`backend/app/auth/deps.py`) and its references in `backend/tests/test_rbac.py` /
+`test_auth_schemas.py`. RBAC is now documented as two tiers — `user`, `site_admin` —
+matching what was already live. Rationale: `org_admin` was unreachable by design (no
+signup, OAuth, or admin-API path could ever assign it — see the gap above) and had no
+functional role in the product; extending the schema/API to make it reachable would be
+new scope with no requirement driving it. Proof no data is stranded: the
+`db/schema.sql:14-15` CHECK constraint (`role IN ('user','site_admin')`) already made
+`org_admin` rows impossible, so removing it from code strands nothing. Epic E
+proposal-reconciliation should present RBAC as two-tier (`user`/`site_admin`) rather than
+the original three-tier claim.
