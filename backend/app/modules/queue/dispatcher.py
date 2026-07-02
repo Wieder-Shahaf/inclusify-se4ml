@@ -12,7 +12,13 @@ Each round, per client: rescore its queue (scheduler: urgent/SJF/aging), pop the
 best job (ZPOPMIN), and submit it to the Arq worker. Empty queues drop out of the
 rotation (re-added on the next enqueue).
 
-Run a SINGLE dispatcher instance so the fair ordering is global.
+Ideally run a SINGLE dispatcher instance so the fair ordering is global. It is
+started instead from each Arq worker's on_startup (see worker.py._startup) —
+so with `--scale worker=M` there are M concurrent loops. That's safe (ZPOPMIN
+pops are atomic, Arq dedups deliveries by job_id) but trades away the "exactly
+one job per client per round" precision for a "one per client per round, per
+loop" approximation. Fine at course-project scale; a single elected-leader
+loop is the upgrade if that precision is ever actually load-bearing.
 """
 import asyncio
 import logging

@@ -7,9 +7,14 @@ in Redis, so a worker restart re-delivers in-flight work).
 
 Out of scope (clear seams left in process_job): scheduling/fairness
 (T-B2.2/T-B2.3), the concurrency semaphore (T-B2.4), the audit call (T-B2.5).
+The dispatch LOOP that drives that scheduling is started below, in
+on_startup — a worker replica existing is the precondition for jobs needing
+dispatching, so this is its natural home (see _startup).
 
 Run:  arq app.modules.queue.worker.WorkerSettings
 """
+import asyncio
+import contextlib
 import logging
 
 from arq import create_pool
@@ -57,8 +62,17 @@ async def process_job(ctx, job_id) -> str:
 
 async def enqueue_for_processing(arq_redis, job_id) -> None:
     """Submit a job to the Arq queue. The dispatcher (T-B2.3) calls this after
-    picking the next job per fairness/priority — the worker's intake seam."""
-    await arq_redis.enqueue_job("process_job", str(job_id))
+    picking the next job per fairness/priority — the worker's intake seam.
+
+    _job_id=job_id makes this idempotent: a job stays PG status='queued' until
+    the worker actually picks it up, so reprioritize_client() can re-ZADD (and
+    a later dispatch_round() re-pop) the same job while it's still in flight.
+    A random Arq id would deliver it twice; a deterministic one makes Arq
+    itself no-op the resubmit (it checks the job/result key before enqueueing).
+    Each job_id is a fresh UUID enqueued exactly once in its real lifetime, so
+    this never blocks a legitimate run — it only absorbs the race above.
+    """
+    await arq_redis.enqueue_job("process_job", str(job_id), _job_id=str(job_id))
 
 
 async def get_arq_pool():
@@ -69,8 +83,34 @@ async def get_arq_pool():
 async def _startup(ctx):
     ctx["db_pool"] = await create_db_pool()
 
+    # Local import: dispatcher.py imports enqueue_for_processing from this
+    # module, so a top-level import here would be circular.
+    from app.modules.queue.dispatcher import run_dispatcher
+
+    # BUG FIX: run_dispatcher() previously had no caller anywhere (not
+    # main.py's lifespan, not here) — jobs sat status='queued' forever. A
+    # worker replica existing is exactly the precondition for jobs needing
+    # dispatching, so this is the natural single home for the loop.
+    # ctx["redis"] is Arq's own connection pool, which IS a full
+    # redis.asyncio.Redis client — reused as both the scheduling-index redis
+    # client and the arq_redis sink, no extra connection needed.
+    # ponytail: with `--scale worker=M` this is M redundant round-robin loops
+    # over the same clients (safe — ZPOPMIN pops are atomic and Arq now dedups
+    # deliveries by job_id — just less precisely "one job per client per
+    # round" than a single global instance). Upgrade to a leader-elected
+    # single loop only if dispatch load or fairness precision actually
+    # demands it at scale.
+    ctx["dispatcher_task"] = asyncio.create_task(
+        run_dispatcher(ctx["redis"], ctx["db_pool"], ctx["redis"])
+    )
+
 
 async def _shutdown(ctx):
+    task = ctx.get("dispatcher_task")
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
     pool = ctx.get("db_pool")
     if pool is not None:
         await pool.close()
