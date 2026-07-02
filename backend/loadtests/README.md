@@ -50,8 +50,9 @@ python loadtests/locustfile_queue_stress.py --label worker=2 \
 
 Defaults target the compose dev stack from the host: API via the nginx edge
 (`http://localhost`), Postgres/Redis on their published ports; override with
-`--host/--pg-*/--redis-url`. Note: the runner also drives the queue's
-dispatcher loop itself for the test's duration — see the module docstring.
+`--host/--pg-*/--redis-url`. Requires the shipped dispatcher to already be
+running (every Arq worker replica starts one on startup — see
+`app/modules/queue/worker.py`); this harness only submits jobs and observes.
 
 ## Fixtures
 
