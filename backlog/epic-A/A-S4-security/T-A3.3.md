@@ -28,3 +28,6 @@ A **Redis-backed rate limiter** correct **across replicas** (shared counters), s
 
 ### Out of scope
 Forum anti-spam rules (T-C2.3), CORS (T-A3.2).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #7. Redis-backed rate limiter shipped, cross-replica; CONTRACT-RL frozen.

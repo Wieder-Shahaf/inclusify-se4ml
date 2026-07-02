@@ -31,3 +31,6 @@ Back claims with the T-B3.1 stress measurements. The brief is explicit that this
 
 ### Out of scope
 Implementing the algorithm (B-S5/B-S6), running the stress test (T-B3.1).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #25. `report/epic-B-queue.md` written; AC-B5 checklist satisfied.

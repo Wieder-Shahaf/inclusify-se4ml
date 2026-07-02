@@ -32,3 +32,6 @@ fair-share dispatcher (T-B2.3) calls.
 
 ### Out of scope
 Cross-client fairness (T-B2.3 — that's the outer loop), the worker loop (T-B2.1).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #9. Intra-client urgent/SJF/aging scheduler shipped.

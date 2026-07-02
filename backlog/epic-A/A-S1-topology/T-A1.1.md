@@ -28,3 +28,7 @@ Add an nginx reverse-proxy as the **only public entry**; internal services (db/r
 
 ### Out of scope
 Statelessness (T-A1.2), prod-profile port hiding (T-A1.3), the Blob adapter (T-A1.4).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #2. nginx edge added as the sole public entry over a stateless, scaled
+backend; CONTRACT-TOPO frozen.

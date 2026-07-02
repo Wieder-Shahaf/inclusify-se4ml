@@ -31,3 +31,8 @@ anti-starvation requirement**. Per-client round-robin must dominate raw per-job 
 
 ### Out of scope
 Intra-client ordering (T-B2.2), the broker (T-B2.1), the throughput/scaling proof (T-B2.4 + T-B3.1).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #10. Fair-share WFQ dispatcher shipped as the anti-starvation core.
+`run_dispatcher` had no caller until PR #16 wired it into the worker's `on_startup`
+(bug found by T-B3.1).

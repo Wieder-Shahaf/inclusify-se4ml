@@ -43,3 +43,38 @@ Residual decisions left for build time (not blockers):
 - Staff **Q1** is **resolved → Azure** (Container Apps + PostgreSQL + Cache for Redis + Blob + T4 vLLM VM; images from GHCR). Railway/Modal/R2 is the separate P1/client track, out of SE4ML scope. **Q2** (moderation model) remains open.
 
 To regenerate a brief after editing `index.yaml`, expand its entry through `TEMPLATE.md`.
+
+## Delivery log (through 2026-07-02)
+
+All merged PRs, mapped to their task brief (or marked cross-cutting where no single
+brief owns them — see the relevant brief's own `## Status` section for narrative):
+
+| PR | Task ID | Purpose |
+|---|---|---|
+| #2 | T-A1.1 / T-A1.2 / T-A1.3 | nginx edge + stateless scaled backend (CONTRACT-TOPO) |
+| #3 | — | CI fix: `deploy.yml` pushes to GHCR, not ACR |
+| #4 | T-A4.1 | MockLLM provider seam (CONTRACT-AGENT) |
+| #5 | T-B1.1 | `analysis_jobs` schema + multi-doc upload (CONTRACT-JOBS) |
+| #6 | T-B1.3 | Per-user WS channels (CONTRACT-WS) |
+| #7 | T-A3.3 | Redis-backed rate limiter (CONTRACT-RL) |
+| #8 | T-B2.1 | Arq worker + job lifecycle |
+| #9 | T-B2.2 | Intra-client priority scheduler — urgent/SJF/aging |
+| #10 | T-B2.3 | Fair-share WFQ dispatcher — anti-starvation core |
+| #11 | T-B2.5 | Worker runs analysis via provider, persists + notifies |
+| #12 | T-B2.4 | Shared model-call concurrency semaphore (CONTRACT-SEM) |
+| #13 | T-A1.4 | Storage port put/get/delete (CONTRACT-BLOB) |
+| #14 | T-B3.1 | Stress harness — ≥50 docs, fairness + scalability assertions |
+| #15 | T-A1.4 | Storage review nits — cleanup pass |
+| #16 | — | Bugfix: queue dispatcher wiring + Arq job-id dedup |
+| #17 | — | Bugfix: stress harness reconciled to the live dispatcher (post-#16) |
+| #18 | — | NFR-X9 capability endpoint (`GET /api/v1/config`) + queue feature gate |
+| #19 | T-A2.1 | Auth baseline verification note |
+| #20 | T-A2.2 | Personal dashboard — per-user document list + status |
+| #21 | — | Auth fixes: T-A3.5 (OAuth CSRF state) + T-A3.6 (logout revocation) |
+| #22 | — | Auth fix: T-A3.7 resolved — RBAC is two-tier (user/site_admin) |
+| #23 | T-A3.2 | CORS allowlist — no `*`+credentials, preflight cache |
+| #24 | T-B1.2 | Per-document report rows with live queue status |
+| #25 | T-B2.6 | Report: Epic B queue algorithm + fairness/scalability justification |
+
+**State:** Epic B complete (features + quality + report). Epic A remaining: T-A3.4,
+T-A4.2-A4.4, T-A1.5, verify T-A2.3/T-A3.1. Epics C/D-deploy/F not started.

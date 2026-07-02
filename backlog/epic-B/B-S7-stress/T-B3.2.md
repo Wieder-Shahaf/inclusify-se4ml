@@ -31,3 +31,7 @@ production code path changes. Delay should be tunable per-call (e.g., proportion
 
 ### Out of scope
 The agent sidecar itself (T-A4.1), the stress assertions (T-B3.1).
+
+## Status — ✅ done (2026-07-02)
+Delivered via PR #4's provider seam (`MOCK_LLM_DELAY_MS`), not a separate PR; exercised
+by the stress harness in PRs #14/#17.

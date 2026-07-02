@@ -31,3 +31,7 @@ the per-report rows, not the dashboard shell.
 
 ### Out of scope
 The WebSocket "ready" push (T-B1.3), queue scheduling, RBAC primitives (verified in A-S6).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #24. Per-document report rows re-sourced from `analysis_jobs` with live
+polling; AC-B4 satisfied.

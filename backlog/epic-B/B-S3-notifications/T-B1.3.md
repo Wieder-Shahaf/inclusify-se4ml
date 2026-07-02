@@ -32,3 +32,6 @@ manager with **Redis pub/sub** (NFR-X5 statelessness; see Epic C R5).
 
 ### Out of scope
 The worker that emits `done` (T-B2.5), forum DM/notification payloads (Epic C — they reuse this contract).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #6. `ws_manager` extended to per-user channels; CONTRACT-WS frozen.

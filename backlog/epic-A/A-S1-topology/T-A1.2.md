@@ -27,3 +27,7 @@ Ensure the backend holds **no per-request state in memory** (NFR-X5) so N replic
 
 ### Out of scope
 The nginx config (T-A1.1), worker-pool scaling (T-B2.4).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #2. Backend statelessness verified behind `--scale backend=N` under the
+nginx edge (CONTRACT-TOPO).

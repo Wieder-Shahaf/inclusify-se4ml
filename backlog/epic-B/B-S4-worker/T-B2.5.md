@@ -31,3 +31,7 @@ emit the `report_ready` event (via the WS contract / T-B1.3). Acquire the semaph
 
 ### Out of scope
 Defining the agent interface (T-A4.1), the semaphore (T-B2.4), the WS protocol (T-B1.3).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #11. Worker runs analysis via the provider seam, persists the report, and
+notifies over WS.
