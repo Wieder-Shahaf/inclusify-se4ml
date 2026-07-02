@@ -1,14 +1,15 @@
-"""Raw SQL queries for the personal-area document listing (T-A2.2).
+"""Raw SQL queries for the personal-area document listing (T-A2.2, T-B1.2).
 
 Mirrors the query shape of app/db/repository.py's get_user_history() —
-same two-step (documents, then their runs) pattern, scoped to one user.
+same multi-step (documents, then their runs, then their queue jobs) pattern,
+scoped to one user.
 """
 import asyncpg
 
 
 async def get_user_documents(conn: asyncpg.Connection, user_id) -> list[dict]:
     """The caller's own documents (not soft-deleted), each with its analysis
-    runs (reports).
+    runs (reports) and latest queue job status.
 
     STRICT ownership: always filtered by user_id server-side — callers must
     never pass a client-supplied id here (AC-A2).
@@ -45,11 +46,29 @@ async def get_user_documents(conn: asyncpg.Connection, user_id) -> list[dict]:
         doc_ids,
     )
 
+    # T-B1.2: each document's latest analysis_jobs row (queued|running|done|failed) —
+    # DISTINCT ON picks one row per document, the most recently submitted job.
+    job_rows = await conn.fetch(
+        """
+        SELECT DISTINCT ON (document_id) document_id, status
+        FROM analysis_jobs
+        WHERE document_id = ANY($1::uuid[])
+        ORDER BY document_id, submitted_at DESC
+        """,
+        doc_ids,
+    )
+
     reports_by_doc: dict = {}
     for r in run_rows:
         reports_by_doc.setdefault(r["document_id"], []).append(dict(r))
 
+    job_status_by_doc = {r["document_id"]: r["status"] for r in job_rows}
+
     return [
-        {**dict(d), "reports": reports_by_doc.get(d["document_id"], [])}
+        {
+            **dict(d),
+            "reports": reports_by_doc.get(d["document_id"], []),
+            "job_status": job_status_by_doc.get(d["document_id"]),
+        }
         for d in doc_rows
     ]

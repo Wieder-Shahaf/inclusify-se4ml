@@ -1,8 +1,12 @@
 """Tests for CONTRACT-JOBS (T-B1.1): analysis_jobs creation, Redis index, batch upload."""
-import pytest
-from unittest.mock import AsyncMock
+import uuid
 
+import pytest
+from unittest.mock import AsyncMock, MagicMock
+
+from app.auth.users import current_user_optional
 from app.core.config import settings
+from app.main import app
 from app.modules.queue.scheduling_index import (
     enqueue_job,
     client_queue_key,
@@ -82,6 +86,62 @@ async def test_batch_upload_creates_n_jobs(test_client, monkeypatch):
     assert len(body["jobs"]) == 2
     assert all(j["status"] == "queued" and j["urgent"] is True for j in body["jobs"])
     assert create_job.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_batch_upload_associates_documents_with_authenticated_user(test_client, monkeypatch):
+    """T-B1.2: an authenticated caller's batch-uploaded documents are owned by
+    them (so they surface in GET /api/v1/documents) — not left anonymous."""
+    monkeypatch.setattr(
+        "app.modules.ingestion.router.parse_document_async",
+        AsyncMock(return_value={"text": "some text", "page_count": 1, "detected_language": "en"}),
+    )
+    monkeypatch.setattr("app.modules.ingestion.router._blob_upload_text", AsyncMock(return_value="ref"))
+    monkeypatch.setattr("app.modules.ingestion.router.enqueue_job", AsyncMock())
+    create_document = AsyncMock(return_value="doc-x")
+    monkeypatch.setattr("app.db.repository.create_document", create_document)
+    monkeypatch.setattr("app.db.repository.create_job", AsyncMock(return_value="job-1"))
+
+    user = MagicMock()
+    user.id = uuid.uuid4()
+    app.dependency_overrides[current_user_optional] = lambda: user
+    try:
+        files = [("files", ("a.txt", b"hello", "text/plain"))]
+        resp = await test_client.post(
+            "/api/v1/ingestion/upload/batch",
+            files=files,
+            data={"client_id": "alice"},
+        )
+    finally:
+        app.dependency_overrides.pop(current_user_optional, None)
+
+    assert resp.status_code == 200, resp.text
+    assert create_document.await_args.kwargs["user_id"] == user.id
+
+
+@pytest.mark.asyncio
+async def test_batch_upload_guest_stays_anonymous(test_client, monkeypatch):
+    """No auth override — guests still get user_id=NULL (regression guard for
+    the baseline anonymous flow, same fallback as /analyze)."""
+    monkeypatch.setattr(
+        "app.modules.ingestion.router.parse_document_async",
+        AsyncMock(return_value={"text": "some text", "page_count": 1, "detected_language": "en"}),
+    )
+    monkeypatch.setattr("app.modules.ingestion.router._blob_upload_text", AsyncMock(return_value="ref"))
+    monkeypatch.setattr("app.modules.ingestion.router.enqueue_job", AsyncMock())
+    create_document = AsyncMock(return_value="doc-x")
+    monkeypatch.setattr("app.db.repository.create_document", create_document)
+    monkeypatch.setattr("app.db.repository.create_job", AsyncMock(return_value="job-1"))
+
+    files = [("files", ("a.txt", b"hello", "text/plain"))]
+    resp = await test_client.post(
+        "/api/v1/ingestion/upload/batch",
+        files=files,
+        data={"client_id": "alice"},
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert create_document.await_args.kwargs["user_id"] is None
 
 
 @pytest.mark.asyncio

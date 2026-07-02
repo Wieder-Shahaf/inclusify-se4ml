@@ -33,16 +33,19 @@ async def list_my_documents(
     request: Request,
     user: User = Depends(current_active_user),
 ):
-    """The caller's own documents with their reports and status (AC-A2).
+    """The caller's own documents with their reports and status (AC-A2, AC-B4).
 
     Ownership is enforced server-side from the authenticated user's id (never
     a client-supplied id) — this route takes no id parameter at all, so
     there is no input through which another user's documents could be
     requested.
 
-    The per-document `status` is a seam for T-B1.2: it currently mirrors the
-    latest analysis_runs.status, and will be re-sourced from
-    analysis_jobs.status once the queue lands, without changing this shape.
+    The per-document `status` is re-sourced from analysis_jobs.status
+    (T-B1.2) when a job exists for the document — this reflects the queue's
+    queued|running|done|failed lifecycle live, before any analysis_runs row
+    exists. Documents uploaded via the baseline single-doc path (no job row,
+    e.g. via /analyze) keep falling back to the latest analysis_runs.status,
+    exactly as before T-B1.2. Response shape is unchanged either way.
     """
     pool = _pool(request)
     async with pool.acquire() as conn:
@@ -58,7 +61,7 @@ async def list_my_documents(
                 "language": d["detected_language"] or d["language"],
                 "page_count": d["page_count"],
                 "created_at": d["created_at"].isoformat() if d["created_at"] else None,
-                "status": d["reports"][0]["status"] if d["reports"] else None,
+                "status": d["job_status"] or (d["reports"][0]["status"] if d["reports"] else None),
                 "reports": [_serialize_report(r) for r in d["reports"]],
             }
             for d in docs
