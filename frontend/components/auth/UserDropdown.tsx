@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { LogOut, User, History, X } from 'lucide-react';
+import { LogOut, User, History, FolderOpen, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { UserAvatar } from './UserAvatar';
 import {
@@ -107,6 +107,12 @@ export function UserDropdown() {
             <Link href={`/${locale}/profile`} className="flex items-center gap-2 cursor-pointer">
               <User className="w-4 h-4" />
               <span>{tNav('profile') || 'Profile'}</span>
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link href={`/${locale}/dashboard`} className="flex items-center gap-2 cursor-pointer">
+              <FolderOpen className="w-4 h-4" />
+              <span>{tNav('myDocuments') || 'My Documents'}</span>
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
