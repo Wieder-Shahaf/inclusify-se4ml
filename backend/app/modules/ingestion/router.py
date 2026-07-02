@@ -8,8 +8,11 @@ import asyncio
 import hashlib
 import logging
 import time
+from typing import Optional
 
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Request, Depends
+from app.auth.users import current_user_optional
+from app.db.models import User
 from app.modules.ingestion.service import parse_document_async
 from app.modules.ingestion.schemas import UploadResponse, BatchUploadResponse, JobCreated
 from app.core.blob_storage import upload_file_bytes as _blob_upload_file
@@ -135,6 +138,7 @@ async def upload_batch(
     files: list[UploadFile] = File(...),
     client_id: str = Form("anonymous"),
     urgent: bool = Form(False),
+    current_user: Optional[User] = Depends(current_user_optional),
 ):
     """Queue intake (CONTRACT-JOBS): accept N documents → create N queued
     analysis_jobs (one per document). Extraction is synchronous here (needed for
@@ -142,6 +146,11 @@ async def upload_batch(
 
     The synchronous single-file /upload is unchanged. Queued jobs are persisted
     (private_mode does not apply — the worker must re-read the text later).
+
+    T-B1.2: documents are attributed to the authenticated caller (same
+    current_user_optional pattern as /analyze) so each lands in the owner's
+    personal area (GET /api/v1/documents, AC-B4). Guests fall back to
+    user_id=NULL, same as the baseline analyze path.
     """
     pool = getattr(request.app.state, "db_pool", None)
     if pool is None:
@@ -175,7 +184,7 @@ async def upload_batch(
 
             doc_id = await repo.create_document(
                 conn=conn,
-                user_id=None,  # ponytail: anon until upload auth is re-enabled (see /upload TODO)
+                user_id=current_user.id if current_user else None,
                 input_type=_INPUT_TYPE[file.content_type],
                 language="auto",
                 private_mode=False,

@@ -6,10 +6,20 @@ import {
   getMyDocuments,
   type MyDocument,
   type DocumentReport,
+  type MyDocumentsResponse,
 } from '@/lib/api/client';
 import { FileText, Clock, FolderOpen, Loader2 } from 'lucide-react';
 
 // ── helpers ────────────────────────────────────────────────────────────────
+
+// Live-poll only while at least one document is still queued/running (T-B1.2).
+// No WebSocket here by design — the push notification is T-B1.3.
+const POLL_MS = 3000;
+const NON_TERMINAL = new Set(['queued', 'running']);
+
+function hasActiveJob(data: MyDocumentsResponse | undefined): boolean {
+  return (data?.documents ?? []).some((d) => d.status != null && NON_TERMINAL.has(d.status));
+}
 
 function formatDate(iso: string | null, locale: string): string {
   if (!iso) return locale === 'he' ? 'לא ידוע' : 'Unknown';
@@ -138,6 +148,7 @@ export default function DashboardPage() {
 
   const { data, error, isLoading } = useSWR('my-documents', () => getMyDocuments(), {
     revalidateOnFocus: false,
+    refreshInterval: (latestData) => (hasActiveJob(latestData) ? POLL_MS : 0),
   });
 
   if (isLoading) {
