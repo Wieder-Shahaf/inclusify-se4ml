@@ -29,3 +29,7 @@ Run `inclusify-audit-agent` as a **sidecar service**; the backend calls `run_aud
 
 ### Out of scope
 Persisting citations (T-A4.2), the fallback flag (T-A4.4), the artificial-delay mock (T-B3.2).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #4. MockLLM provider seam shipped; CONTRACT-AGENT frozen. Artificial-delay
+mode (T-B3.2) built on this seam.

@@ -30,3 +30,8 @@ evidence the report (T-B2.6) cites — make fairness a hard assertion, not a vib
 
 ### Out of scope
 The scheduler internals (B-S5/B-S6), the mock delay provider (T-B3.2), the prose writeup (T-B2.6).
+
+## Status — ✅ done (2026-07-02)
+Merged in PRs #14 + #17. Stress harness shipped in #14; found two queue bugs (dispatcher
+never started, duplicate Arq deliveries) both fixed in PR #16. PR #17 reconciled the
+harness to the now-live dispatcher and is the authoritative run.

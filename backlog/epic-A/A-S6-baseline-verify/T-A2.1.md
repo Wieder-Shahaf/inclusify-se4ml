@@ -82,3 +82,8 @@ new scope with no requirement driving it. Proof no data is stranded: the
 `org_admin` rows impossible, so removing it from code strands nothing. Epic E
 proposal-reconciliation should present RBAC as two-tier (`user`/`site_admin`) rather than
 the original three-tier claim.
+
+## Status — ✅ done (2026-07-02)
+T-A3.5 (OAuth CSRF state) and T-A3.6 (logout revocation via Redis denylist) FIXED in PR
+#21. This verification note itself landed in PR #19. Task closed — all raised gaps
+resolved (T-A3.7 above, T-A3.5/T-A3.6 here).

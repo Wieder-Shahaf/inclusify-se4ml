@@ -26,3 +26,7 @@ A production compose profile where **db / redis / storage have no published host
 
 ### Out of scope
 nginx config (T-A1.1), statelessness (T-A1.2).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #2. Prod profile publishes no internal service ports; nginx is the only
+reachable entry (CONTRACT-TOPO).

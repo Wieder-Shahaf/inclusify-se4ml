@@ -27,3 +27,7 @@ An authenticated **personal area** listing the user's uploaded documents and eac
 
 ### Out of scope
 Per-doc report rows fed by the queue (T-B1.2), history/export verification (T-A2.3).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #20. `GET /api/v1/documents` + `/{locale}/dashboard` shipped; AC-A2 RBAC
+isolation proven.

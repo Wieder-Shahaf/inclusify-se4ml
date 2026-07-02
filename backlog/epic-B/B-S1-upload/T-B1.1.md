@@ -34,3 +34,8 @@ build against this and must not redefine it. Note: `analysis_runs.status` **alre
 
 ### Out of scope
 The scheduler/dispatcher (B-S5/B-S6), the worker (B-S4), report rendering (B-S2).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #5. `analysis_jobs` schema + multi-doc upload shipped; CONTRACT-JOBS
+frozen. Batch-upload user-attribution gap fixed later in PR #24; NFR-X9 queue feature
+gate added in PR #18.

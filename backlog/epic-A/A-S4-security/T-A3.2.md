@@ -27,3 +27,7 @@ Explicit CORS **method/header allowlist**; **never `*` with credentials**; **per
 
 ### Out of scope
 Rate limiting (T-A3.3), header verification (T-A3.1).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #23. Explicit CORS allowlist shipped — no `*` with credentials, preflight
+cache added.

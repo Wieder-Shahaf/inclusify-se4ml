@@ -31,3 +31,6 @@ broker + worker skeleton and job lifecycle (`queued→processing→done|failed`)
 
 ### Out of scope
 Priority order (T-B2.2), fairness (T-B2.3), semaphore (T-B2.4), the audit call (T-B2.5).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #8. Arq worker + Redis broker + job lifecycle shipped.

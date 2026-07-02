@@ -31,3 +31,7 @@ acquisition discipline and write it down.
 
 ### Out of scope
 The scheduling order (B-S5/B-S6), the stress harness that measures throughput (T-B3.1).
+
+## Status — ✅ done (2026-07-02)
+Merged in PR #12. Shared model-call concurrency semaphore shipped; CONTRACT-SEM frozen.
+Dispatcher lifecycle wiring + Arq job-id dedup landed later in PR #16.

@@ -38,3 +38,7 @@ CONTRACT-BLOB.** No SDK change, no new dependency (`azure-storage-blob` is alrea
 ### Out of scope
 Azure Blob cloud config (T-D2.2), forum media wiring (Epic C consumes the adapter),
 any S3/boto3/MinIO/R2 path (separate P1 client migration).
+
+## Status — ✅ done (2026-07-02)
+Merged in PRs #13 + #15. Storage port (`put`/`get`/`delete`) formalized around the
+existing Azure Blob module; CONTRACT-BLOB frozen; live Azurite round-trip verified.
