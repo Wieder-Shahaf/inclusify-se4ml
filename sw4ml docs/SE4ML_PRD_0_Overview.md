@@ -75,7 +75,7 @@ The app uses **ports & adapters**, so "local vs cloud" is a config swap, not a r
 
 ## 5. Cross-cutting non-functional requirements (apply to all epics)
 
-- **NFR-X1 Security:** Argon2 hashing; JWT + revocable refresh; Google OAuth (CSRF state); 3-tier RBAC; 100% parameterized SQL; Pydantic validation on every input; security headers.
+- **NFR-X1 Security:** Argon2 hashing; JWT + revocable refresh; Google OAuth (CSRF state); 3-tier RBAC [editorial note, T-A3.7, 2026-07-02: verification found the middle tier (`org_admin`) unreachable by design — no schema value, no assignment path; the shipped/graded system is two-tier, `user`/`site_admin`. See `backlog/epic-A/A-S6-baseline-verify/T-A2.1.md`.]; 100% parameterized SQL; Pydantic validation on every input; security headers.
 - **NFR-X2 CORS:** explicit method/header allowlist; **no wildcard with credentials**; per-environment origins; preflight caching.
 - **NFR-X3 Rate limiting:** Redis-backed, correct across replicas; 429 + `Retry-After`. (Built in Epic A, reused by Epic C.)
 - **NFR-X4 Async-everywhere:** non-blocking I/O (asyncpg + async HTTP); no sync calls on the request path.
