@@ -118,3 +118,30 @@ class TestRoleHierarchy:
         """Verify role hierarchy is correctly ordered."""
         assert ROLE_HIERARCHY["site_admin"] > ROLE_HIERARCHY["org_admin"]
         assert ROLE_HIERARCHY["org_admin"] > ROLE_HIERARCHY["user"]
+
+
+class TestTokenRevocation:
+    """T-A3.6: get_current_user_from_token — the RBAC/admin/profile decode
+    path, independent of fastapi_users' JWTStrategy — also honors the Redis
+    denylist populated by /auth/jwt/logout.
+    """
+
+    def test_revoked_token_returns_401(self):
+        from unittest.mock import patch
+        import app.core.redis as redis_module
+
+        token = create_token("user")
+
+        class _FakeDenylist:
+            async def is_revoked(self, t):
+                return t == token
+
+        with patch.object(redis_module, "redis_manager", _FakeDenylist()):
+            response = client.get("/user-route", headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 401
+
+    def test_non_revoked_token_still_authenticates(self):
+        """Sanity check: an ordinary token isn't affected by the denylist check."""
+        token = create_token("user")
+        response = client.get("/user-route", headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 200

@@ -15,6 +15,7 @@ from jose import jwt, JWTError
 
 from app.auth.deps import require_admin
 from app.core.config import settings
+from app.core.redis import is_token_revoked
 from .schemas import (
     AnalyticsResponse,
     UsersListResponse,
@@ -335,6 +336,9 @@ async def admin_ws(websocket: WebSocket, token: str = None):
     except JWTError:
         await websocket.close(code=4001)
         return
+    if await is_token_revoked(token):
+        await websocket.close(code=4001)
+        return
     if payload.get("role") != "site_admin":
         await websocket.close(code=4003)
         return
@@ -366,6 +370,9 @@ async def user_ws(websocket: WebSocket, token: str = None):
             audience="fastapi-users:auth",
         )
     except JWTError:
+        await websocket.close(code=4001)
+        return
+    if await is_token_revoked(token):
         await websocket.close(code=4001)
         return
     user_id = payload.get("sub")

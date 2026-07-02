@@ -18,6 +18,7 @@ from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
 
 from app.core.config import settings
+from app.core.redis import is_token_revoked
 
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/jwt/login")
@@ -44,7 +45,7 @@ async def get_current_user_from_token(token: str = Depends(oauth2_scheme)) -> di
         JWT payload dict containing 'sub' (user_id), 'role', 'aud', 'exp'
 
     Raises:
-        HTTPException: 401 Unauthorized if token is invalid or expired
+        HTTPException: 401 Unauthorized if token is invalid, expired, or revoked
     """
     try:
         payload = jwt.decode(
@@ -53,13 +54,22 @@ async def get_current_user_from_token(token: str = Depends(oauth2_scheme)) -> di
             algorithms=["HS256"],
             audience="fastapi-users:auth"
         )
-        return payload
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # T-A3.6: reject tokens killed by /auth/jwt/logout (fail-open if Redis is down)
+    if await is_token_revoked(token):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has been revoked",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return payload
 
 
 def require_role(required_role: str) -> Callable:
