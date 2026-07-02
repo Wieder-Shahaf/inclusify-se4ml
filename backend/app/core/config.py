@@ -34,6 +34,14 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # Feature flags (NFR-X9): gate P2-only features in both API and UI via the
+    # single GET /api/v1/config capability check. FEATURE_QUEUE defaults True
+    # because the queue is already live on main — defaulting it off would be a
+    # silent behavior change for every existing env. FEATURE_FORUM defaults
+    # False — the forum doesn't exist yet.
+    FEATURE_QUEUE: bool = True
+    FEATURE_FORUM: bool = False
+
     # JWT Configuration
     JWT_SECRET: str = "dev-secret-change-in-production"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 43200  # 30 days — matches localStorage expiry in OAuth callback

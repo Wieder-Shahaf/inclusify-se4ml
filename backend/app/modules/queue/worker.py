@@ -83,6 +83,10 @@ async def get_arq_pool():
 async def _startup(ctx):
     ctx["db_pool"] = await create_db_pool()
 
+    if not settings.FEATURE_QUEUE:
+        logger.info("_startup: FEATURE_QUEUE is off — dispatcher not started")
+        return
+
     # Local import: dispatcher.py imports enqueue_for_processing from this
     # module, so a top-level import here would be circular.
     from app.modules.queue.dispatcher import run_dispatcher
