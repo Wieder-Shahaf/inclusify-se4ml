@@ -157,5 +157,6 @@ Shahaf Wieder, Barak Sharon, Maxim Budnev
 - A `pre-push` hook in `.githooks/` enforces this locally. **Enable it once per clone:**
   `git config core.hooksPath .githooks` (emergency override: `git push --no-verify`).
   Server-side branch protection is unavailable (private repo on a free plan).
-- Do NOT add "Co-Authored-By" lines to commit messages
-- Commits should only include the committer, not AI attribution
+- **No AI attribution anywhere**: no "Co-Authored-By" lines in commits, no
+  "Generated with Claude Code" (or similar) footers in PR titles/bodies, no AI
+  credits in code comments or docs. Commits and PRs carry the committer only.
