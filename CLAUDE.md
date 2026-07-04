@@ -146,7 +146,7 @@ Database (canonical source of truth is `db/schema.sql`, NOT `frontend/prisma/sch
 - Aug 6, 2026: All documents and fixes submitted
 
 ## Team
-Shahaf Wieder, Barak Sharon, Rasha Daher, Lama Zarka, Adan Daxa
+Shahaf Wieder, Barak Sharon, Maxim Budnev
 
 ## Git Rules
 - **Never push directly to `main`.** All remote changes land via Pull Request.

@@ -2,124 +2,162 @@
 
 <img src="frontend/public/Inclusify.png" alt="Inclusify" width="220" />
 
-**LGBTQ+ Inclusive Language Analyzer for Academic Texts**
+**LGBTQ+ Inclusive Language Analyzer for Academic Texts — SE4ML Engineering Hardening**
 
-Inclusify is an NLP-powered web platform developed in partnership with the **Achva LGBT Organization**. It helps researchers, editors, and authors identify LGBTQphobic, outdated, biased, or pathologizing language in academic texts — in both Hebrew and English — and suggests inclusive alternatives.
+Inclusify is an NLP-powered web platform developed in partnership with the **Achva LGBT Organization**. It detects LGBTQphobic, outdated, biased, or pathologizing language in academic texts — Hebrew and English — and returns severity-graded findings, educational explanations, and inclusive alternatives.
 
-Built as a final academic project at the Technion by a team of five, and delivered as a working product to Achva.
+This repository is the **SE4ML fork** (Software Engineering for ML, Technion Spring 2026): it takes the working Inclusify product as an immutable baseline and builds production-grade software engineering on top — scalable topology, a fair multi-document job queue, resilience, security hardening, and cloud CI/CD.
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-blue?logo=typescript&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
 ![Python](https://img.shields.io/badge/Python-3.11+-blue?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-316192?logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)
 
 </div>
 
 ---
 
-## What It Does
+## What this repo is
 
+Two layers, one codebase:
+
+1. **The baseline product** (`github.com/Wieder-Shahaf/Inclusify`) — the B.Sc. capstone NLP webapp, delivered to Achva. Its model quality and core product are *given*; this fork does not retrain or re-grade the model, and never breaks baseline behavior.
+2. **The SE4ML work** — everything this fork adds is *software engineering on top*: the graded deliverable is concurrency, deployment, resilience, and CI — not NLP.
+
+The plan lives in the repo: **`sw4ml docs/`** holds the PRDs (read `SE4ML_PRD_0_Overview.md` first), and **`backlog/`** is the dependency-aware execution spine — epics → stories → 55 task briefs, frozen interface contracts, and a wave plan, with per-task delivery status.
+
+## What it does
+
+**Baseline product:**
 - Detects problematic language with **severity grading** (High / Medium / Low)
-- Provides **educational explanations** and **inclusive alternatives** per finding
-- Supports **Hebrew and English** academic texts with full RTL layout
-- Generates **downloadable reports** for authors and editors
-- **Private mode**: analysis without storing any text to the database
-- **Admin dashboard**: usage analytics, glossary management, model performance monitoring
+- **Educational explanations** and **inclusive alternatives** per finding
+- **Hebrew + English** academic texts, full RTL layout
+- **Downloadable PDF reports** (including Hebrew bidi)
+- **Private mode** — analysis with no text stored, enforced down to a DB constraint
+- **Admin dashboard** — usage analytics, glossary management, model metrics
 
----
+**Added by this fork (SE4ML):**
+- **Multi-document upload → fair priority queue**: N documents become N jobs, scheduled by a two-level scheduler — weighted-fair-queueing across clients (anti-starvation: one client's 100-doc batch cannot bury another's single document) and urgent/shortest-job-first/aging within a client — processed by scalable Arq workers, with per-user WebSocket "report ready" notifications and live per-document status in the personal dashboard
+- **Single-entry, horizontally scaled topology**: an nginx edge fronts N stateless backend replicas (`--scale backend=N`)
+- **Resilience**: pluggable analysis provider with instant HybridDetector fallback; circuit-breaker outages return a clean 503 + banner instead of silent false negatives
+- **Security hardening**: Redis-backed cross-replica rate limiting, strict CORS allowlist, security headers, OAuth CSRF protection, real logout revocation
+- **Grounded findings seam**: citations persisted and rendered when the analysis provider supplies them; findings without one are explicitly marked *unverified* (the audit-agent that fills them is a separate, later project)
+- **Feature-flagged delivery** (`GET /api/v1/config`): every post-baseline feature can be switched off, leaving the unchanged baseline product
 
-## Tech Stack
+## The build plan (epics → status)
+
+| Epic | What | Points | Status |
+|---|---|---|---|
+| **A** | Faithful proposal delivery — topology, personal area, security, citation seam | ~60–70 | ✅ **complete** |
+| **B** | Parallelization I — multi-document priority queue (fairness + scalability stress-proven) | 10 | ✅ **complete** |
+| **C** | Parallelization II — online forum with pre-publish LLM moderation + anti-spam | 10 | ⬜ not started |
+| **D** | Deployment & CI/CD on Azure | 10 | 🟡 CI live; cloud deploy pending |
+| **E** | Grade protection — bug hunt, report, demo, release freeze | protects all | 🔁 continuous |
+| **F** | Observability — OpenTelemetry traces/metrics → Grafana (evidence for B/C claims) | 0 (support) | ⬜ not started |
+
+Ways of working: **contract-first** (shared seams — the storage port, WS protocol, job schema, rate limiter, model-call semaphore, provider interface — are frozen and merged before dependent work fans out), **PR-only main** (every change lands via a reviewed pull request; CI gates each one), and a delivery log in `backlog/README.md` mapping every merged PR to its task.
+
+## Architecture
+
+```
+                       ┌─────────────────────────────┐
+ browser ── :80 ──────▶│  nginx edge                 │  single public entry
+                       │  rate limit, WS upgrade     │
+                       └──────┬──────────────┬───────┘
+             /api, /auth, /users, /health    │  everything else
+                       ┌──────▼───────┐  ┌───▼───────────┐
+                       │ backend ×N   │  │ frontend      │
+                       │ FastAPI      │  │ Next.js       │
+                       │ (stateless)  │  └───────────────┘
+                       └┬────┬────┬───┘
+        ┌───────────────┘    │    └──────────┬──────────────┐
+        ▼                    ▼               ▼              ▼
+  ┌───────────┐       ┌───────────┐   ┌────────────┐ ┌──────────────┐
+  │ postgres  │       │ redis     │   │ blob store │ │ vLLM (remote)│
+  │           │       │ queue+auth│   │ Azurite/   │ │ Qwen2.5-3B   │
+  └───────────┘       │ +ratelimit│   │ Azure Blob │ │ on Azure T4  │
+        ▲             └───────────┘   └────────────┘ └──────────────┘
+        └────── worker ×M (Arq job queue, same image as backend) ─────
+```
+
+- **Local-first**: the entire stack runs on Docker Compose with no GPU or cloud keys — `LLM_PROVIDER=mock` gives a deterministic model with configurable latency for concurrency testing; the real model is one env var away (`vllm` → remote vLLM). Cloud deployment (Epic D) is an env-var swap, not a rewrite: Azurite → Azure Blob, local Postgres/Redis → managed Azure services, nginx kept as internal edge under Container Apps ingress.
+- Full service map and topology decisions: `report/epic-A-service-map.md`. Queue algorithm and fairness/scalability justification: `report/epic-B-queue.md`.
+
+## Tech stack
 
 | Layer | Technologies |
 |-------|-------------|
-| **Frontend** | Next.js 16 (App Router), TypeScript, Tailwind v4, Framer Motion, next-intl |
+| **Frontend** | Next.js 16 (App Router), TypeScript, Tailwind v4, Framer Motion, next-intl (HE/EN, RTL), SWR |
 | **Backend** | FastAPI, Python 3.11, Pydantic v2, asyncpg |
+| **Queue & caching** | Redis 7 — Arq job queue (WFQ dispatcher + priority scheduler), rate limiting, refresh tokens |
 | **Database** | PostgreSQL 16 |
-| **ML/AI** | QLoRA fine-tuned Qwen2.5-3B-Instruct, vLLM, Docling |
-| **Infrastructure** | Microsoft Azure, Docker (multi-stage builds), GitHub Actions |
+| **Storage** | Azure Blob (Azurite emulator locally) behind a storage port |
+| **ML/AI** | QLoRA fine-tuned Qwen2.5-3B-Instruct served by vLLM (remote HTTP); Docling + Tesseract OCR for parsing |
+| **Edge & infra** | nginx, Docker multi-stage builds, GitHub Actions, Microsoft Azure |
 
----
-
-## Local Development
-
-The full stack runs via Docker Compose — Postgres, Redis, an Azure Blob emulator (Azurite), the FastAPI backend, the Next.js frontend, and an **nginx edge**.
+## Local development
 
 ```bash
+# Copy env template and fill JWT / Google OAuth / Resend / VLLM_URL
+cp .env.example .env
+
 # Start everything with hot-reload. Single entry: http://localhost (nginx edge).
-# The backend is reachable only via the edge (so `--scale backend=N` works);
-# the frontend is also still on :3000. Scale the backend with:
-#   docker compose --profile dev up --scale backend=3
 docker compose --profile dev up
 
-# Apply DB schema + seed (run once; auto-applied on first postgres start)
-psql -f db/schema.sql && psql -f db/seed.sql
+# Scale the stateless tiers
+docker compose --profile dev up --scale backend=3 --scale worker=4
+
+# No GPU? Run the analysis pipeline on the deterministic mock model:
+#   LLM_PROVIDER=mock (optionally MOCK_LLM_DELAY_MS=500 to simulate latency)
 ```
 
-Copy `.env.example` to `.env` and fill in secrets (JWT, Google OAuth, Resend, `VLLM_URL`) before starting.
+DB schema + seed (`db/schema.sql`, `db/seed.sql`) auto-apply on first Postgres start. The canonical schema is `db/schema.sql`; incremental changes live in `db/migrations/`.
+
+### Tests & CI
+
+```bash
+# Backend (from backend/): lint + tests
+ruff check . && python -m pytest tests/ -v
+
+# Frontend (from frontend/): lint + types + tests
+npm run lint && npx tsc --noEmit && npm test
+
+# Queue stress harness (≥50 docs, fairness + scalability assertions)
+# see backend/loadtests/locustfile_queue_stress.py
+```
+
+CI runs all of the above on **every push and pull request** (`.github/workflows/ci.yml`); `main` only moves via reviewed PRs (enforced by a `pre-push` hook — enable once per clone: `git config core.hooksPath .githooks`).
 
 ### Production images
 
 ```bash
-# Build the slim production images
 BUILD_TARGET=runtime docker compose build
 ```
-
-`BUILD_TARGET` selects the Dockerfile stage for both services. The default (`development`) ships hot-reload and full dependencies; `runtime` produces the optimized images:
 
 | Image | Dev | Prod (`runtime`) |
 |-------|-----|------------------|
 | backend | ~9.6 GB | **~2 GB** |
 | frontend | ~1.7 GB | **~250 MB** |
 
-The backend installs **CPU-only PyTorch**. Inference runs remotely over HTTP (`VLLM_URL` → vLLM on the Azure GPU VM), so the CUDA build of torch — pulled transitively by Docling — would add ~3.5 GB of `nvidia`/`triton` libraries that are never executed in this container. Do not "upgrade" to the default torch wheel.
+The backend installs **CPU-only PyTorch** on purpose: inference is remote over HTTP, so the CUDA torch wheel (pulled transitively by Docling, ~3.5 GB of `nvidia`/`triton`) would never be executed here. Do not "upgrade" it.
 
-### Dependencies
-
-- `backend/requirements.txt` — runtime dependencies only (installed in the production image).
-- `backend/requirements-dev.txt` — adds test tooling (`pytest`, `pytest-asyncio`); installed only in the `development` stage. Use this for local testing: `pip install -r backend/requirements-dev.txt`.
-
----
-
-## Screenshots
-
-### Landing Page
-![Landing Page](docs/screenshots/landing.png)
-
-### Analysis Results
-![Analysis Results](docs/screenshots/analysis.png)
-
-### Glossary
-![Glossary](docs/screenshots/glossary.png)
-
-### Admin Dashboard
-![Admin Dashboard](docs/screenshots/admin.png)
-
----
-
-## Project Timeline
+## Timeline
 
 | Date | Milestone |
 |------|-----------|
-| Dec 2025 | Project kickoff, requirements |
-| Jan 2026 | ML fine-tuning, POC validation |
-| Feb 2026 | Frontend MVP, backend API |
-| Mar 2026 | DB integration, vLLM deployment |
 | **Apr 15, 2026** | Second results presentation |
 | **Jul 8, 2026** | Final presentation (Part B) |
-| **Aug 6, 2026** | Documents & fixes submission |
-
----
+| **Aug 6, 2026** | All documents & fixes submitted |
 
 ## Team
 
-**Shahaf Wieder, Barak Sharon, Rasha Daher, Lama Zarka, Adan Daxa**  
-Technion — Israel Institute of Technology, 2025–2026
-
----
+**Shahaf Wieder · Barak Sharon · Maxim Budnev**
+Technion — Israel Institute of Technology · SE4ML, Spring 2026
 
 ## Acknowledgments
 
 - [Achva LGBT Organization](https://achva-lgbt.org.il/) — partner organization and domain expertise
-- [Qwen](https://huggingface.co/Qwen) — base model
-- [Docling](https://github.com/DS4SD/docling) — document parsing
+- The original **Inclusify** B.Sc. team — the baseline product this work builds on
+- [Qwen](https://huggingface.co/Qwen) — base model · [Docling](https://github.com/DS4SD/docling) — document parsing
