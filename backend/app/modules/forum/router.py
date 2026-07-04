@@ -10,10 +10,14 @@ import mimetypes
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.core import blob_storage
+from app.modules.forum import comments as comments_module
+from app.modules.forum import posts as posts_module
 from app.modules.forum.deps import current_user, require_forum
 from app.modules.forum.dm import router as dm_router
 
 router = APIRouter(dependencies=[Depends(require_forum), Depends(current_user)])
+router.include_router(posts_module.router)
+router.include_router(comments_module.router)
 
 
 # ponytail: auth-required + unguessable sha256-based refs guards DM media;
