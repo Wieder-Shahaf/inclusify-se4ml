@@ -24,8 +24,9 @@ class _FakeRedis:
 
 
 def _request(redis_client=None):
+    """Mirror the real shape: app.state.redis is a wrapper carrying .client."""
     req = MagicMock()
-    req.app.state.redis = redis_client
+    req.app.state.redis = MagicMock(client=redis_client) if redis_client else None
     return req
 
 

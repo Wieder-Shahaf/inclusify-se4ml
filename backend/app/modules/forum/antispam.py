@@ -30,7 +30,9 @@ async def check_forum_limits(
             detail=f"Media exceeds the {settings.FORUM_MEDIA_MAX_BYTES // (1024 * 1024)}MB limit.",
         )
 
-    redis_client = getattr(request.app.state, "redis", None)
+    # app.state.redis is the TokenDenylist wrapper; the raw client lives at
+    # .client (same accessor the feedback limiter uses).
+    redis_client = getattr(getattr(request.app.state, "redis", None), "client", None)
 
     # Per-scope per-user cap.
     await check_rate_limit(
