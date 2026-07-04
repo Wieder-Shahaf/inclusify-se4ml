@@ -38,3 +38,8 @@ The same one-shot script switches both apps to current GHCR images, wires
 REDIS_URL + feature flags, and creates the inclusify-worker Container App
 with the backend's (secretRef-free — verified) env. Blocked only on the
 human-approved execution of infra/scripts/azure-complete-epic-d.sh.
+
+### Update 2026-07-04 — target changed by the staff assignment
+Deploy target is now the staff VM over SSH (`docker compose pull && up -d`,
+R5), not Container Apps. Blocked on the staff publishing the VM. Plan in
+STAFF-CI-RECONCILIATION.md.

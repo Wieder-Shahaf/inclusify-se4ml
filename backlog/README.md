@@ -98,10 +98,13 @@ brief owns them — see the relevant brief's own `## Status` section for narrati
 
 **State:** Epics A, B, C complete; **Epic F complete** (AC-F1–F4 verified live:
 one 34-span cross-service trace in Tempo; per-client fairness on the Queue
-Fairness board — urgent client 0.56s avg wait vs 5.9s for a 20-doc batch;
-T-F4.1 cloud export blocked on the deploy). **Epic D: CI half complete**
-(stress gate + secret scan required and green); deploy half code-complete —
-the remaining cloud mutations (start PG, create Redis, worker app, GHCR
-images, deploy credentials) are packaged in the reviewed
-`infra/scripts/azure-complete-epic-d.sh`, which the permission system requires
-a human to run/approve. Epic E continuous.
+Fairness board — urgent client 0.56s avg wait vs 5.9s for a 20-doc batch).
+**Epic D: CI half complete** (stress gate + secret scan required and green;
+R1–R4 + R8 of the staff assignment already satisfied, incl. latest+SHA image
+tags). Deploy half **waiting on the course staff to publish our group VM** —
+the staff CI/CD assignment (2026-07-04, `sw4ml docs/staff/`) changed the
+deploy target from self-managed Container Apps to an instructor-provisioned
+VM over SSH; full requirement map, VM-day checklist, and what gets retargeted
+in `backlog/epic-D/STAFF-CI-RECONCILIATION.md`. T-F4.1 rides the same VM.
+The Container-Apps script (`infra/scripts/azure-complete-epic-d.sh`) is
+retained for the Achva product track only. Epic E continuous.

@@ -41,3 +41,9 @@ Read-only inventory (PR #40 body): Group07 already has the Container Apps env
 infra/scripts/azure-complete-epic-d.sh (idempotent, reviewed by Opus pass).
 Cloud mutations were denied for autonomous execution by the permission
 system; the script is the reviewed one-shot for a human-approved run.
+
+### Update 2026-07-04 — staff assignment supersedes self-provisioning
+The course staff provision **one Azure VM per group** (see
+`backlog/epic-D/STAFF-CI-RECONCILIATION.md` + `sw4ml docs/staff/`). Waiting
+for our VM's FQDN. The Container-Apps script remains for the Achva product
+track only; course-D provisioning reduces to the deploy-key exchange.
