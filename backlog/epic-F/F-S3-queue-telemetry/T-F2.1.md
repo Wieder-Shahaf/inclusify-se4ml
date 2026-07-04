@@ -32,3 +32,9 @@ Plus custom spans for dispatch → worker → agent so a slow/starved job is tra
 
 ### Out of scope
 The SDK/contract (T-F1.2), forum metrics (T-F2.2), the dashboards (T-F3.1), the scheduler logic itself (Epic B).
+
+## Status — ✅ done (2026-07-04) — PR #44
+job_wait/processing histograms {client,urgent}, completions, queue_depth,
+semaphore in_use/capacity. Review fixed queue_depth double-decrement under
+saturation (re-pop rounds) by moving the −1 to the queued→running transition.
+AC-F3 verified live in Prometheus under multi-client load.

@@ -30,3 +30,8 @@ the repo or its history; add a **secret scan** to CI.
 
 ### Out of scope
 The deploy itself (T-D2.2), provisioning (T-D2.1).
+
+## Status — 🟡 CI half done (2026-07-04) — PR #39; cloud half pending D2.2
+gitleaks secret scan over the full history is a required CI job (tight
+allowlist: only Microsoft's public Azurite dev key); green in CI. The
+domain/HTTPS/scaling observation runs after the Azure completion script.

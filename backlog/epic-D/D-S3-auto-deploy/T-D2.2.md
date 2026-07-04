@@ -32,3 +32,9 @@ payoff). Reuse `infra/scripts/azure-push.sh` + `azure-deploy.sh`.
 
 ### Out of scope
 The auto-deploy trigger (T-D2.3), domain/secrets (T-D2.4), provisioning (T-D2.1).
+
+## Status — 🟡 scripted, awaiting user run (2026-07-04)
+The same one-shot script switches both apps to current GHCR images, wires
+REDIS_URL + feature flags, and creates the inclusify-worker Container App
+with the backend's (secretRef-free — verified) env. Blocked only on the
+human-approved execution of infra/scripts/azure-complete-epic-d.sh.

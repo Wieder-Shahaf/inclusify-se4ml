@@ -29,3 +29,9 @@ builds images but does not deploy) into a true deploy-on-green pipeline.
 
 ### Out of scope
 Provisioning (T-D2.1), deploy mechanics (T-D2.2).
+
+## Status — ✅ code-complete (2026-07-04) — PR #40; activates via the D2.1/D2.2 script
+deploy.yml's deploy job is real: azure/login + containerapp update for
+backend/frontend/worker to the fresh GHCR tag + health smoke. Gated on the
+AZURE_DEPLOY_ENABLED repo variable, which infra/scripts/azure-complete-epic-d.sh
+sets after provisioning the service principal + AZURE_CREDENTIALS secret.

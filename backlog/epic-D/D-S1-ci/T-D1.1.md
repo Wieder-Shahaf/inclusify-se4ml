@@ -26,3 +26,7 @@ Extend GitHub Actions to run the **full test suite (lint + unit/integration/e2e)
 
 ### Out of scope
 Adding B/C stress tests to the gate (T-D1.2), deploy (T-D2.x).
+
+## Status — ✅ done (2026-07-04) — PR #39 (verify-only)
+ci.yml already runs the full suite (backend ruff+pytest, frontend
+eslint+tsc+jest, repo sanity) on every PR and every push to main. No gap.

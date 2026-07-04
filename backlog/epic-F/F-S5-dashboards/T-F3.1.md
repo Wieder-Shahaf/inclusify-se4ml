@@ -31,3 +31,10 @@ Provision four dashboards as version-controlled JSON:
 
 ### Out of scope
 Emitting the metrics (T-F2.1/T-F2.2), the stack (T-F1.1), cloud export (T-F4.1).
+
+## Status — ✅ done (2026-07-04) — PR #45
+Queue Fairness / Scalability / Moderation / HTTP-by-replica provisioned from
+JSON with pinned datasource uids; queries written against observed Prometheus
+names. AC-F4 verified on real load from a fresh provision: client A's urgent
+doc waited 0.56s avg vs client B's 20-doc batch 5.9s avg — bounded wait
+visible per client on the board (headless screenshot taken).
