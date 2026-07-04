@@ -16,9 +16,11 @@ Acquisition discipline — wrap every model call:
 # semaphore only if a hard *global* cap across replicas is required.
 """
 import asyncio
+import contextlib
 from typing import Optional
 
 from app.core.config import settings
+from app.core.telemetry.queue_metrics import record_semaphore_acquire, record_semaphore_release
 
 _semaphore: Optional[asyncio.Semaphore] = None
 
@@ -31,9 +33,20 @@ def get_model_semaphore() -> asyncio.Semaphore:
     return _semaphore
 
 
-def model_call_slot() -> asyncio.Semaphore:
-    """Async context manager guarding one model call. `async with model_call_slot():`"""
-    return get_model_semaphore()
+@contextlib.asynccontextmanager
+async def model_call_slot():
+    """Async context manager guarding one model call. `async with model_call_slot():`
+
+    Wraps the shared semaphore's acquire/release with the in-use gauge
+    (T-F2.1) — purely observational, CONTRACT-SEM's acquisition discipline
+    (release-on-exception, shared bound) is unchanged.
+    """
+    async with get_model_semaphore():
+        record_semaphore_acquire()
+        try:
+            yield
+        finally:
+            record_semaphore_release()
 
 
 if __name__ == "__main__":

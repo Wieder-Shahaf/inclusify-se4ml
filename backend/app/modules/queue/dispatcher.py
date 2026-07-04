@@ -24,6 +24,7 @@ import asyncio
 import logging
 
 from app.core.telemetry.propagation import SPAN_QUEUE_DISPATCH, extract_context, inject_traceparent, tracer
+from app.core.telemetry.queue_metrics import record_dispatch
 from app.modules.queue.scheduling_index import CLIENTS_KEY, client_queue_key, pop_otel_carrier
 from app.modules.queue.scheduler import reprioritize_client
 from app.modules.queue.worker import enqueue_for_processing
@@ -50,6 +51,7 @@ async def dispatch_round(redis_client, conn, arq_redis) -> list:
             await redis_client.srem(CLIENTS_KEY, client_id)  # empty → leave rotation
             continue
         job_id = _decode(popped[0][0])
+        record_dispatch()
         # T-F1.2 / CONTRACT-OTEL: resume the request's trace (queue.enqueue)
         # for this round's dispatch span, then re-inject a fresh carrier so
         # the Arq job (queue.job) becomes a child of THIS span, not a jump
