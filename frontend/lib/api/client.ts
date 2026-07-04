@@ -58,6 +58,7 @@ interface BackendIssue {
   start?: number;
   end?: number;
   confidence?: number;
+  citation?: { name: string; url?: string | null; publisher?: string | null } | null;
 }
 
 interface BackendAnalysisResponse {
@@ -143,6 +144,12 @@ function transformResponse(response: BackendAnalysisResponse, inputText: string)
       issue.type ||
       'Issue';
 
+    // FR-A7: a reference is shown only when the provider supplied a citation;
+    // findings without one render as unverified.
+    const references = issue.citation
+      ? [{ label: issue.citation.name, url: issue.citation.url ?? '' }]
+      : [];
+
     // Add to results (unique per phrase text — one result card per distinct problematic term)
     const existingResult = results.find(r => r.phrase.toLowerCase() === phrase.toLowerCase());
     if (!existingResult) {
@@ -152,9 +159,7 @@ function transformResponse(response: BackendAnalysisResponse, inputText: string)
         category: issue.type || undefined,
         explanation: issue.description,
         suggestion: issue.suggestion,
-        references: [
-          { label: 'LGBTQ+ Language Guide', url: 'https://www.glaad.org/reference' },
-        ],
+        references,
       });
     }
 
@@ -170,9 +175,7 @@ function transformResponse(response: BackendAnalysisResponse, inputText: string)
         suggestion: issue.suggestion,
         inclusive_sentence: issue.inclusive_sentence,
         confidence: issue.confidence,
-        references: [
-          { label: 'LGBTQ+ Language Guide', url: 'https://www.glaad.org/reference' },
-        ],
+        references,
       });
       counts[severity] += 1;
     } else {
@@ -188,9 +191,7 @@ function transformResponse(response: BackendAnalysisResponse, inputText: string)
           explanation: issue.description,
           suggestion: issue.suggestion,
           confidence: issue.confidence,
-          references: [
-            { label: 'LGBTQ+ Language Guide', url: 'https://www.glaad.org/reference' },
-          ],
+          references,
         });
         counts[severity] += 1;
       }
@@ -424,6 +425,7 @@ export interface FindingDetail {
   explanation: string | null;
   excerpt: string | null;
   suggestion: string | null;
+  citation: { name: string; url: string | null } | null;
 }
 
 export interface AnalysisDetail extends HistoryEntry {

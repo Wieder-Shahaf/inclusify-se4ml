@@ -24,19 +24,25 @@ export default function ResultCard({ r, bgColor }: { r: Result; bgColor?: string
       )}
       {r.references?.length ? (
         <div className="mt-2 flex flex-wrap gap-3 text-xs">
-          {r.references.map((ref, i) => (
-            <a
-              key={i}
-              href={ref.url}
-              target="_blank"
-              rel="noreferrer"
-              className="text-pride-purple hover:underline"
-            >
-              {ref.label}
-            </a>
-          ))}
+          {r.references.map((ref, i) =>
+            ref.url ? (
+              <a
+                key={i}
+                href={ref.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-pride-purple hover:underline"
+              >
+                {ref.label}
+              </a>
+            ) : (
+              <span key={i} className="text-slate-500">{ref.label}</span>
+            )
+          )}
         </div>
-      ) : null}
+      ) : (
+        <p className="mt-2 text-xs italic text-slate-400">Unverified — no citation</p>
+      )}
     </div>
   );
 }

@@ -50,6 +50,10 @@ async def get_analysis_detail(
                 "explanation": f["explanation"],
                 "excerpt": f["excerpt_redacted"],
                 "suggestion": f["replacement_text"],
+                "citation": (
+                    {"name": f["source_name"], "url": f["source_url"]}
+                    if f["source_name"] else None
+                ),
             }
             for f in detail["findings"]
         ],

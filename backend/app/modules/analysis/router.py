@@ -59,6 +59,17 @@ class AnalysisRequest(BaseModel):
     chunks: Optional[list[str]] = None
 
 
+class Citation(BaseModel):
+    """A guideline source grounding a finding (CONTRACT-AGENT seam, FR-A6/FR-A7).
+
+    Supplied only by citation-capable providers (the P3 audit agent);
+    MockLLM/HybridDetector leave it None → the finding renders as unverified.
+    """
+    name: str
+    url: Optional[str] = None
+    publisher: Optional[str] = None
+
+
 class Issue(BaseModel):
     flagged_text: str
     severity: Literal['outdated', 'biased', 'potentially_offensive', 'factually_incorrect']
@@ -70,6 +81,7 @@ class Issue(BaseModel):
     start: int
     end: int
     confidence: Optional[float] = None
+    citation: Optional[Citation] = None
 
 
 class AnalysisResponse(BaseModel):
@@ -164,6 +176,10 @@ async def _persist_results(
             # 2. Wrap ONLY the findings inserts in a transaction
             try:
                 async with conn.transaction():
+                    # Citation → guideline_sources row, resolved once per distinct
+                    # source within this run (FR-A6: schema hangs source_id off
+                    # suggestions, so a citation without a suggestion isn't stored).
+                    source_ids: dict[tuple, object] = {}
                     for iss in issues:
                         finding_id = await repo.insert_finding(
                             conn=conn,
@@ -177,11 +193,23 @@ async def _persist_results(
                             confidence=iss.confidence,
                         )
                         if iss.suggestion:
+                            source_id = None
+                            if iss.citation:
+                                key = (iss.citation.name, iss.citation.url)
+                                if key not in source_ids:
+                                    source_ids[key] = await repo.get_or_create_guideline_source(
+                                        conn,
+                                        name=iss.citation.name,
+                                        publisher=iss.citation.publisher,
+                                        url=iss.citation.url,
+                                    )
+                                source_id = source_ids[key]
                             await repo.insert_suggestion(
                                 conn=conn,
                                 finding_id=finding_id,
                                 language=language if language in ("he", "en") else "he",
                                 replacement_text=iss.suggestion,
+                                source_id=source_id,
                             )
 
                     # 3. If everything is good, mark as succeeded

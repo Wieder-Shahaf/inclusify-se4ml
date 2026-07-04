@@ -153,6 +153,26 @@ function FindingRow({ finding, locale }: { finding: FindingDetail; locale: strin
               <span className="text-xs text-green-700 dark:text-green-300">{finding.suggestion}</span>
             </div>
           )}
+          {finding.citation ? (
+            finding.citation.url ? (
+              <a
+                href={finding.citation.url}
+                target="_blank"
+                rel="noreferrer"
+                className="block text-[11px] text-pride-purple hover:underline"
+              >
+                {isHe ? 'מקור: ' : 'Source: '}{finding.citation.name}
+              </a>
+            ) : (
+              <p className="text-[11px] text-slate-500">
+                {isHe ? 'מקור: ' : 'Source: '}{finding.citation.name}
+              </p>
+            )
+          ) : (
+            <p className="text-[11px] italic text-slate-400">
+              {isHe ? 'לא מאומת — ללא מקור' : 'Unverified — no citation'}
+            </p>
+          )}
         </div>
       )}
     </div>

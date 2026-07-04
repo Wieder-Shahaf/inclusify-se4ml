@@ -184,6 +184,37 @@ async def insert_finding(
     return row["finding_id"]
 
 
+async def get_or_create_guideline_source(
+    conn: asyncpg.Connection,
+    name: str,
+    publisher: Optional[str] = None,
+    url: Optional[str] = None,
+):
+    """Resolve a citation to a guideline_sources row, creating it if missing.
+
+    Returns source_id. No unique constraint on (name, url) exists, so this is
+    SELECT-then-INSERT; a concurrent duplicate row is harmless (both link fine).
+    """
+    row = await conn.fetchrow(
+        "SELECT source_id FROM guideline_sources WHERE name = $1 AND url IS NOT DISTINCT FROM $2 LIMIT 1;",
+        name,
+        url,
+    )
+    if row:
+        return row["source_id"]
+    row = await conn.fetchrow(
+        """
+        INSERT INTO guideline_sources (name, publisher, url)
+        VALUES ($1,$2,$3)
+        RETURNING source_id;
+        """,
+        name,
+        publisher,
+        url,
+    )
+    return row["source_id"]
+
+
 async def insert_suggestion(
     conn: asyncpg.Connection,
     finding_id,
@@ -294,9 +325,11 @@ async def get_run_details(conn: asyncpg.Connection, run_id, user_id) -> Optional
         """
         SELECT f.finding_id, f.category, f.severity, f.start_idx, f.end_idx,
                f.confidence, f.explanation, f.excerpt_redacted,
-               s.replacement_text
+               s.replacement_text,
+               gs.name AS source_name, gs.url AS source_url
         FROM findings f
         LEFT JOIN suggestions s ON s.finding_id = f.finding_id
+        LEFT JOIN guideline_sources gs ON gs.source_id = s.source_id
         WHERE f.run_id = $1
         ORDER BY f.start_idx
         """,
