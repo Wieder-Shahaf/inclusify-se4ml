@@ -8,9 +8,15 @@ the ``LLM_PROVIDER`` setting:
   artificial per-call delay. For local dev and the graded concurrency tests
   (queue/forum), exactly as the staff brief suggests ("mock LLM with delay").
 
+``MockLLMProvider`` also implements ``classify(text) -> "harmful"|"ok"`` for
+Epic C's forum pre-publish moderation (T-C2.1) — a fast single-shot check,
+not part of the ``AnalysisProvider`` Protocol since ``HybridDetector`` has no
+model classifier yet (Q2 pending, PRD-C §14; moderation falls back to
+lexicon-only against that provider — see ``forum/moderation.py``).
+
 The P3 audit-agent (LangGraph, ``run_audit``/``classify_span`` over HTTP) is a
 future provider that slots in here behind the same interface.
-# ponytail: agent + moderation methods added when P3 / Epic C wire them, not before.
+# ponytail: agent classifier for HybridDetector added when P3 wires it, not before.
 """
 import asyncio
 import logging
@@ -48,6 +54,15 @@ _MOCK_TERMS: list[tuple[str, str, str, str]] = [
     ("sex change", "outdated", "outdated_term", "gender-affirming surgery"),
     ("born a man", "biased", "biased_framing", "assigned male at birth"),
     ("born a woman", "biased", "biased_framing", "assigned female at birth"),
+]
+
+# Mock harmful phrases for the moderation `classify` seam (T-C2.1) — distinct
+# from the analysis fixture above; deterministic, dev-only.
+# ponytail: fixture list; real classification is the vllm provider (Q2 pending).
+_MOCK_HARMFUL_PHRASES: list[str] = [
+    "[harmful-fixture]",
+    "you people don't belong here",
+    "get out of this forum, you disgust me",
 ]
 
 
@@ -94,6 +109,23 @@ class MockLLMProvider:
         # ponytail: mode stays 'llm' to keep the response Literal; mock is dev-only.
         return issues, "llm", metrics
 
+    async def classify(self, text: str) -> str:
+        """Fast single-shot moderation verdict (T-C2.1, forum pre-publish).
+
+        Deterministic: "harmful" iff the fixture marker or a mock harmful
+        phrase is present, else "ok". Honors MOCK_LLM_DELAY_MS like
+        ``analyze`` so the shared-semaphore concurrency test (AC-C5) has
+        real interleaving to assert on.
+        """
+        delay_ms = settings.MOCK_LLM_DELAY_MS
+        if delay_ms:
+            await asyncio.sleep(delay_ms / 1000)
+
+        haystack = text.lower()
+        if any(phrase in haystack for phrase in _MOCK_HARMFUL_PHRASES):
+            return "harmful"
+        return "ok"
+
 
 def get_provider() -> AnalysisProvider:
     """Return the analysis provider selected by ``LLM_PROVIDER`` (default: vllm)."""
@@ -122,6 +154,8 @@ if __name__ == "__main__":
     assert any(i.phrase == "sexual preference" for i in issues), issues
     assert any(i.phrase == "sex change" for i in issues), issues
     assert metrics.llm_calls == len(issues)
+    assert _asyncio.run(prov.classify("[HARMFUL-FIXTURE]")) == "harmful"
+    assert _asyncio.run(prov.classify("have a nice day")) == "ok"
     settings.LLM_PROVIDER = "vllm"
     assert type(get_provider()).__name__ == "HybridDetector", "default not vllm"
     print(f"OK — mock found {len(issues)} issue(s); default provider is HybridDetector")
