@@ -1,11 +1,15 @@
 """Pre-publish moderation seam (FR-C7, AC-C3 — frozen interface).
 
 Every forum write path (post/comment/DM) calls ``moderate_or_raise(text)``
-before persisting. T-C2.1 fills the verdict logic (lexicon + provider
-classify on the shared model semaphore); until then this is a pass-through
-so feature work builds against the final call shape.
+before persisting. T-C2.1 fills the verdict logic (lexicon + one-shot
+provider ``classify``); T-C2.2 runs that classify call on the shared
+model-call semaphore (CONTRACT-SEM) so moderation and the document queue
+(Epic B) share the same GPU budget without either starving the other.
 """
 from fastapi import HTTPException, status
+
+from app.modules.analysis.provider import get_provider
+from app.modules.queue.semaphore import model_call_slot
 
 
 class ModerationRejected(HTTPException):
@@ -18,6 +22,54 @@ class ModerationRejected(HTTPException):
         )
 
 
+# Unambiguous harmful terms for an LGBTQ+ community forum (HE + EN),
+# lowercase substring match — no model call. Includes the deterministic
+# fixture "[harmful-fixture]" used by tests/demos to trigger a block without
+# a real slur.
+# ponytail: short denylist, not an NLP classifier — provider `classify`
+# below is the fallback for anything subtler than these.
+_LEXICON: list[str] = [
+    "[harmful-fixture]",
+    "faggot",
+    "tranny",
+    "kill yourself",
+    "kys",
+    "go die",
+    "subhuman",
+    "gay cure",
+    "conversion therapy works",
+    "תתאבד",
+    "הומו מלוכלך",
+    "לסבית מגעילה",
+    "טרנסים חולים",
+    "תמות כבר",
+    "אתם לא אנושיים",
+]
+
+
 async def moderate_or_raise(text: str) -> None:
-    """Block harmful content before publish. T-C2.1 implements the verdict."""
-    return None
+    """Block harmful content before publish (AC-C3) with a fast single-shot check.
+
+    Ladder: lexicon substring match (no model call, no semaphore) → one-shot
+    provider ``classify`` under the shared semaphore (AC-C5/NFR-C2). Passes
+    silently on empty text or a clean verdict.
+    """
+    if not text or not text.strip():
+        return None
+
+    haystack = text.lower()
+    if any(term in haystack for term in _LEXICON):
+        raise ModerationRejected("Contains blocked term")
+
+    provider = get_provider()
+    classify = getattr(provider, "classify", None)
+    if classify is None:
+        # ponytail: HybridDetector/vLLM has no classify yet — Q2 pending
+        # (PRD-C §14: full Qwen-3B vs a lighter classifier). Lexicon-only
+        # until P3 wires a model classifier behind this same seam.
+        return None
+
+    async with model_call_slot():
+        verdict = await classify(text)
+    if verdict == "harmful":
+        raise ModerationRejected("Flagged as harmful by the moderation classifier")
