@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     # Analysis provider seam (CONTRACT-AGENT). "vllm" (default) = HybridDetector → vLLM;
     # "mock" = deterministic MockLLM (no GPU/keys) for local dev + concurrency tests.
     LLM_PROVIDER: str = "vllm"
+    # Instant fallback to HybridDetector when the configured provider raises
+    # (NFR-A3/AC-A5: a failed/absent provider must not break the analyze path).
+    ANALYSIS_FALLBACK_TO_HYBRID: bool = True
     # Artificial per-call delay (ms) the mock provider sleeps to simulate model
     # latency — lets the queue stress test (T-B3.2) exercise scheduling/fairness.
     MOCK_LLM_DELAY_MS: int = 0

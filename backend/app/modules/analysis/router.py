@@ -22,15 +22,17 @@ import logging
 import hashlib
 import time
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from typing import Optional, Literal
 
 from app.auth.users import current_user_optional
+from app.core.config import settings
 from app.db.models import User
 from app.db import repository as repo
 from app.modules.analysis.call_metrics import CallMetrics
-from app.modules.analysis.hybrid_detector import detect_language
+from app.modules.analysis.circuit_breaker import vllm_breaker
+from app.modules.analysis.hybrid_detector import HybridDetector, detect_language
 from app.modules.analysis.provider import get_provider
 from app.modules.admin.router import ws_manager
 from app.core.blob_storage import upload_text as _blob_upload_text
@@ -242,6 +244,18 @@ async def _persist_metrics(
 _provider = get_provider()
 
 
+def _service_unavailable() -> HTTPException:
+    """Clean 503 for an unavailable analysis model (AC-A5, NFR-X6)."""
+    return HTTPException(
+        status_code=503,
+        detail={
+            "code": "analysis_unavailable",
+            "message": "The analysis model is temporarily unavailable. Please try again shortly.",
+        },
+        headers={"Retry-After": str(settings.VLLM_CIRCUIT_RESET_TIMEOUT)},
+    )
+
+
 @router.post("/analyze", response_model=AnalysisResponse)
 async def analyze_text(
     request: Request,
@@ -284,9 +298,22 @@ async def analyze_text(
 
     start_time = time.monotonic()
 
-    issues, analysis_mode, call_metrics = await _provider.analyze(
-        body.text, language=language, chunks=body.chunks,
-    )
+    # NFR-A3/AC-A5: a failed provider must not break the analyze path — fall
+    # back to HybridDetector instantly (flag-gated), else degrade to a clean 503.
+    active_provider = _provider
+    try:
+        issues, analysis_mode, call_metrics = await active_provider.analyze(
+            body.text, language=language, chunks=body.chunks,
+        )
+    except Exception:
+        if not settings.ANALYSIS_FALLBACK_TO_HYBRID or isinstance(_provider, HybridDetector):
+            logger.exception("Analysis provider failed with no fallback available")
+            raise _service_unavailable()
+        logger.exception("Analysis provider failed — instant fallback to HybridDetector")
+        active_provider = HybridDetector()
+        issues, analysis_mode, call_metrics = await active_provider.analyze(
+            body.text, language=language, chunks=body.chunks,
+        )
 
     elapsed = time.monotonic() - start_time
     runtime_ms = int(elapsed * 1000)
@@ -294,6 +321,28 @@ async def analyze_text(
         "Analysis completed: issues_found=%d analysis_mode=%s elapsed_s=%.3f",
         len(issues), analysis_mode, elapsed,
     )
+
+    # AC-A5 (breaker half): circuit open / every LLM call failed → clean 503
+    # instead of a silent 200 with zero issues (a false negative the user would
+    # read as "text is clean" — and that would persist as an empty run).
+    # Partial success still returns partial results.
+    llm_unavailable = (
+        isinstance(active_provider, HybridDetector)
+        and call_metrics.llm_successes == 0
+        and (call_metrics.llm_calls > 0 or vllm_breaker.current_state == "open")
+    )
+    if llm_unavailable:
+        await _persist_metrics(
+            request=request,
+            call_metrics=call_metrics,
+            analysis_mode=analysis_mode,
+            runtime_ms=runtime_ms,
+        )
+        logger.warning(
+            "LLM unavailable (breaker=%s calls=%d) — returning 503",
+            vllm_breaker.current_state, call_metrics.llm_calls,
+        )
+        raise _service_unavailable()
 
     # If the client aborted the request mid-analysis (e.g. the navigation guard
     # cancelled the job), treat the run as cancelled: skip persistence so no
