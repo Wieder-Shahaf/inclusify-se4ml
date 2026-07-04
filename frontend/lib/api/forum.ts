@@ -5,6 +5,7 @@ import { fetchWithAuth } from './client';
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 export type ForumMediaType = 'image' | 'video' | null;
+export type ReactionValue = 'like' | 'dislike' | null;
 
 export interface ForumPost {
   post_id: string;
@@ -17,6 +18,9 @@ export interface ForumPost {
   created_at: string;
   updated_at: string;
   comment_count: number;
+  likes: number;
+  dislikes: number;
+  my_reaction: ReactionValue;
 }
 
 export interface ForumComment {
@@ -28,6 +32,9 @@ export interface ForumComment {
   media_ref: string | null;
   media_type: ForumMediaType;
   created_at: string;
+  likes: number;
+  dislikes: number;
+  my_reaction: ReactionValue;
 }
 
 export interface ForumPostsResponse {
@@ -145,4 +152,89 @@ export function useForumMediaUrl(mediaRef: string | null | undefined): string | 
 
   // No mediaRef -> no media, regardless of a stale url from a previous ref.
   return mediaRef ? url : null;
+}
+
+// ── Reactions (T-C1.3, AC-C1) ───────────────────────────────────────────────
+
+export interface ReactionCounts {
+  likes: number;
+  dislikes: number;
+  my_reaction: ReactionValue;
+}
+
+export async function setReaction(
+  targetType: 'post' | 'comment',
+  targetId: string,
+  reaction: ReactionValue
+): Promise<ReactionCounts> {
+  const response = await fetchWithAuth(`${API_BASE_URL}/api/v1/forum/reactions/${targetType}/${targetId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reaction }),
+  });
+  if (!response.ok) throw new Error(`Failed to set reaction: ${response.status}`);
+  return response.json();
+}
+
+export interface ForumStats {
+  posts: number;
+  comments: number;
+  likes_received: number;
+  dislikes_received: number;
+}
+
+export function useMyForumStats() {
+  const { data, error, isLoading } = useSWR<ForumStats>(
+    `${API_BASE_URL}/api/v1/forum/reactions/my-stats`,
+    fetcher,
+    { revalidateOnFocus: false }
+  );
+  return { stats: data, isLoading, error };
+}
+
+// ── Notifications (T-C1.5, AC-C2) ───────────────────────────────────────────
+
+export interface NotificationPayload {
+  // dm
+  from?: string;
+  from_id?: string;
+  preview?: string;
+  // reaction
+  reaction?: 'like' | 'dislike';
+  target_type?: 'post' | 'comment';
+  target_id?: string;
+  post_id?: string;
+  by?: string;
+}
+
+export interface ForumNotification {
+  notification_id: string;
+  type: 'dm' | 'reaction';
+  payload: NotificationPayload;
+  read_at: string | null;
+  created_at: string | null;
+}
+
+export interface NotificationsResponse {
+  notifications: ForumNotification[];
+  unread_count: number;
+}
+
+export function useNotifications() {
+  const { data, error, isLoading, mutate } = useSWR<NotificationsResponse>(
+    `${API_BASE_URL}/api/v1/forum/notifications`,
+    fetcher,
+    { revalidateOnFocus: false, refreshInterval: 30000 }
+  );
+  return {
+    notifications: data?.notifications ?? [],
+    unreadCount: data?.unread_count ?? 0,
+    isLoading,
+    error,
+    refresh: mutate,
+  };
+}
+
+export async function markNotificationsRead(): Promise<void> {
+  await fetchWithAuth(`${API_BASE_URL}/api/v1/forum/notifications/read`, { method: 'POST' });
 }

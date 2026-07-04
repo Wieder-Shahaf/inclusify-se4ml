@@ -18,6 +18,7 @@ from app.modules.admin.router import ws_manager
 from app.modules.forum.antispam import check_forum_limits
 from app.modules.forum.deps import current_user, db_pool
 from app.modules.forum.moderation import moderate_or_raise
+from app.modules.forum.notifications import notify
 
 logger = logging.getLogger(__name__)
 
@@ -173,6 +174,19 @@ async def send_dm(
         # ponytail: delivery is best-effort — the message is already persisted,
         # the recipient picks it up on next history load / reconnect.
         logger.warning("DM WS delivery to %s failed", recipient_user_id, exc_info=True)
+
+    # Persisted + real-time notification (T-C1.5) — best-effort like the WS
+    # push above: the message is already durable, so even a failure to
+    # acquire a conn here must not fail the send.
+    try:
+        async with pool.acquire() as conn:
+            await notify(conn, recipient_user_id, "dm", {
+                "from": row["sender_name"],
+                "from_id": sender_id,
+                "preview": body[:80],
+            })
+    except Exception:
+        logger.warning("DM notification for %s failed", recipient_user_id, exc_info=True)
 
     return message
 

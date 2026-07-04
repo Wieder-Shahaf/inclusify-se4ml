@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Clock, ImagePlus, Loader2, MessageSquare, Users } from 'lucide-react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 import { useAuth } from '@/contexts/AuthContext';
+import { ReactionButtons } from '@/components/forum/ReactionButtons';
 import {
   createPost,
   useForumMediaUrl,
@@ -149,13 +150,23 @@ function PostCard({ post, locale }: { post: ForumPost; locale: string }) {
       </Link>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 whitespace-pre-wrap line-clamp-4">{post.body}</p>
       <ForumMedia mediaRef={post.media_ref} mediaType={post.media_type} />
-      <Link
-        href={`/${locale}/forum/${post.post_id}`}
-        className="mt-3 inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 hover:text-pride-purple"
-      >
-        <MessageSquare className="w-3.5 h-3.5" />
-        {post.comment_count} {isHe ? 'תגובות' : 'comments'}
-      </Link>
+      <div className="mt-3 flex items-center gap-4">
+        <ReactionButtons
+          targetType="post"
+          targetId={post.post_id}
+          likes={post.likes}
+          dislikes={post.dislikes}
+          myReaction={post.my_reaction}
+          isHe={isHe}
+        />
+        <Link
+          href={`/${locale}/forum/${post.post_id}`}
+          className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 hover:text-pride-purple"
+        >
+          <MessageSquare className="w-3.5 h-3.5" />
+          {post.comment_count} {isHe ? 'תגובות' : 'comments'}
+        </Link>
+      </div>
     </div>
   );
 }

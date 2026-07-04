@@ -11,13 +11,17 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.core import blob_storage
 from app.modules.forum import comments as comments_module
+from app.modules.forum import notifications as notifications_module
 from app.modules.forum import posts as posts_module
+from app.modules.forum import reactions as reactions_module
 from app.modules.forum.deps import current_user, require_forum
 from app.modules.forum.dm import router as dm_router
 
 router = APIRouter(dependencies=[Depends(require_forum), Depends(current_user)])
 router.include_router(posts_module.router)
 router.include_router(comments_module.router)
+router.include_router(reactions_module.router)  # reactions (T-C1.3)
+router.include_router(notifications_module.router)  # notifications (T-C1.5)
 
 
 # ponytail: auth-required + unguessable sha256-based refs guards DM media;

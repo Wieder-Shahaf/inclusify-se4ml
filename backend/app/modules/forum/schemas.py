@@ -17,6 +17,9 @@ class PostOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     comment_count: int = 0
+    likes: int = 0
+    dislikes: int = 0
+    my_reaction: Optional[str] = None
 
 
 class PostsListResponse(BaseModel):
@@ -32,6 +35,9 @@ class CommentOut(BaseModel):
     media_ref: Optional[str] = None
     media_type: Optional[str] = None
     created_at: datetime
+    likes: int = 0
+    dislikes: int = 0
+    my_reaction: Optional[str] = None
 
 
 class PostDetailResponse(BaseModel):
