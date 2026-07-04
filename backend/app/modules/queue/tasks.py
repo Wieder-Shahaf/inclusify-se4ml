@@ -6,9 +6,11 @@ report_ready (CONTRACT-WS) to the owner. Called by the worker (process_job).
 """
 import logging
 import time
+from datetime import datetime
 
 from app.core.blob_storage import download_text
 from app.core.telemetry.propagation import SPAN_ANALYSIS_PROVIDER, tracer, ws_push_span
+from app.core.telemetry.queue_metrics import record_job_end, record_job_start
 from app.db import repository as repo
 from app.modules.admin.router import publish_to_user, report_ready_event
 from app.modules.analysis.provider import get_provider
@@ -30,54 +32,74 @@ async def process_analysis(conn, job, redis_client=None) -> str:
     """Analyze a job's document, persist the run + findings, notify the owner.
     Returns the run_id. Raises on unrecoverable errors (worker marks job failed)."""
     document_id = job["document_id"]
-    doc = await repo.get_document(conn, document_id)
-    if doc is None:
-        raise RuntimeError(f"document {document_id} not found for job {job['job_id']}")
+    client = job.get("client_id", "unknown")
 
-    text = await download_text(doc["text_storage_ref"])
-    if not text:
-        raise RuntimeError(f"no stored text for document {document_id}")
+    # T-F2.1: wait time = now - submitted_at, off the row the worker already
+    # fetched (no extra SELECT). Naive-datetime subtraction — ponytail: assumes
+    # the DB session's clock is UTC (true for the compose Postgres default);
+    # if that ever changes, move to a SQL-side EXTRACT(EPOCH...) like
+    # scheduler.py's age_seconds. Missing submitted_at (e.g. older unit tests
+    # with a hand-built job dict) just skips the sample, not an error.
+    submitted_at = job.get("submitted_at")
+    if submitted_at is not None:
+        wait_s = (datetime.utcnow() - submitted_at).total_seconds()
+        record_job_start(client, bool(job.get("urgent", False)), wait_s)
+    proc_started = time.monotonic()
 
-    language = doc["language"] or "auto"
-    started = time.monotonic()
-    # Bound concurrent model calls (CONTRACT-SEM) — shared with forum moderation.
-    async with model_call_slot():
-        with tracer.start_as_current_span(SPAN_ANALYSIS_PROVIDER):
-            issues, analysis_mode, _ = await get_provider().analyze(text, language=language)
-    runtime_ms = int((time.monotonic() - started) * 1000)
+    try:
+        doc = await repo.get_document(conn, document_id)
+        if doc is None:
+            raise RuntimeError(f"document {document_id} not found for job {job['job_id']}")
 
-    run_id = await repo.create_run(
-        conn=conn,
-        document_id=document_id,
-        model_version=f"queue-{analysis_mode}",
-        status="running",
-        config_snapshot={"mode": analysis_mode, "language": language, "source": "queue"},
-    )
-    async with conn.transaction():
-        for iss in issues:
-            finding_id = await repo.insert_finding(
-                conn=conn,
-                run_id=run_id,
-                category=iss.type,
-                severity=_SEVERITY_TO_DB.get(iss.severity, "medium"),
-                start_idx=iss.start,
-                end_idx=iss.end,
-                explanation=iss.description,
-                excerpt_redacted=iss.phrase or iss.flagged_text,
-                confidence=iss.confidence,
-            )
-            if iss.suggestion:
-                await repo.insert_suggestion(
+        text = await download_text(doc["text_storage_ref"])
+        if not text:
+            raise RuntimeError(f"no stored text for document {document_id}")
+
+        language = doc["language"] or "auto"
+        started = time.monotonic()
+        # Bound concurrent model calls (CONTRACT-SEM) — shared with forum moderation.
+        async with model_call_slot():
+            with tracer.start_as_current_span(SPAN_ANALYSIS_PROVIDER):
+                issues, analysis_mode, _ = await get_provider().analyze(text, language=language)
+        runtime_ms = int((time.monotonic() - started) * 1000)
+
+        run_id = await repo.create_run(
+            conn=conn,
+            document_id=document_id,
+            model_version=f"queue-{analysis_mode}",
+            status="running",
+            config_snapshot={"mode": analysis_mode, "language": language, "source": "queue"},
+        )
+        async with conn.transaction():
+            for iss in issues:
+                finding_id = await repo.insert_finding(
                     conn=conn,
-                    finding_id=finding_id,
-                    language=language if language in ("he", "en") else "he",
-                    replacement_text=iss.suggestion,
+                    run_id=run_id,
+                    category=iss.type,
+                    severity=_SEVERITY_TO_DB.get(iss.severity, "medium"),
+                    start_idx=iss.start,
+                    end_idx=iss.end,
+                    explanation=iss.description,
+                    excerpt_redacted=iss.phrase or iss.flagged_text,
+                    confidence=iss.confidence,
                 )
-        await repo.finish_run(conn, run_id=run_id, status="succeeded", runtime_ms=runtime_ms)
+                if iss.suggestion:
+                    await repo.insert_suggestion(
+                        conn=conn,
+                        finding_id=finding_id,
+                        language=language if language in ("he", "en") else "he",
+                        replacement_text=iss.suggestion,
+                    )
+            await repo.finish_run(conn, run_id=run_id, status="succeeded", runtime_ms=runtime_ms)
 
-    # Notify the owner exactly once. client_id is the WS channel key (== user_id
-    # once upload auth is wired). report_id is filled in by B-S2 (report render).
-    with ws_push_span(job["client_id"]):
-        await publish_to_user(redis_client, job["client_id"], report_ready_event(document_id))
-    logger.info("process_analysis: job %s → run %s (%d findings)", job["job_id"], run_id, len(issues))
-    return str(run_id)
+        # Notify the owner exactly once. client_id is the WS channel key (== user_id
+        # once upload auth is wired). report_id is filled in by B-S2 (report render).
+        with ws_push_span(job["client_id"]):
+            await publish_to_user(redis_client, job["client_id"], report_ready_event(document_id))
+        logger.info("process_analysis: job %s → run %s (%d findings)", job["job_id"], run_id, len(issues))
+    except Exception:
+        record_job_end(client, "failed", time.monotonic() - proc_started)
+        raise
+    else:
+        record_job_end(client, "done", time.monotonic() - proc_started)
+        return str(run_id)

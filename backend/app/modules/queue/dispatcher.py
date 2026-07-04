@@ -50,6 +50,10 @@ async def dispatch_round(redis_client, conn, arq_redis) -> list:
             await redis_client.srem(CLIENTS_KEY, client_id)  # empty → leave rotation
             continue
         job_id = _decode(popped[0][0])
+        # queue_depth is decremented in the worker (queued→running), NOT here:
+        # reprioritize_client re-ZADDs any job still PG status='queued', so the
+        # dispatcher re-pops an already-dispatched job every round until a worker
+        # picks it up — decrementing at pop would double-count under load.
         # T-F1.2 / CONTRACT-OTEL: resume the request's trace (queue.enqueue)
         # for this round's dispatch span, then re-inject a fresh carrier so
         # the Arq job (queue.job) becomes a child of THIS span, not a jump

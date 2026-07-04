@@ -19,6 +19,7 @@ from app.core.blob_storage import upload_file_bytes as _blob_upload_file
 from app.core.blob_storage import upload_text as _blob_upload_text
 from app.core.deps import require_feature
 from app.core.telemetry.propagation import SPAN_QUEUE_ENQUEUE, inject_traceparent, tracer
+from app.core.telemetry.queue_metrics import record_enqueue
 from app.db import repository as repo
 from app.modules.queue.scheduling_index import enqueue_job
 
@@ -205,6 +206,7 @@ async def upload_batch(
             # of starting an orphaned root.
             with tracer.start_as_current_span(SPAN_QUEUE_ENQUEUE):
                 await enqueue_job(redis_client, job_id, client_id, time.time(), urgent, otel=inject_traceparent())
+            record_enqueue()
             jobs.append(JobCreated(
                 job_id=str(job_id), document_id=str(doc_id), filename=filename,
                 doc_length=len(text), urgent=urgent,
