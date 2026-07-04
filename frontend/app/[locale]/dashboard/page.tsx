@@ -8,7 +8,9 @@ import {
   type DocumentReport,
   type MyDocumentsResponse,
 } from '@/lib/api/client';
-import { FileText, Clock, FolderOpen, Loader2 } from 'lucide-react';
+import { useConfig } from '@/hooks/useConfig';
+import { useMyForumStats } from '@/lib/api/forum';
+import { FileText, Clock, FolderOpen, Loader2, MessageSquare, ThumbsDown, ThumbsUp } from 'lucide-react';
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -139,12 +141,45 @@ function EmptyState({ locale }: { locale: string }) {
   );
 }
 
+// ── Forum stats card (T-C1.3) — gated on the forum feature flag ────────────
+
+function ForumStatsCard({ locale }: { locale: string }) {
+  const isHe = locale === 'he';
+  const { stats } = useMyForumStats();
+  if (!stats) return null;
+
+  const items = [
+    { icon: FileText, label: isHe ? 'פוסטים' : 'Posts', value: stats.posts },
+    { icon: MessageSquare, label: isHe ? 'תגובות' : 'Comments', value: stats.comments },
+    { icon: ThumbsUp, label: isHe ? 'לייקים שהתקבלו' : 'Likes received', value: stats.likes_received },
+    { icon: ThumbsDown, label: isHe ? 'דיסלייקים שהתקבלו' : 'Dislikes received', value: stats.dislikes_received },
+  ];
+
+  return (
+    <div className="mb-6 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5">
+      <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">
+        {isHe ? 'הפעילות שלי בפורום' : 'My forum activity'}
+      </h2>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {items.map(({ icon: Icon, label, value }) => (
+          <div key={label} className="rounded-lg bg-slate-50 dark:bg-slate-800 p-3 text-center">
+            <Icon className="w-4 h-4 mx-auto text-pride-purple" />
+            <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-100">{value}</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">{label}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ── Main page ──────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
   const params = useParams();
   const locale = (params?.locale as string) ?? 'en';
   const isHe = locale === 'he';
+  const config = useConfig();
 
   const { data, error, isLoading } = useSWR('my-documents', () => getMyDocuments(), {
     revalidateOnFocus: false,
@@ -183,6 +218,8 @@ export default function DashboardPage() {
             : 'All the documents you have uploaded, with their reports and status'}
         </p>
       </div>
+
+      {config.forum && <ForumStatsCard locale={locale} />}
 
       {documents.length === 0 ? (
         <EmptyState locale={locale} />

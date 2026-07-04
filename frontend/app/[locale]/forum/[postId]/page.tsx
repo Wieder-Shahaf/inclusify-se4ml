@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { ArrowLeft, Clock, ImagePlus, Loader2, Users } from 'lucide-react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { ReactionButtons } from '@/components/forum/ReactionButtons';
 import {
   createComment,
   useForumMediaUrl,
@@ -52,6 +53,7 @@ function forumErrorToast(err: unknown, isHe: boolean) {
 }
 
 function CommentCard({ comment, locale }: { comment: ForumComment; locale: string }) {
+  const isHe = locale === 'he';
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
       <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -63,6 +65,16 @@ function CommentCard({ comment, locale }: { comment: ForumComment; locale: strin
       </div>
       <p className="mt-1 text-sm text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{comment.body}</p>
       <ForumMedia mediaRef={comment.media_ref} mediaType={comment.media_type} />
+      <div className="mt-2">
+        <ReactionButtons
+          targetType="comment"
+          targetId={comment.comment_id}
+          likes={comment.likes}
+          dislikes={comment.dislikes}
+          myReaction={comment.my_reaction}
+          isHe={isHe}
+        />
+      </div>
     </div>
   );
 }
@@ -184,6 +196,16 @@ function PostDetail() {
         <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-100">{detail.post.title}</h1>
         <p className="mt-2 text-sm text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{detail.post.body}</p>
         <ForumMedia mediaRef={detail.post.media_ref} mediaType={detail.post.media_type} />
+        <div className="mt-3">
+          <ReactionButtons
+            targetType="post"
+            targetId={detail.post.post_id}
+            likes={detail.post.likes}
+            dislikes={detail.post.dislikes}
+            myReaction={detail.post.my_reaction}
+            isHe={isHe}
+          />
+        </div>
       </div>
 
       <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 mb-3">

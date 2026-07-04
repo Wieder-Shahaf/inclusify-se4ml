@@ -47,7 +47,9 @@ async def test_send_dm_persists_and_pushes_ws(test_client, mock_pool, monkeypatc
     conn = mock_pool.acquire.return_value.__aenter__.return_value
     conn.fetchrow = AsyncMock(side_effect=[{"user_id": RECIPIENT_ID}, _dm_row()])
 
-    with p1, p2, patch("app.modules.forum.dm.ws_manager.send_to_user", AsyncMock()) as send_mock:
+    with p1, p2, patch(
+        "app.modules.forum.dm.ws_manager.send_to_user", AsyncMock()
+    ) as send_mock, patch("app.modules.forum.dm.notify", AsyncMock()) as notify_mock:
         resp = await test_client.post(
             f"/api/v1/forum/dm/{RECIPIENT_ID}",
             data={"body": "hi there"},
@@ -65,6 +67,12 @@ async def test_send_dm_persists_and_pushes_ws(test_client, mock_pool, monkeypatc
     assert call_args[1]["event"] == "dm"
     assert call_args[1]["message"]["message_id"] == _dm_row()["message_id"]
 
+    # Persisted notification (T-C1.5) fires for the recipient, not the sender.
+    notify_mock.assert_awaited_once()
+    notify_args = notify_mock.await_args.args
+    assert notify_args[1] == RECIPIENT_ID
+    assert notify_args[2] == "dm"
+
 
 @pytest.mark.asyncio
 async def test_send_dm_ws_failure_does_not_fail_request(test_client, mock_pool, monkeypatch):
@@ -74,7 +82,7 @@ async def test_send_dm_ws_failure_does_not_fail_request(test_client, mock_pool, 
 
     with p1, p2, patch(
         "app.modules.forum.dm.ws_manager.send_to_user", AsyncMock(side_effect=RuntimeError("down"))
-    ):
+    ), patch("app.modules.forum.dm.notify", AsyncMock()):
         resp = await test_client.post(
             f"/api/v1/forum/dm/{RECIPIENT_ID}",
             data={"body": "hi there"},

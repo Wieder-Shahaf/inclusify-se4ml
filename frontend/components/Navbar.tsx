@@ -12,6 +12,7 @@ import { UserDropdown } from '@/components/auth/UserDropdown';
 import { cn } from '@/lib/utils';
 import ContactModal from '@/components/ContactModal';
 import { useConfig } from '@/hooks/useConfig';
+import { NotificationBell } from '@/components/forum/NotificationBell';
 
 export default function Navbar() {
   const t = useTranslations('app');
@@ -80,7 +81,10 @@ export default function Navbar() {
             {!isLoading && (
               <>
                 {user ? (
-                  <UserDropdown />
+                  <>
+                    {config.forum && <NotificationBell />}
+                    <UserDropdown />
+                  </>
                 ) : (
                   <Link
                     href={`/${locale}/login`}

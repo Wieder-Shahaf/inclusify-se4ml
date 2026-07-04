@@ -73,10 +73,21 @@ async def create_post(
     return dict(row)
 
 
+# Reaction counts + the caller's own reaction, folded into the feed/detail
+# queries as scalar subqueries (T-C1.3) — simplest correct form given the
+# small forum_reactions table and its (target_type, target_id) index.
+REACTION_COLS_SQL = """
+                   (SELECT COUNT(*) FROM forum_reactions r WHERE r.target_type = '{t}' AND r.target_id = {col} AND r.reaction = 'like') AS likes,
+                   (SELECT COUNT(*) FROM forum_reactions r WHERE r.target_type = '{t}' AND r.target_id = {col} AND r.reaction = 'dislike') AS dislikes,
+                   (SELECT r.reaction FROM forum_reactions r WHERE r.target_type = '{t}' AND r.target_id = {col} AND r.user_id = {uid}) AS my_reaction
+"""
+
+
 @router.get("/posts", response_model=PostsListResponse)
 async def list_posts(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    user: dict = Depends(current_user),
     pool=Depends(db_pool),
 ):
     async with pool.acquire() as conn:
@@ -85,31 +96,34 @@ async def list_posts(
             SELECT p.post_id, p.user_id, p.title, p.body, p.media_ref, p.media_type,
                    p.created_at, p.updated_at,
                    {AUTHOR_SQL} AS author,
-                   (SELECT COUNT(*) FROM forum_comments c WHERE c.post_id = p.post_id) AS comment_count
+                   (SELECT COUNT(*) FROM forum_comments c WHERE c.post_id = p.post_id) AS comment_count,
+                   {REACTION_COLS_SQL.format(t="post", col="p.post_id", uid="$3")}
             FROM forum_posts p
             JOIN users u ON u.user_id = p.user_id
             ORDER BY p.created_at DESC
             LIMIT $1 OFFSET $2
             """,
-            limit, offset,
+            limit, offset, user["sub"],
         )
     return {"posts": [dict(r) for r in rows]}
 
 
 @router.get("/posts/{post_id}", response_model=PostDetailResponse)
-async def get_post(post_id: UUID, pool=Depends(db_pool)):
+async def get_post(post_id: UUID, user: dict = Depends(current_user), pool=Depends(db_pool)):
+    user_id = user["sub"]
     async with pool.acquire() as conn:
         post = await conn.fetchrow(
             f"""
             SELECT p.post_id, p.user_id, p.title, p.body, p.media_ref, p.media_type,
                    p.created_at, p.updated_at,
                    {AUTHOR_SQL} AS author,
-                   (SELECT COUNT(*) FROM forum_comments c WHERE c.post_id = p.post_id) AS comment_count
+                   (SELECT COUNT(*) FROM forum_comments c WHERE c.post_id = p.post_id) AS comment_count,
+                   {REACTION_COLS_SQL.format(t="post", col="p.post_id", uid="$2")}
             FROM forum_posts p
             JOIN users u ON u.user_id = p.user_id
             WHERE p.post_id = $1
             """,
-            post_id,
+            post_id, user_id,
         )
         if post is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
@@ -117,12 +131,13 @@ async def get_post(post_id: UUID, pool=Depends(db_pool)):
         comments = await conn.fetch(
             f"""
             SELECT c.comment_id, c.post_id, c.user_id, c.body, c.media_ref, c.media_type,
-                   c.created_at, {AUTHOR_SQL} AS author
+                   c.created_at, {AUTHOR_SQL} AS author,
+                   {REACTION_COLS_SQL.format(t="comment", col="c.comment_id", uid="$2")}
             FROM forum_comments c
             JOIN users u ON u.user_id = c.user_id
             WHERE c.post_id = $1
             ORDER BY c.created_at ASC
             """,
-            post_id,
+            post_id, user_id,
         )
     return {"post": dict(post), "comments": [dict(c) for c in comments]}
