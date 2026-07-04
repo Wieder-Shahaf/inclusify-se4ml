@@ -99,3 +99,41 @@ jobs:
             sleep 15
           done
           echo "backend did not become healthy after deploy" && exit 1
+
+  # Course-VM deploy (staff assignment R5–R7): SSH in, VM pulls from GHCR and
+  # restarts via compose — the VM never builds. Gated on the VM_DEPLOY_ENABLED
+  # repo variable, flipped on VM day after the key exchange (see
+  # backlog/epic-D/STAFF-CI-RECONCILIATION.md checklist). PRs never reach this
+  # workflow (push-to-main trigger only), satisfying R1.3.
+  deploy-vm:
+    name: Deploy to Course VM
+    needs: build-and-push
+    if: ${{ vars.VM_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load deploy key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: Ship compose + Caddyfile, pull and restart (idempotent, R5.3)
+        run: |
+          HOST='${{ vars.SSH_HOST }}'
+          mkdir -p ~/.ssh && ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+          ssh deploy@"$HOST" 'mkdir -p ~/app/infra/vm ~/app/db ~/app/nginx'
+          scp docker-compose.vm.yml deploy@"$HOST":app/
+          scp infra/vm/Caddyfile deploy@"$HOST":app/infra/vm/
+          scp db/schema.sql db/seed.sql deploy@"$HOST":app/db/
+          scp nginx/nginx.conf deploy@"$HOST":app/nginx/
+          ssh deploy@"$HOST" "cd ~/app \
+            && IMAGE_TAG='${{ needs.build-and-push.outputs.image_tag }}' \
+               docker compose -f docker-compose.vm.yml pull \
+            && IMAGE_TAG='${{ needs.build-and-push.outputs.image_tag }}' \
+               docker compose -f docker-compose.vm.yml up -d"
+
+      - name: Post-deploy health check (R7 — against the deployed HTTPS FQDN)
+        run: |
+          curl --fail --retry 10 --retry-delay 5 --retry-connrefused \
+            "https://${{ vars.SSH_HOST }}/health"

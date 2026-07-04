@@ -16,12 +16,12 @@ publish our VM** — that is the single blocker on the remaining work.
 | R2 build & test | full automated tests gate everything; failing tests block | ✅ done — ruff+pytest (355), eslint+tsc+jest, repo sanity, **required queue-stress job** (#39), all blocking |
 | R3 image build | Dockerfile build; tags: `latest` AND short git SHA; reproducible from repo | ✅ done — SHA tag was already there; `latest` added in this PR (R3.2 gap closed) |
 | R4 GHCR push | ghcr.io via built-in GITHUB_TOKEN, both tags | ✅ done — deploy.yml build-and-push job |
-| R5 deploy to VM | SSH as `deploy`, VM runs `docker compose pull && up -d` (never builds), idempotent, `restart: unless-stopped` | ⏳ **pending VM** — the current deploy job targets Container Apps (the pre-assignment design); it will be rewritten to the SSH+compose model once the FQDN exists. The az-based path (#40) remains valid for the separate Achva product deployment, not the course deliverable |
+| R5 deploy to VM | SSH as `deploy`, VM runs `docker compose pull && up -d` (never builds), idempotent, `restart: unless-stopped` | 🟢 **code-complete** — `deploy-vm` job in deploy.yml (SSH + scp compose/Caddyfile + pull&&up, gated on `VM_DEPLOY_ENABLED`) and `docker-compose.vm.yml` (GHCR images, restart policies, only caddy publishes ports). Activates on VM day |
 | R6 secrets | SSH key as Actions secret, host/user as variables; nothing in repo/logs; key-only SSH | ⏳ pending VM for the keypair exchange (generate `group07_deploy`, send `.pub` to instructor, store secret) · ✅ hygiene half done — gitleaks full-history scan is a required CI job (#39), repo scans clean |
-| R7 health check | pipeline curls `https://<fqdn>/health` with `--fail --retry` after deploy | ⏳ pending VM — the exact pattern already exists in our deploy job's smoke step (retry loop against `/health`); retarget to the FQDN when known. Backend serves `GET /health` (DB-aware 200) today |
+| R7 health check | pipeline curls `https://<fqdn>/health` with `--fail --retry` after deploy | 🟢 **code-complete** — the deploy-vm job ends with the staff's exact curl against `https://$SSH_HOST/health` |
 | R8 failure behaviour | any stage fails ⇒ whole run red | ✅ done — plain sequential jobs, no continue-on-error anywhere |
 | R9 external uptime monitor | third-party monitor on the public health endpoint, ≤5 min, alerting, demo a down→up | ⏳ pending VM + **needs a human account** (UptimeRobot or similar) — cannot be done before there is a public endpoint |
-| R10 HTTPS | Let's Encrypt at the staff FQDN, auto-renew, HTTP→HTTPS | ⏳ pending VM — decision recorded: follow the staff recommendation, add a **Caddy** service to the VM compose file (two-line Caddyfile: FQDN → reverse_proxy to nginx/backend). Our local nginx edge stays; Caddy terminates TLS in front on the VM only |
+| R10 HTTPS | Let's Encrypt at the staff FQDN, auto-renew, HTTP→HTTPS | 🟢 **code-complete** — `caddy` service in docker-compose.vm.yml + `infra/vm/Caddyfile` (`{$FQDN} → reverse_proxy nginx:80`); issuance itself can only happen once the VM is live on port 80 |
 
 ## What changes in the existing Epic D artifacts when the VM lands
 

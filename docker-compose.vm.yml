@@ -1,0 +1,114 @@
+# Course-VM deployment (staff CI/CD assignment R5/R10) — STANDALONE file.
+# The VM never builds (R5.2): every app image is pulled from GHCR. The whole
+# stack comes up together; only caddy publishes ports (VM allows 22/80/443).
+# One-time VM setup: place this file + infra/vm/Caddyfile + a filled .env
+# (JWT_SECRET, FQDN=<staff fqdn>, VLLM_URL, OAuth/Resend keys) in ~/app.
+# Deploys are then: docker compose -f docker-compose.vm.yml pull && up -d
+# (run by CI over SSH — .github/workflows/deploy.yml deploy-vm job).
+# ponytail: standalone rather than an overlay — compose overlays can't remove
+# the dev profile's source mounts/published ports, and R6/least-exposure wants
+# no dev conveniences here.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PGDATABASE:-inclusify}
+      POSTGRES_USER: ${PGUSER:-postgres}
+      POSTGRES_PASSWORD: ${PGPASSWORD:?set in the VM .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:latest
+    restart: unless-stopped
+    command: azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --skipApiVersionCheck
+    volumes:
+      - azurite_data:/data
+
+  backend:
+    image: ghcr.io/wieder-shahaf/inclusify-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment: &backend_env
+      - PGHOST=postgres
+      - PGDATABASE=${PGDATABASE:-inclusify}
+      - PGUSER=${PGUSER:-postgres}
+      - PGPASSWORD=${PGPASSWORD:?set in the VM .env}
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=${JWT_SECRET:?set in the VM .env}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - FRONTEND_URL=https://${FQDN:?set in the VM .env}
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
+      - ALLOWED_ORIGINS=https://${FQDN}
+      - VLLM_URL=${VLLM_URL:-}
+      - VLLM_API_KEY=${VLLM_API_KEY:-}
+      - LLM_PROVIDER=${LLM_PROVIDER:-vllm}
+      - AZURE_STORAGE_CONNECTION_STRING=${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}
+      - FEATURE_FORUM=${FEATURE_FORUM:-true}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    image: ghcr.io/wieder-shahaf/inclusify-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    command: arq app.modules.queue.worker.WorkerSettings
+    environment: *backend_env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    image: ghcr.io/wieder-shahaf/inclusify-frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - FQDN=${FQDN:?set in the VM .env}
+    volumes:
+      - ./infra/vm/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - nginx
+
+volumes:
+  postgres_data:
+  azurite_data:
+  caddy_data:

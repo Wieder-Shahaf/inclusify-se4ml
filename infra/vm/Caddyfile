@@ -1,0 +1,6 @@
+# TLS terminator for the course VM (R10): Let's Encrypt at the staff FQDN,
+# auto-renewal and HTTP->HTTPS redirect are Caddy defaults. FQDN comes from
+# the VM's .env (set once on VM day).
+{$FQDN} {
+	reverse_proxy nginx:80
+}
