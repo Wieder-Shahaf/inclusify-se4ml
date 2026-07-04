@@ -44,6 +44,8 @@ The plan lives in the repo: **`sw4ml docs/`** holds the PRDs (read `SE4ML_PRD_0_
 - **Resilience**: pluggable analysis provider with instant HybridDetector fallback; circuit-breaker outages return a clean 503 + banner instead of silent false negatives
 - **Security hardening**: Redis-backed cross-replica rate limiting, strict CORS allowlist, security headers, OAuth CSRF protection, real logout revocation
 - **Grounded findings seam**: citations persisted and rendered when the analysis provider supplies them; findings without one are explicitly marked *unverified* (the audit-agent that fills them is a separate, later project)
+- **Community forum with pre-publish LLM moderation**: posts, comments, reactions, real-time DMs and live notifications over per-user WebSocket channels — every write scanned before publish (lexicon + one-shot classifier on the *same* GPU semaphore as the document queue) and shielded by layered anti-spam (per-user caps, burst guard, 50MB media cap)
+- **Observability**: OpenTelemetry traces + metrics from backend and worker, exported to an independent Collector→Tempo/Prometheus→Grafana stack on the shared container network; one connected trace follows a document from upload through the async queue to its WebSocket notification, and provisioned dashboards make queue fairness visible per client
 - **Feature-flagged delivery** (`GET /api/v1/config`): every post-baseline feature can be switched off, leaving the unchanged baseline product
 
 ## The build plan (epics → status)
@@ -52,10 +54,12 @@ The plan lives in the repo: **`sw4ml docs/`** holds the PRDs (read `SE4ML_PRD_0_
 |---|---|---|---|
 | **A** | Faithful proposal delivery — topology, personal area, security, citation seam | ~60–70 | ✅ **complete** |
 | **B** | Parallelization I — multi-document priority queue (fairness + scalability stress-proven) | 10 | ✅ **complete** |
-| **C** | Parallelization II — online forum with pre-publish LLM moderation + anti-spam | 10 | ⬜ not started |
-| **D** | Deployment & CI/CD on Azure | 10 | 🟡 CI live; cloud deploy pending |
+| **C** | Parallelization II — online forum with pre-publish LLM moderation + anti-spam | 10 | ✅ **complete** |
+| **D** | Deployment & CI/CD on Azure | 10 | 🟡 CI half **complete** (required stress gate + secret scan); deploy half **waits on the course-staff VM** |
 | **E** | Grade protection — bug hunt, report, demo, release freeze | protects all | 🔁 continuous |
-| **F** | Observability — OpenTelemetry traces/metrics → Grafana (evidence for B/C claims) | 0 (support) | ⬜ not started |
+| **F** | Observability — OpenTelemetry traces/metrics → Grafana (evidence for B/C claims) | 0 (support) | ✅ **complete** |
+
+Epic D's deploy target changed on 2026-07-04: the course staff provision **one Azure VM per group** (SSH deploy, GHCR pull, Let's Encrypt at a staff FQDN — assignment in `sw4ml docs/staff/`). Our pipeline already satisfies the assignment's R1–R4 + R8 (tests gate every commit, PRs never deploy, images tagged `latest` + short-SHA on GHCR); the SSH deploy, HTTPS, and uptime-monitor half lands when the VM is published — plan and checklist in `backlog/epic-D/STAFF-CI-RECONCILIATION.md`.
 
 Ways of working: **contract-first** (shared seams — the storage port, WS protocol, job schema, rate limiter, model-call semaphore, provider interface — are frozen and merged before dependent work fans out), **PR-only main** (every change lands via a reviewed pull request; CI gates each one), and a delivery log in `backlog/README.md` mapping every merged PR to its task.
 
@@ -95,6 +99,7 @@ Ways of working: **contract-first** (shared seams — the storage port, WS proto
 | **Database** | PostgreSQL 16 |
 | **Storage** | Azure Blob (Azurite emulator locally) behind a storage port |
 | **ML/AI** | QLoRA fine-tuned Qwen2.5-3B-Instruct served by vLLM (remote HTTP); Docling + Tesseract OCR for parsing |
+| **Observability** | OpenTelemetry (traces + metrics, auto-instrumented FastAPI/asyncpg/redis/httpx), OTel Collector, Tempo, Prometheus, Grafana (provisioned dashboards) |
 | **Edge & infra** | nginx, Docker multi-stage builds, GitHub Actions, Microsoft Azure |
 
 ## Local development
@@ -111,6 +116,11 @@ docker compose --profile dev up --scale backend=3 --scale worker=4
 
 # No GPU? Run the analysis pipeline on the deterministic mock model:
 #   LLM_PROVIDER=mock (optionally MOCK_LLM_DELAY_MS=500 to simulate latency)
+
+# Optional: add the observability stack (Grafana :3001, Prometheus :9090, Tempo)
+# — four independent containers joining the same network; base stack runs
+# unchanged without it. Telemetry is off unless OTEL_EXPORTER_OTLP_ENDPOINT is set.
+docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile dev up
 ```
 
 DB schema + seed (`db/schema.sql`, `db/seed.sql`) auto-apply on first Postgres start. The canonical schema is `db/schema.sql`; incremental changes live in `db/migrations/`.
@@ -128,7 +138,7 @@ npm run lint && npx tsc --noEmit && npm test
 # see backend/loadtests/locustfile_queue_stress.py
 ```
 
-CI runs all of the above on **every push and pull request** (`.github/workflows/ci.yml`); `main` only moves via reviewed PRs (enforced by a `pre-push` hook — enable once per clone: `git config core.hooksPath .githooks`).
+CI runs all of the above on **every push and pull request** (`.github/workflows/ci.yml`), plus two required gates: the **queue stress test** (the harness above against a real compose stack with the mock model) and a **gitleaks secret scan** over the full git history. On green pushes to `main`, images are built and pushed to GHCR tagged `latest` + short-SHA (`.github/workflows/deploy.yml`); the deploy step activates once the course-staff VM is published. `main` only moves via reviewed PRs (enforced by a `pre-push` hook — enable once per clone: `git config core.hooksPath .githooks`).
 
 ### Production images
 
