@@ -1,0 +1,14 @@
+# Gitleaks configuration — auto-detected at the repo root by gitleaks-action@v2.
+# See: https://github.com/gitleaks/gitleaks/wiki/Configuration
+#
+# One allowlisted false positive: the well-known PUBLIC Azurite / Azure Storage
+# Emulator account key. It is a documented constant baked into the emulator (not
+# a real secret) and shows up in local-dev config (docker-compose.yml) and the
+# blob-storage tests. Allowlisted by its exact value so that only this string is
+# ever masked — never a whole file, which would hide a genuine future leak.
+# https://learn.microsoft.com/azure/storage/common/storage-use-azurite#well-known-storage-account-and-key
+
+[allowlist]
+regexes = [
+    "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==",
+]

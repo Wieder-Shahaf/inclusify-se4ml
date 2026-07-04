@@ -111,3 +111,92 @@ jobs:
             echo ".env must not be committed"
             exit 1
           fi
+
+  queue-stress:
+    name: Queue Stress Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # The scripted stress runner is invoked as `python …` and imports the
+      # app package; ubuntu-latest ships `python3` but not `python`, so pin the
+      # same 3.11 the other jobs use and guarantee `python`/`pip` are on PATH.
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Create minimal .env for CI
+        run: |
+          cat > .env <<'EOF'
+          PGHOST=postgres
+          PGPORT=5432
+          PGDATABASE=inclusify
+          PGUSER=postgres
+          PGPASSWORD=devpassword
+          PGSSL=
+          JWT_SECRET=ci-secret-change-in-production
+          GOOGLE_CLIENT_ID=
+          GOOGLE_CLIENT_SECRET=
+          FRONTEND_URL=http://localhost:3000
+          NEXT_PUBLIC_API_URL=http://localhost
+          FEATURE_QUEUE=true
+          FEATURE_FORUM=false
+          ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+          VLLM_URL=http://localhost:8001
+          VLLM_API_KEY=
+          REDIS_URL=redis://localhost:6379
+          BUILD_TARGET=development
+          LLM_PROVIDER=mock
+          MOCK_LLM_DELAY_MS=200
+          EOF
+
+      - name: Start stack with docker compose
+        run: |
+          docker compose --profile dev up -d --build \
+            backend worker postgres redis azurite nginx
+        env:
+          BUILD_TARGET: development
+
+      - name: Wait for backend health check
+        run: |
+          timeout 180 bash -c '
+            until curl -f -s http://localhost/api/v1/config >/dev/null 2>&1; do
+              echo "Waiting for backend..."
+              sleep 5
+            done
+          '
+
+      # The scripted runner (this invocation) never imports locust — that class
+      # only loads under the `locust` CLI. It imports aiohttp/asyncpg/arq and
+      # app.core.config (which reads the .env via python-dotenv). Pin asyncpg/arq
+      # to the versions the running stack uses so the client APIs match.
+      - name: Install stress-test dependencies
+        run: pip install aiohttp asyncpg==0.30.0 arq==0.28.0 pydantic-settings python-dotenv
+
+      - name: Run queue stress test
+        run: |
+          cd backend
+          python loadtests/locustfile_queue_stress.py --label worker=1
+
+      - name: Clean up
+        if: always()
+        run: docker compose down -v
+
+  secret-scan:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+    # gitleaks-action reads PR commit metadata on pull_request events.
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
