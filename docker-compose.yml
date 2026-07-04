@@ -109,6 +109,8 @@ services:
       - SMTP_PORT=${SMTP_PORT:-587}
       # CORS
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000}
+      # Feature flags (NFR-X9) — forum on by default in compose; bare uvicorn stays baseline
+      - FEATURE_FORUM=${FEATURE_FORUM:-true}
       # LLM inference service (transformers-based, not vLLM)
       # vLLM is VNet-only now; for local dev tunnel with: ssh -L 8001:localhost:8001 azureuser@<vm>
       # (host.docker.internal reaches the tunnel on the host from inside the container)
