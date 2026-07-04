@@ -27,3 +27,11 @@ Confirm the existing circuit breaker returns a **clean 503 + banner** on LLM/sto
 
 ### Out of scope
 The agent-sidecar fallback flag (T-A4.4).
+
+## Status — ✅ done (2026-07-04) — PR #28
+Verification found the gap: breaker-open returned a silent 200 with zero
+issues (false negative, persisted as an empty run). Now: no LLM success and
+(calls attempted or breaker open) → 503 `analysis_unavailable` + Retry-After;
+partial results still 200; failure metrics still recorded. The health-check
+banner already surfaced breaker state; the analyze error path now maps the
+503 to a localized message.

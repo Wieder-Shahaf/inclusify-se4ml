@@ -26,3 +26,23 @@ Confirm **100% parameterized SQL**, **Pydantic validation on every input**, and 
 
 ### Out of scope
 CORS (T-A3.2), rate limiting (T-A3.3).
+
+## Status — ✅ done (2026-07-04) · raised + fixed T-A3.8
+- **Parameterized SQL ✓** — every query in `backend/app/db/repository.py` and
+  `backend/app/modules/admin/queries.py` uses asyncpg `$n` placeholders; no
+  string interpolation of values anywhere. One dynamic statement exists
+  (profile `PATCH` builds its `SET` clause), but the column names come from
+  `ProfileUpdate.model_dump()` — a closed Pydantic whitelist of 3 fields —
+  and all values are parameterized. Safe; documented here for the record.
+- **Pydantic validation ✓** — every request body is a typed Pydantic model
+  (e.g. `AnalysisRequest`: `min_length`, `Literal` languages/input types);
+  path/query params are typed (UUID coercion 422s bad input); uploads use
+  typed `File`/`Form` with an explicit content-type allowlist.
+- **Security headers ✗ → T-A3.8 `[NEW]`, fixed in this PR** — the audit found
+  NO security headers anywhere (only CORS middleware in `main.py`; no
+  `add_header` in `nginx/nginx.conf`). Fixed at the root (middleware in
+  `main.py`, so every topology — with or without the nginx edge — is covered):
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: strict-origin-when-cross-origin`, asserted by
+  `tests/test_security_headers.py`. HSTS deliberately deferred to Epic D
+  (TLS terminates at the cloud ingress; local dev is plain HTTP).

@@ -75,6 +75,11 @@ brief owns them — see the relevant brief's own `## Status` section for narrati
 | #23 | T-A3.2 | CORS allowlist — no `*`+credentials, preflight cache |
 | #24 | T-B1.2 | Per-document report rows with live queue status |
 | #25 | T-B2.6 | Report: Epic B queue algorithm + fairness/scalability justification |
+| #27 | T-A4.2 / T-A4.3 | Citation persistence + 'Why?' UI display plumbing (AC-A3) |
+| #28 | T-A4.4 / T-A3.4 | Provider fallback flag + clean 503 on LLM outage (AC-A5) |
+| #29 | T-A1.5 / T-A2.3 / T-A3.1 | Service-map report + baseline verification notes; raised & fixed T-A3.8 (security headers) |
 
-**State:** Epic B complete (features + quality + report). Epic A remaining: T-A3.4,
-T-A4.2-A4.4, T-A1.5, verify T-A2.3/T-A3.1. Epics C/D-deploy/F not started.
+**State:** Epics A and B complete (A pending merge of #27/#28/#29). Epic A closed
+with: citations seam (AC-A3), resilience (AC-A5), service-map report, and all
+baseline verifications (gaps T-A3.5–T-A3.8 raised and fixed). Epics C/D-deploy/F
+not started.
