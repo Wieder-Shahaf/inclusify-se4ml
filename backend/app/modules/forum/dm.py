@@ -127,7 +127,7 @@ def _row_to_user(row) -> dict:
 async def send_dm(
     recipient_user_id: str,
     request: Request,
-    body: str = Form(..., max_length=5000),
+    body: str = Form(..., min_length=1, max_length=5000),
     file: Optional[UploadFile] = File(None),
     user: dict = Depends(current_user),
     pool=Depends(db_pool),
