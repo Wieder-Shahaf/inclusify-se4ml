@@ -86,14 +86,12 @@ async def moderate_or_raise(text: str) -> None:
                 # until P3 wires a model classifier behind this same seam.
                 return None
 
-            sem = model_call_slot()
+            # model_call_slot() is the instrumented shared-slot context manager
+            # (T-F2.1 counts in_use); timing around entry gives the wait.
             wait_start = time.monotonic()
-            await sem.acquire()
-            record_semaphore_wait(time.monotonic() - wait_start)
-            try:
+            async with model_call_slot():
+                record_semaphore_wait(time.monotonic() - wait_start)
                 verdict = await classify(text)
-            finally:
-                sem.release()
 
             if verdict == "harmful":
                 outcome = "blocked_classifier"
