@@ -27,3 +27,8 @@
 
 ### Out of scope
 Comments (T-C1.2), reactions (T-C1.3), moderation (T-C2.1 gates publish later).
+
+## Status — ✅ done (2026-07-04) — PR #35 (foundation #31)
+Posts with title/body/optional image-or-video media (blob round-trip verified
+live against Azurite), author display + comment counts, feed + detail UI.
+Write path runs the shared antispam + moderation seams before persisting.

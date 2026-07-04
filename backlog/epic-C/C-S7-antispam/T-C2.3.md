@@ -27,3 +27,11 @@
 
 ### Out of scope
 The limiter primitive (T-A3.3), moderation (T-C2.1).
+
+## Status — ✅ done (2026-07-04) — PRs #32 + #36 (quality)
+Three layers on CONTRACT-RL, cheapest first: 50MB media cap (413, local,
+deliberately NOT fail-open), per-scope per-user cap (10/min), cross-scope
+burst guard (20/10s). #36 fixed a live-stack bug the mocked tests masked:
+the limiter was handed the TokenDenylist wrapper instead of its .client and
+silently failed open — caught by a docker smoke (13×201), proven fixed
+live (10×201 then 429 + Retry-After: 60; oversize → 413).

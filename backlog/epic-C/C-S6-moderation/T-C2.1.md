@@ -26,3 +26,11 @@
 
 ### Out of scope
 Concurrency tuning (T-C2.2), anti-spam (T-C2.3), the agent interface (T-A4.1).
+
+## Status — ✅ done (2026-07-04) — PR #33 (quality)
+Two-rung fast ladder before every publish: HE/EN lexicon (zero model cost,
+includes the deterministic [HARMFUL-FIXTURE] marker) → one provider
+`classify` call. Blocked ⇒ 422 with a clear reason that never echoes the
+slur. Under LLM_PROVIDER=vllm moderation is lexicon-only (Q2 pending; the
+P3 agent slots behind the same classify seam). AC-C3 verified in UI E2E:
+harmful post blocked with visible reason toast; benign posts pass.

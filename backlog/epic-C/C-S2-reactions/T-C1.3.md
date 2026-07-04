@@ -26,3 +26,9 @@
 
 ### Out of scope
 Notifications on reactions (T-C1.5 — depends on this).
+
+## Status — ✅ done (2026-07-04) — PR #37
+Like/dislike on posts + comments; one reaction per (user, target) via the
+schema's UNIQUE constraint (upsert/clear); counts + caller's own reaction on
+every listing; personal-area stats card (posts/comments authored,
+likes/dislikes received) on the dashboard, gated by the forum capability.
