@@ -7,11 +7,12 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 
 from app.core import blob_storage
 from app.modules.forum.antispam import check_forum_limits
-from app.modules.forum.deps import current_user, db_pool, require_forum
+from app.modules.forum.deps import current_user, db_pool
 from app.modules.forum.moderation import moderate_or_raise
 from app.modules.forum.schemas import PostDetailResponse, PostOut, PostsListResponse
 
-router = APIRouter(dependencies=[Depends(require_forum), Depends(current_user)])
+# Flag+auth gating comes from the parent forum router (include_router forwards its deps).
+router = APIRouter()
 
 # COALESCE to a stable display name; shared by posts/comments listing+creation.
 AUTHOR_SQL = "COALESCE(u.full_name, split_part(u.email, '@', 1))"

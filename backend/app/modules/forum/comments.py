@@ -5,12 +5,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 
 from app.modules.forum.antispam import check_forum_limits
-from app.modules.forum.deps import current_user, db_pool, require_forum
+from app.modules.forum.deps import current_user, db_pool
 from app.modules.forum.moderation import moderate_or_raise
 from app.modules.forum.posts import AUTHOR_SQL, store_media
 from app.modules.forum.schemas import CommentOut
 
-router = APIRouter(dependencies=[Depends(require_forum), Depends(current_user)])
+# Flag+auth gating comes from the parent forum router (include_router forwards its deps).
+router = APIRouter()
 
 
 @router.post("/posts/{post_id}/comments", response_model=CommentOut, status_code=status.HTTP_201_CREATED)
