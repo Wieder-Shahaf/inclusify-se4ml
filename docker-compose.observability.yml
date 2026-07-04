@@ -1,0 +1,88 @@
+# Observability stack (T-F1.1, AC-F1) — OTel Collector + Tempo + Prometheus + Grafana.
+#
+# Separate file by design (owns docker-compose.observability.yml exclusively per
+# T-F1.1) so the base stack (docker-compose.yml) runs unchanged without it.
+#
+# Usage — combined with the core stack:
+#   docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile dev up
+#
+# ponytail: no `networks:` block — combined `-f` runs share the base file's
+# implicit default network automatically, so backend/worker reach the collector
+# at http://otel-collector:4318 with zero extra wiring.
+
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.110.0
+    profiles: [dev, prod]
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "4318:4318"   # OTLP HTTP — published for host-side dev/smoke curl
+    expose:
+      - "4317"   # OTLP gRPC (inter-container only)
+      - "8889"   # prometheus exporter, scraped by the prometheus service below
+    # ponytail: no healthcheck — the contrib image is distroless (no shell/wget/
+    # curl to exec a probe with). observability/smoke.sh is the real check.
+    depends_on:
+      - tempo
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    profiles: [dev, prod]
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo_data:/var/tempo
+    ports:
+      - "3200:3200"   # Tempo query API — published for direct/smoke queries
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3200/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: [dev, prod]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"   # dev convenience
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      - otel-collector
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    profiles: [dev, prod]
+    environment:
+      # ponytail: anonymous admin is a local-dev-only shortcut, never for a real
+      # deployment (no TLS/auth complexity locally).
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3001:3000"   # 3000 is taken by the frontend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      tempo:
+        condition: service_healthy
+      prometheus:
+        condition: service_healthy
+
+volumes:
+  tempo_data:
+  prometheus_data:
+  grafana_data:
