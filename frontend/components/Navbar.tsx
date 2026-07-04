@@ -11,6 +11,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { UserDropdown } from '@/components/auth/UserDropdown';
 import { cn } from '@/lib/utils';
 import ContactModal from '@/components/ContactModal';
+import { useConfig } from '@/hooks/useConfig';
 
 export default function Navbar() {
   const t = useTranslations('app');
@@ -23,8 +24,12 @@ export default function Navbar() {
   // Filter navLinks - hide dashboard for non-admins.
   // The analyze entry point lives only in the top-right CTA button — no
   // duplicate "Analyze" link on the left.
+  const config = useConfig();
+
   const navLinks = [
     { href: `/${locale}/glossary`, key: 'glossary' },
+    // Forum is capability-gated (NFR-X9): absent unless the backend enables it
+    ...(config.forum ? [{ href: `/${locale}/forum`, key: 'forum' }] : []),
     // Only show dashboard link if user is site_admin
     ...(user?.role === 'site_admin' ? [{ href: `/${locale}/admin`, key: 'admin' }] : []),
   ];
