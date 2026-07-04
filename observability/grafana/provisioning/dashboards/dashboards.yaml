@@ -1,0 +1,11 @@
+# File-provider for dashboards (T-F1.1). Directory is empty for now —
+# T-F3.1 drops dashboard JSON into observability/grafana/dashboards/.
+apiVersion: 1
+
+providers:
+  - name: default
+    orgId: 1
+    folder: ""
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards
