@@ -82,7 +82,10 @@ services:
         condition: service_healthy
 
   frontend:
-    image: ghcr.io/wieder-shahaf/inclusify-frontend:${IMAGE_TAG:-latest}
+    # `-vm` variant: baked with NEXT_PUBLIC_API_URL=https://$FQDN for same-origin
+    # calls through the edge (built by deploy.yml's VM frontend job). The plain
+    # tag bakes the Container-Apps backend URL and would break the VM app.
+    image: ghcr.io/wieder-shahaf/inclusify-frontend:${IMAGE_TAG:-latest}-vm
     restart: unless-stopped
 
   nginx:
