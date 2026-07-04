@@ -1,0 +1,13 @@
+# Gitleaks configuration: allowlist of false positives
+# See: https://github.com/gitleaks/gitleaks/wiki/Configuration
+
+[allowlist]
+regexes = [
+    "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==",  # Azurite dev key
+    "const KEY = \"inclusify_meeting_v3\"",  # Local storage key in HTML
+]
+paths = [
+    "docker-compose\\.yml",
+    "test_blob_storage_integration\\.py",
+    "meeting-agenda\\.html",
+]
