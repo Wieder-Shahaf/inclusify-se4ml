@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     FEATURE_QUEUE: bool = True
     FEATURE_FORUM: bool = False
 
+    # Forum anti-spam (FR-C8, AC-C4): per-user rate cap, cross-scope burst guard,
+    # and media size cap — see app/modules/forum/antispam.py (T-C2.3).
+    FORUM_RATE_LIMIT_PER_MIN: int = 10
+    FORUM_BURST_LIMIT: int = 20
+    FORUM_BURST_WINDOW_S: int = 10
+    FORUM_MEDIA_MAX_BYTES: int = 50 * 1024 * 1024
+
     # JWT Configuration
     JWT_SECRET: str = "dev-secret-change-in-production"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 43200  # 30 days — matches localStorage expiry in OAuth callback

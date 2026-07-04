@@ -2,12 +2,14 @@
 
 Every forum write path calls ``check_forum_limits`` before doing work:
 per-user rate caps + burst rejection (429) and the media size cap (413).
-T-C2.3 fills the limits on the Redis rate limiter (CONTRACT-RL); until then
-this is a pass-through so feature work builds against the final call shape.
+T-C2.3 fills the limits on the Redis rate limiter (CONTRACT-RL).
 """
 from typing import Optional
 
-from fastapi import Request
+from fastapi import HTTPException, Request
+
+from app.core.config import settings
+from app.core.ratelimit import check_rate_limit, rl_key
 
 
 async def check_forum_limits(
@@ -19,6 +21,28 @@ async def check_forum_limits(
     """Raise 429 on rate/burst violations, 413 on oversized media.
 
     scope: the write kind being limited — "post" | "comment" | "dm".
-    T-C2.3 implements the limits.
     """
-    return None
+    # Cheap local check first — no redis round trip, and not fail-open (a
+    # missing/down limiter must not let oversized media through).
+    if media_size is not None and media_size > settings.FORUM_MEDIA_MAX_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Media exceeds the {settings.FORUM_MEDIA_MAX_BYTES // (1024 * 1024)}MB limit.",
+        )
+
+    redis_client = getattr(request.app.state, "redis", None)
+
+    # Per-scope per-user cap.
+    await check_rate_limit(
+        redis_client,
+        rl_key(f"forum:{scope}", user_id),
+        limit=settings.FORUM_RATE_LIMIT_PER_MIN,
+        window_s=60,
+    )
+    # Burst guard: tighter window shared across all of the user's forum writes.
+    await check_rate_limit(
+        redis_client,
+        rl_key("forum:burst", user_id),
+        limit=settings.FORUM_BURST_LIMIT,
+        window_s=settings.FORUM_BURST_WINDOW_S,
+    )
