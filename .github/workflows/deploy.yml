@@ -60,17 +60,38 @@ jobs:
           build-args: |
             NEXT_PUBLIC_API_URL=${{ env.BACKEND_URL }}
 
-  # TODO: Add automatic deploy once AZURE_CREDENTIALS secret is configured
-  # with a service principal from the Azure AD admin (Epic D / T-D2.3).
+  # Auto-deploy on green (T-D2.3, AC-D1/AC-D4). Gated on a repo variable so the
+  # workflow stays green until infra/scripts/azure-complete-epic-d.sh has
+  # provisioned the service principal + AZURE_CREDENTIALS secret.
   deploy:
-    name: Print Deploy Instructions
+    name: Deploy to Azure Container Apps
     needs: build-and-push
+    if: ${{ vars.AZURE_DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy instructions
+      - name: Azure login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Update Container Apps to the new images
         run: |
-          echo "Images pushed to GHCR with tag: ${{ needs.build-and-push.outputs.image_tag }}"
-          echo ""
-          echo "To deploy, run locally (Container Apps must have GHCR pull credentials configured):"
-          echo "  az containerapp update --name ${{ env.BACKEND_APP }} -g ${{ env.RESOURCE_GROUP }} --image ${{ env.IMAGE_PREFIX }}/inclusify-backend:${{ needs.build-and-push.outputs.image_tag }}"
-          echo "  az containerapp update --name ${{ env.FRONTEND_APP }} -g ${{ env.RESOURCE_GROUP }} --image ${{ env.IMAGE_PREFIX }}/inclusify-frontend:${{ needs.build-and-push.outputs.image_tag }}"
+          TAG='${{ needs.build-and-push.outputs.image_tag }}'
+          az containerapp update -g '${{ env.RESOURCE_GROUP }}' -n '${{ env.BACKEND_APP }}' \
+            --image "${{ env.IMAGE_PREFIX }}/inclusify-backend:${TAG}"
+          az containerapp update -g '${{ env.RESOURCE_GROUP }}' -n '${{ env.FRONTEND_APP }}' \
+            --image "${{ env.IMAGE_PREFIX }}/inclusify-frontend:${TAG}"
+          # inclusify-worker is guaranteed to exist: azure-complete-epic-d.sh
+          # creates it (step 4) before it sets AZURE_DEPLOY_ENABLED (step 5), the
+          # var this job is gated on — so no || true guard is needed here.
+          az containerapp update -g '${{ env.RESOURCE_GROUP }}' -n inclusify-worker \
+            --image "${{ env.IMAGE_PREFIX }}/inclusify-backend:${TAG}"
+
+      - name: Smoke the deployed backend
+        run: |
+          for i in $(seq 1 20); do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' '${{ env.BACKEND_URL }}/health' || true)
+            [ "$CODE" = "200" ] && echo "backend healthy" && exit 0
+            sleep 15
+          done
+          echo "backend did not become healthy after deploy" && exit 1
