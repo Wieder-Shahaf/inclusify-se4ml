@@ -38,6 +38,14 @@ type AnnotationSidePanelProps = {
   runId?: string;
 };
 
+function hostnameOf(url: string): string | null {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+}
+
 const severityInfo = {
   outdated: {
     Icon: Clock,
@@ -118,6 +126,7 @@ export default function AnnotationSidePanel({
     voteDown:          isHe ? 'לא'                        : 'No',
     feedbackThanks:    isHe ? 'תודה!'                     : 'Thanks for the feedback!',
     privateNoFeedback: isHe ? 'משוב אינו זמין במצב פרטי' : 'Feedback unavailable in private mode',
+    unverified:        isHe ? 'לא מאומת — לא סופק מקור לממצא זה' : 'Unverified — no citation was supplied for this finding',
   };
 
   const handleVote = (v: 'up' | 'down') => {
@@ -268,8 +277,8 @@ export default function AnnotationSidePanel({
               </div>
             )}
 
-            {/* References */}
-            {annotation.references && annotation.references.length > 0 && (
+            {/* References — citation when the provider supplied one, unverified otherwise (FR-A7) */}
+            {annotation.references && annotation.references.length > 0 ? (
               <div>
                 <div className={cn('flex items-center gap-1.5 mb-1.5', isHe && 'flex-row-reverse')}>
                   <BookOpen className="w-3.5 h-3.5 text-pride-purple" />
@@ -278,28 +287,38 @@ export default function AnnotationSidePanel({
                   </span>
                 </div>
                 <div className="space-y-1.5">
-                  {annotation.references.map((ref, i) => (
-                    <a
-                      key={i}
-                      href={ref.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={cn(
-                        'flex items-center gap-2.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700',
-                        'hover:border-pride-purple/40 hover:bg-pride-purple/5 transition-all group',
-                        isHe && 'flex-row-reverse'
-                      )}
-                    >
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-pride-purple transition-colors shrink-0" />
-                      <div className={cn('flex-1 min-w-0', isHe && 'text-right')}>
-                        <p className="text-xs font-medium text-slate-700 dark:text-slate-200 group-hover:text-pride-purple transition-colors truncate">
-                          {ref.label}
-                        </p>
-                        <p className="text-[10px] text-slate-400 truncate">{new URL(ref.url).hostname}</p>
-                      </div>
-                    </a>
-                  ))}
+                  {annotation.references.map((ref, i) => {
+                    const Wrapper = ref.url ? 'a' : 'div';
+                    return (
+                      <Wrapper
+                        key={i}
+                        {...(ref.url ? { href: ref.url, target: '_blank', rel: 'noreferrer' } : {})}
+                        className={cn(
+                          'flex items-center gap-2.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700',
+                          ref.url && 'hover:border-pride-purple/40 hover:bg-pride-purple/5 transition-all group',
+                          isHe && 'flex-row-reverse'
+                        )}
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-pride-purple transition-colors shrink-0" />
+                        <div className={cn('flex-1 min-w-0', isHe && 'text-right')}>
+                          <p className="text-xs font-medium text-slate-700 dark:text-slate-200 group-hover:text-pride-purple transition-colors truncate">
+                            {ref.label}
+                          </p>
+                          {ref.url && hostnameOf(ref.url) && (
+                            <p className="text-[10px] text-slate-400 truncate">{hostnameOf(ref.url)}</p>
+                          )}
+                        </div>
+                      </Wrapper>
+                    );
+                  })}
                 </div>
+              </div>
+            ) : (
+              <div className={cn('flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-slate-200 dark:border-slate-700', isHe && 'flex-row-reverse')}>
+                <AlertTriangle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <p className={cn('text-[11px] text-slate-400 dark:text-slate-500', isHe && 'text-right')}>
+                  {t.unverified}
+                </p>
               </div>
             )}
           </div>
