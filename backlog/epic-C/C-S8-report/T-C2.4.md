@@ -25,3 +25,9 @@ Report section describing the **moderation design** (fast pre-publish check, sha
 
 ### Out of scope
 Implementation (T-C2.1/T-C2.2/T-C2.3).
+
+## Status — ✅ done (2026-07-04) — this PR
+`report/epic-C-moderation-antispam.md`: the moderation ladder + explicit
+shared-concurrency tie to Epic B (staff framing), the three anti-spam
+layers with fail-open/hard-fail rationale, defense-in-depth write-path
+diagram, and AC-C3/C4/C5 evidence. Feeds T-E3.

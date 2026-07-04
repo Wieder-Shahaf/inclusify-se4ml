@@ -78,8 +78,19 @@ brief owns them — see the relevant brief's own `## Status` section for narrati
 | #27 | T-A4.2 / T-A4.3 | Citation persistence + 'Why?' UI display plumbing (AC-A3) |
 | #28 | T-A4.4 / T-A3.4 | Provider fallback flag + clean 503 on LLM outage (AC-A5) |
 | #29 | T-A1.5 / T-A2.3 / T-A3.1 | Service-map report + baseline verification notes; raised & fixed T-A3.8 (security headers) |
+| #30 | — | README aligned with the SE4ML build plan; team update |
+| #31 | — | Epic C foundation: forum schema, FEATURE_FORUM gate, frozen moderation/antispam seams, media endpoint, gated nav (FR-C9) |
+| #32 | T-C2.3 | Anti-spam: per-user caps, cross-scope burst guard, 50MB media cap (quality) |
+| #33 | T-C2.1 / T-C2.2 | Pre-publish moderation — lexicon + one-shot classify on the shared semaphore (quality) |
+| #34 | T-C1.4 | Direct messaging — real-time over per-user WS, persisted history |
+| #35 | T-C1.1 / T-C1.2 / T-C1.6 | Posts + comments + cold seed + forum UI |
+| #36 | T-C2.3 | Fix: limiter got the redis wrapper, not the client — never enforced (caught by live docker smoke) |
+| #37 | T-C1.3 / T-C1.5 | Reactions + live notifications + personal-area stats |
+| #38 | T-C2.4 | Report: moderation + anti-spam design; Epic C statuses (this PR) |
 
-**State:** Epics A and B complete (A pending merge of #27/#28/#29). Epic A closed
-with: citations seam (AC-A3), resilience (AC-A5), service-map report, and all
-baseline verifications (gaps T-A3.5–T-A3.8 raised and fixed). Epics C/D-deploy/F
-not started.
+**State:** Epics A, B and C complete. Epic C verified end-to-end on the docker
+stack: cold-boot seed (AC-C6), UI post/comment/react (AC-C1), two-context
+real-time DM + live notification badge without refresh (AC-C2), moderation
+block with visible reason (AC-C3), live 429 flood + Retry-After and 413
+oversize (AC-C4), shared-semaphore no-starvation test (AC-C5). Remaining:
+Epic D deploy half, Epic F, Epic E continuous.

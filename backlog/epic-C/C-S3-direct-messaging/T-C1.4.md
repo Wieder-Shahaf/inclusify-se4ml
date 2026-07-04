@@ -27,3 +27,10 @@
 
 ### Out of scope
 Extending `ws_manager` (T-B1.3 owns it), notifications (T-C1.5).
+
+## Status — ✅ done (2026-07-04) — PR #34
+1:1 DMs with optional media, structurally caller-scoped queries (RBAC),
+persisted history + conversation list, real-time delivery over the frozen
+per-user WS channel (best-effort — a WS failure never fails the durable
+send). AC-C2 verified in a two-browser-context headless E2E: recipient saw
+the message without refresh; history survived reload.

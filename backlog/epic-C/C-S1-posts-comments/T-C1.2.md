@@ -26,3 +26,8 @@
 
 ### Out of scope
 Posts (T-C1.1), reactions (T-C1.3).
+
+## Status — ✅ done (2026-07-04) — PR #35
+Comments (body/optional media) on posts; 404 on missing post; same seam
+order as posts; rendered in the post-detail UI. Verified via headless-browser
+E2E on the docker stack.

@@ -26,3 +26,10 @@ Moderation runs **concurrently** (async + the **shared semaphore from Epic B**, 
 
 ### Out of scope
 The verdict logic (T-C2.1), the semaphore definition (T-B2.4).
+
+## Status — ✅ done (2026-07-04) — PR #33 (quality)
+The classify call acquires Epic B's shared model semaphore
+(CONTRACT-SEM) — one GPU budget for queue + moderation. AC-C5 evidence:
+8 concurrent moderations + 4 queue-style calls under QUEUE_MAX_CONCURRENT=2 —
+peak in-semaphore concurrency == bound, all queue calls complete (no
+starvation), no deadlock (5s deadline).
