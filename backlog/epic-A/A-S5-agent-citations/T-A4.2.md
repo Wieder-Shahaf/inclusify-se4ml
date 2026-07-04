@@ -28,3 +28,9 @@ Flow is `documents → analysis_runs → findings → suggestions` (all via `rep
 
 ### Out of scope
 The sidecar (T-A4.1), the "Why?" UI (T-A4.3).
+
+## Status — ✅ done (2026-07-04) — PR #27
+`Issue.citation {name,url,publisher}` on the provider seam; citations resolved
+to `guideline_sources` (get-or-create, cached per run) and linked via
+`suggestions.source_id`; read back through `get_run_details` → history detail.
+MockLLM/HybridDetector supply none (correct: unverified) — the P3 agent fills them.

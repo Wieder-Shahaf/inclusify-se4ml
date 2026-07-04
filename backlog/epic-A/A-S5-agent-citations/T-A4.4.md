@@ -26,3 +26,9 @@ Keep the existing `HybridDetector` path available **behind a feature flag** for 
 
 ### Out of scope
 The sidecar itself (T-A4.1), citation persistence/UI (T-A4.2/T-A4.3).
+
+## Status — ✅ done (2026-07-04) — PR #28
+HybridDetector confirmed as default provider (`LLM_PROVIDER=vllm`). New:
+when a configured provider raises, `/analyze` falls back to HybridDetector
+instantly, gated by `ANALYSIS_FALLBACK_TO_HYBRID` (default on); flag off →
+clean 503, never a crash. Integration-tested both ways.

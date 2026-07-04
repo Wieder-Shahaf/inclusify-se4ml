@@ -26,3 +26,9 @@ The **"Why?" explanation surfaces a citation** when the finding is grounded, or 
 
 ### Out of scope
 Citation persistence (T-A4.2), the sidecar (T-A4.1).
+
+## Status — ✅ done (2026-07-04) — PR #27
+Removed the hard-coded GLAAD reference faked onto every finding. Citation (or
+an explicit "Unverified — no citation" state) rendered in the 'Why?' side
+panel, ResultCard, and history finding rows (HE/EN). Component tests cover
+cited / unverified / url-less states.

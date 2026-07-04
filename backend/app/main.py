@@ -158,6 +158,20 @@ app.add_middleware(
     max_age=600,
 )
 
+
+# Security headers on every API response (T-A3.8, raised by the T-A3.1 audit —
+# NFR-X1). The API serves JSON only, so nosniff + deny-framing are safe blanket
+# defaults. HSTS is deliberately absent: TLS terminates at the cloud ingress
+# (Epic D), and local dev is plain HTTP.
+@app.middleware("http")
+async def _security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
+
+
 # Health check router (before API prefix)
 app.include_router(health_router)
 

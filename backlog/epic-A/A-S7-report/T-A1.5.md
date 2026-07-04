@@ -26,3 +26,10 @@ Document the **realized service topology** — edge, stateless backend ×N, db/r
 
 ### Out of scope
 Building the topology (T-A1.1–T-A1.4).
+
+## Status — ✅ done (2026-07-04)
+`report/epic-A-service-map.md`: realized topology (edge, stateless backend ×N,
+worker, dev-only data services vs. managed Azure in prod, storage + provider
+seams), how each AC-A1 property is achieved, and Decision A1.1 recorded
+(nginx kept as explicit internal edge under Container Apps ingress, with
+rationale + accepted cost). Feeds T-E3.
