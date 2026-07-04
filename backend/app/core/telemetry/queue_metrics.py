@@ -43,9 +43,13 @@ jobs_completed_total = meter.create_counter(
     "inclusify_jobs_completed_total",
     description="Jobs that reached a terminal state, by outcome.",
 )
-# ponytail: a plain per-process counter incremented on enqueue / decremented on
-# dispatch, not a Redis-backed gauge — simplest thing that's still accurate in
-# the steady state. Ceiling: drifts from the true Redis index size if a
+# ponytail: a plain per-process counter incremented on enqueue / decremented
+# when a worker picks the job up (queued→running), not a Redis-backed gauge —
+# simplest thing that's still accurate in the steady state. Decrement lives at
+# the queued→running transition (worker.process_job), not at dispatch: the
+# dispatcher re-pops a still-'queued' job every round until a worker takes it
+# (reprioritize_client re-ZADDs it), so a pop-side decrement would double-count
+# under load. Ceiling: drifts from the true Redis index size if a
 # process crashes between the two hooks, and doesn't sum across replicas
 # (Prometheus sums the counter series itself). Upgrade to an observable gauge
 # reading queue:clients/ZSETs only if that drift ever actually matters.

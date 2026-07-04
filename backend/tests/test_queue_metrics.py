@@ -234,3 +234,39 @@ async def test_process_analysis_without_submitted_at_skips_wait_sample(local_met
     assert _metric(local_metrics, "inclusify_job_wait_seconds") is None
     completed = _points(local_metrics, "inclusify_jobs_completed_total")[0]
     assert completed.attributes == {"client": "a", "status": "failed"}
+
+
+# --- queue_depth decrement lives at the queued→running transition (worker) ---
+
+@pytest.mark.asyncio
+async def test_queue_depth_decrements_once_on_pickup_not_on_redelivery(local_metrics, monkeypatch):
+    """queue_depth −1 fires exactly once, when a job goes queued→running. A
+    crash-redelivery (status already 'running') must NOT decrement again — the
+    dispatcher re-pops a still-'queued' job every round, so a pop-side hook
+    would drift the gauge negative under load (AC-F3)."""
+    from app.modules.queue import worker
+
+    monkeypatch.setattr("app.db.repository.set_job_status", AsyncMock())
+    monkeypatch.setattr("app.modules.queue.worker.process_analysis", AsyncMock(return_value="run-1"))
+
+    class _Pool:
+        def acquire(self):
+            class _Ctx:
+                async def __aenter__(self):
+                    return object()
+
+                async def __aexit__(self, *exc):
+                    return False
+
+            return _Ctx()
+
+    ctx = {"db_pool": _Pool()}
+
+    # first pickup: queued → running → one decrement
+    monkeypatch.setattr("app.db.repository.get_job", AsyncMock(return_value={"status": "queued"}))
+    await worker.process_job(ctx, "j1")
+    # crash-redelivery: status already 'running' → no further decrement
+    monkeypatch.setattr("app.db.repository.get_job", AsyncMock(return_value={"status": "running"}))
+    await worker.process_job(ctx, "j1")
+
+    assert _points(local_metrics, "inclusify_queue_depth")[0].value == -1

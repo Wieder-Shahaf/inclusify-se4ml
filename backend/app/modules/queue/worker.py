@@ -24,6 +24,7 @@ from arq.connections import RedisSettings
 from app.core.config import settings
 from app.core.telemetry import setup_telemetry
 from app.core.telemetry.propagation import SPAN_QUEUE_JOB, extract_context, tracer
+from app.core.telemetry.queue_metrics import record_dispatch
 from app.db import repository as repo
 from app.db.connection import create_pool as create_db_pool
 from app.modules.queue.tasks import process_analysis
@@ -54,6 +55,11 @@ async def process_job(ctx, job_id, otel: Optional[dict] = None) -> str:
             if job["status"] in ("done", "failed"):
                 return job["status"]  # idempotent — already terminal
 
+            if job["status"] == "queued":
+                # queue_depth −1: the job leaves the backlog exactly once, here,
+                # when it first transitions queued→running. On a crash-redelivery
+                # the status is already 'running' → skip (it was counted already).
+                record_dispatch()
             await repo.set_job_status(conn, job_id, "running")
             try:
                 # T-B2.5: analyze via the provider, persist the run, notify the owner.
