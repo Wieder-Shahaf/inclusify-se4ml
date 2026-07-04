@@ -1,0 +1,220 @@
+"""Direct messages (T-C1.4, AC-C2): 1:1 private chat, real-time + persisted.
+
+RBAC is structural — every query below is scoped to the caller's own id
+(``payload["sub"]``), so a third party can never read someone else's thread.
+Sends run through the shared moderation/antispam seams before persisting,
+then push a best-effort event over the per-user WS channel (CONTRACT-WS) —
+a WS failure never fails the HTTP request, the message is already durable.
+"""
+import hashlib
+import logging
+import uuid
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+
+from app.core import blob_storage
+from app.modules.admin.router import ws_manager
+from app.modules.forum.antispam import check_forum_limits
+from app.modules.forum.deps import current_user, db_pool
+from app.modules.forum.moderation import moderate_or_raise
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+_ALLOWED_MEDIA_PREFIXES = ("image/", "video/")
+
+_INSERT_DM_SQL = """
+    WITH ins AS (
+        INSERT INTO direct_messages (sender_id, recipient_id, body, media_ref, media_type)
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING message_id, sender_id, recipient_id, body, media_ref, media_type, created_at
+    )
+    SELECT ins.*, COALESCE(u.full_name, split_part(u.email, '@', 1)) AS sender_name
+    FROM ins JOIN users u ON u.user_id = ins.sender_id
+"""
+
+_THREAD_SQL = """
+    SELECT message_id, sender_id, recipient_id, body, media_ref, media_type, created_at
+    FROM direct_messages
+    WHERE (sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1)
+    ORDER BY created_at DESC
+    LIMIT $3 OFFSET $4
+"""
+
+# Latest message per counterpart: window down to one row/counterpart, then
+# order the collapsed set by recency for the conversation list.
+_CONVERSATIONS_SQL = """
+    SELECT t.counterpart_id, u.full_name, u.email,
+           t.body, t.media_type, t.created_at, t.sender_id
+    FROM (
+        SELECT DISTINCT ON (counterpart_id)
+            counterpart_id, body, media_type, created_at, sender_id
+        FROM (
+            SELECT
+                CASE WHEN sender_id = $1 THEN recipient_id ELSE sender_id END AS counterpart_id,
+                body, media_type, created_at, sender_id
+            FROM direct_messages
+            WHERE sender_id = $1 OR recipient_id = $1
+        ) x
+        ORDER BY counterpart_id, created_at DESC
+    ) t
+    JOIN users u ON u.user_id = t.counterpart_id
+    ORDER BY t.created_at DESC
+"""
+
+_SEARCH_USERS_SQL = """
+    SELECT user_id, email, full_name
+    FROM users
+    WHERE user_id != $1
+      AND ($2 = '' OR email ILIKE $2 OR full_name ILIKE $2)
+    ORDER BY email
+    LIMIT 10
+"""
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+        return True
+    except ValueError:
+        return False
+
+
+def _display_name(full_name: Optional[str], email: str) -> str:
+    return full_name or email.split("@")[0]
+
+
+def _row_to_message(row) -> dict:
+    d = dict(row)
+    created_at = d.get("created_at")
+    return {
+        "message_id": str(d["message_id"]),
+        "sender_id": str(d["sender_id"]),
+        "recipient_id": str(d["recipient_id"]),
+        "sender_name": d.get("sender_name"),
+        "body": d["body"],
+        "media_ref": d["media_ref"],
+        "media_type": d["media_type"],
+        "created_at": created_at.isoformat() if created_at else None,
+    }
+
+
+def _row_to_conversation(row) -> dict:
+    d = dict(row)
+    created_at = d.get("created_at")
+    return {
+        "counterpart_id": str(d["counterpart_id"]),
+        "counterpart_name": _display_name(d.get("full_name"), d["email"]),
+        "last_message": d["body"],
+        "last_media_type": d["media_type"],
+        "last_sender_id": str(d["sender_id"]),
+        "created_at": created_at.isoformat() if created_at else None,
+    }
+
+
+def _row_to_user(row) -> dict:
+    d = dict(row)
+    return {
+        "user_id": str(d["user_id"]),
+        "email": d["email"],
+        "display_name": _display_name(d.get("full_name"), d["email"]),
+    }
+
+
+@router.post("/dm/{recipient_user_id}", status_code=status.HTTP_201_CREATED)
+async def send_dm(
+    recipient_user_id: str,
+    request: Request,
+    body: str = Form(..., max_length=5000),
+    file: Optional[UploadFile] = File(None),
+    user: dict = Depends(current_user),
+    pool=Depends(db_pool),
+):
+    """Send a DM: 404/self/limits/moderation, then persist + push over WS."""
+    sender_id = user["sub"]
+    if recipient_user_id == sender_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot message yourself")
+    if not _is_uuid(recipient_user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipient not found")
+
+    media_type = None
+    data = None
+    if file is not None:
+        if not (file.content_type or "").startswith(_ALLOWED_MEDIA_PREFIXES):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Only image or video attachments are allowed",
+            )
+        media_type = "image" if file.content_type.startswith("image/") else "video"
+        data = await file.read()
+
+    async with pool.acquire() as conn:
+        recipient = await conn.fetchrow("SELECT user_id FROM users WHERE user_id = $1", recipient_user_id)
+        if recipient is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipient not found")
+
+        await check_forum_limits(request, sender_id, scope="dm", media_size=len(data) if data is not None else None)
+        await moderate_or_raise(body)
+
+        media_ref = None
+        if data is not None:
+            sha256 = hashlib.sha256(data).hexdigest()
+            media_ref = await blob_storage.upload_file_bytes(sha256, file.filename or "upload.bin", data)
+
+        row = await conn.fetchrow(_INSERT_DM_SQL, sender_id, recipient_user_id, body, media_ref, media_type)
+
+    message = _row_to_message(row)
+
+    try:
+        await ws_manager.send_to_user(recipient_user_id, {"event": "dm", "message": message})
+    except Exception:
+        # ponytail: delivery is best-effort — the message is already persisted,
+        # the recipient picks it up on next history load / reconnect.
+        logger.warning("DM WS delivery to %s failed", recipient_user_id, exc_info=True)
+
+    return message
+
+
+@router.get("/dm/conversations")
+async def list_conversations(
+    user: dict = Depends(current_user),
+    pool=Depends(db_pool),
+):
+    """The caller's conversation list — latest message per counterpart."""
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(_CONVERSATIONS_SQL, user["sub"])
+    return {"conversations": [_row_to_conversation(r) for r in rows]}
+
+
+@router.get("/dm/users")
+async def search_users(
+    q: str = Query(""),
+    user: dict = Depends(current_user),
+    pool=Depends(db_pool),
+):
+    """Minimal user directory to start a chat — name/email prefix search."""
+    pattern = f"{q.strip()}%" if q.strip() else ""
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(_SEARCH_USERS_SQL, user["sub"], pattern)
+    return {"users": [_row_to_user(r) for r in rows]}
+
+
+@router.get("/dm/{other_user_id}")
+async def get_thread(
+    other_user_id: str,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: dict = Depends(current_user),
+    pool=Depends(db_pool),
+):
+    """The two-party thread, oldest→newest within the page (RBAC: caller-scoped)."""
+    if not _is_uuid(other_user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(_THREAD_SQL, user["sub"], other_user_id, limit, offset)
+
+    messages = [_row_to_message(r) for r in reversed(rows)]
+    return {"messages": messages, "limit": limit, "offset": offset}

@@ -1,0 +1,158 @@
+"""Direct messages (T-C1.4, AC-C2): send/persist/push + scoped history."""
+import pytest
+from unittest.mock import AsyncMock, patch
+
+from app.core.config import settings
+
+AUTH_PATCH = "app.auth.deps.jwt.decode"
+
+SENDER_ID = "11111111-1111-1111-1111-111111111111"
+RECIPIENT_ID = "22222222-2222-2222-2222-222222222222"
+
+
+def _jwt_payload(sub=SENDER_ID):
+    return {"sub": sub, "role": "user", "aud": "fastapi-users:auth"}
+
+
+def _auth_headers():
+    return {"Authorization": "Bearer test-token"}
+
+
+def _dm_row(**overrides):
+    row = {
+        "message_id": "33333333-3333-3333-3333-333333333333",
+        "sender_id": SENDER_ID,
+        "recipient_id": RECIPIENT_ID,
+        "body": "hi there",
+        "media_ref": None,
+        "media_type": None,
+        "created_at": None,
+        "sender_name": "Alice",
+    }
+    row.update(overrides)
+    return row
+
+
+def _auth_ctx(monkeypatch):
+    monkeypatch.setattr(settings, "FEATURE_FORUM", True)
+    return (
+        patch(AUTH_PATCH, return_value=_jwt_payload()),
+        patch("app.auth.deps.is_token_revoked", AsyncMock(return_value=False)),
+    )
+
+
+@pytest.mark.asyncio
+async def test_send_dm_persists_and_pushes_ws(test_client, mock_pool, monkeypatch):
+    p1, p2 = _auth_ctx(monkeypatch)
+    conn = mock_pool.acquire.return_value.__aenter__.return_value
+    conn.fetchrow = AsyncMock(side_effect=[{"user_id": RECIPIENT_ID}, _dm_row()])
+
+    with p1, p2, patch("app.modules.forum.dm.ws_manager.send_to_user", AsyncMock()) as send_mock:
+        resp = await test_client.post(
+            f"/api/v1/forum/dm/{RECIPIENT_ID}",
+            data={"body": "hi there"},
+            headers=_auth_headers(),
+        )
+
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["body"] == "hi there"
+    assert body["sender_name"] == "Alice"
+
+    send_mock.assert_awaited_once()
+    call_args = send_mock.await_args.args
+    assert call_args[0] == RECIPIENT_ID
+    assert call_args[1]["event"] == "dm"
+    assert call_args[1]["message"]["message_id"] == _dm_row()["message_id"]
+
+
+@pytest.mark.asyncio
+async def test_send_dm_ws_failure_does_not_fail_request(test_client, mock_pool, monkeypatch):
+    p1, p2 = _auth_ctx(monkeypatch)
+    conn = mock_pool.acquire.return_value.__aenter__.return_value
+    conn.fetchrow = AsyncMock(side_effect=[{"user_id": RECIPIENT_ID}, _dm_row()])
+
+    with p1, p2, patch(
+        "app.modules.forum.dm.ws_manager.send_to_user", AsyncMock(side_effect=RuntimeError("down"))
+    ):
+        resp = await test_client.post(
+            f"/api/v1/forum/dm/{RECIPIENT_ID}",
+            data={"body": "hi there"},
+            headers=_auth_headers(),
+        )
+
+    assert resp.status_code == 201
+
+
+@pytest.mark.asyncio
+async def test_send_dm_moderation_rejected_no_insert(test_client, mock_pool, monkeypatch):
+    p1, p2 = _auth_ctx(monkeypatch)
+    conn = mock_pool.acquire.return_value.__aenter__.return_value
+    conn.fetchrow = AsyncMock(side_effect=[{"user_id": RECIPIENT_ID}, _dm_row()])
+
+    from app.modules.forum.moderation import ModerationRejected
+
+    with p1, p2, patch(
+        "app.modules.forum.dm.moderate_or_raise",
+        AsyncMock(side_effect=ModerationRejected("blocked content")),
+    ), patch("app.modules.forum.dm.ws_manager.send_to_user", AsyncMock()) as send_mock:
+        resp = await test_client.post(
+            f"/api/v1/forum/dm/{RECIPIENT_ID}",
+            data={"body": "bad text"},
+            headers=_auth_headers(),
+        )
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["reason"] == "blocked content"
+    # only the recipient-existence lookup happened — no INSERT ran
+    assert conn.fetchrow.await_count == 1
+    send_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_send_dm_to_nonexistent_user_404(test_client, mock_pool, monkeypatch):
+    p1, p2 = _auth_ctx(monkeypatch)
+    conn = mock_pool.acquire.return_value.__aenter__.return_value
+    conn.fetchrow = AsyncMock(return_value=None)
+
+    with p1, p2:
+        resp = await test_client.post(
+            f"/api/v1/forum/dm/{RECIPIENT_ID}",
+            data={"body": "hi there"},
+            headers=_auth_headers(),
+        )
+
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_send_dm_to_self_400(test_client, mock_pool, monkeypatch):
+    p1, p2 = _auth_ctx(monkeypatch)
+
+    with p1, p2:
+        resp = await test_client.post(
+            f"/api/v1/forum/dm/{SENDER_ID}",
+            data={"body": "hi there"},
+            headers=_auth_headers(),
+        )
+
+    assert resp.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_thread_query_scoped_to_caller(test_client, mock_pool, monkeypatch):
+    p1, p2 = _auth_ctx(monkeypatch)
+    conn = mock_pool.acquire.return_value.__aenter__.return_value
+    conn.fetch = AsyncMock(return_value=[])
+
+    with p1, p2:
+        resp = await test_client.get(
+            f"/api/v1/forum/dm/{RECIPIENT_ID}",
+            headers=_auth_headers(),
+        )
+
+    assert resp.status_code == 200
+    assert resp.json() == {"messages": [], "limit": 50, "offset": 0}
+    params = conn.fetch.await_args.args
+    assert SENDER_ID in params
+    assert RECIPIENT_ID in params

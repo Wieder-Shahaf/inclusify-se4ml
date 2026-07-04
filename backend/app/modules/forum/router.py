@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.core import blob_storage
 from app.modules.forum.deps import current_user, require_forum
+from app.modules.forum.dm import router as dm_router
 
 router = APIRouter(dependencies=[Depends(require_forum), Depends(current_user)])
 
@@ -25,3 +26,6 @@ async def get_media(ref: str):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found")
     content_type = mimetypes.guess_type(ref)[0] or "application/octet-stream"
     return Response(content=data, media_type=content_type)
+
+
+router.include_router(dm_router)  # dm (T-C1.4)
