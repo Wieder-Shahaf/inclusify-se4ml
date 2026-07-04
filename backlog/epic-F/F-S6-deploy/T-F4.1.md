@@ -27,3 +27,8 @@ Point the deployed app's telemetry at a cloud backend — either a Collector/Gra
 
 ### Out of scope
 Local stack (T-F1.1), instrumentation (T-F1.2/T-F2.x), the deploy itself (T-D2.2).
+
+## Status — ⬜ blocked on T-D2.2 (2026-07-04)
+The env-swap design is already honored locally (OTEL_EXPORTER_OTLP_ENDPOINT
+is the only knob; unset = disabled). Cloud target selection (Collector on the
+vLLM VM vs Grafana Cloud) decided when the deploy lands.

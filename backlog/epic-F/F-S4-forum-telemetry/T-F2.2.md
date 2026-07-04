@@ -32,3 +32,9 @@ Plus a moderation span on the shared concurrency infra so combined queue+forum l
 
 ### Out of scope
 The SDK/contract (T-F1.2), queue metrics (T-F2.1), dashboards (T-F3.1), moderation/anti-spam logic (Epic C).
+
+## Status — ✅ done (2026-07-04) — PR #43
+Moderation latency{outcome}/blocked{stage}/semaphore-wait + ratelimit and
+oversize reject counters; forum.moderation span. Reconciled post-#44 to use
+the instrumented model_call_slot (manual acquire would have AttributeError'd
+and skipped in_use counting). Verified live: lexicon block + 429s recorded.

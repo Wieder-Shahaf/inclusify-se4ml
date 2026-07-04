@@ -26,3 +26,10 @@ Add the queue/forum/moderation tests — **including the ≥50-doc stress test**
 
 ### Out of scope
 Authoring the stress test (T-B3.1), base CI (T-D1.1).
+
+## Status — ✅ done (2026-07-04) — PR #39
+queue-stress is a required CI job: real compose stack (backend/worker/
+postgres/redis/azurite/nginx, mock LLM + 200ms delay), health-gated, the
+T-B3.1 harness's own fairness+scalability assertions decide pass/fail.
+Proven green in CI (~4m40s). Review fixed two would-be-DOA bugs (wrong deps,
+python vs python3) before first run.

@@ -33,3 +33,11 @@ not start until A–C are green locally (else fall back to CI-only, banking 5).
 
 ### Out of scope
 Deploy wiring (T-D2.2), auto-deploy (T-D2.3). Any Railway/Modal/R2 path (separate P1 client track).
+
+## Status — 🟡 mostly pre-existing; delta scripted, awaiting user run (2026-07-04)
+Read-only inventory (PR #40 body): Group07 already has the Container Apps env
+(vnet-integrated with the T4 vLLM VM), backend/frontend apps, PostgreSQL
+(stopped), storage. Missing: Redis + worker app + GHCR images/creds — all in
+infra/scripts/azure-complete-epic-d.sh (idempotent, reviewed by Opus pass).
+Cloud mutations were denied for autonomous execution by the permission
+system; the script is the reviewed one-shot for a human-approved run.

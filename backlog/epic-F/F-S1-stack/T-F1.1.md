@@ -26,3 +26,10 @@ Add four local services: **OTel Collector** (OTLP in → Tempo + Prometheus out)
 
 ### Out of scope
 SDK instrumentation (T-F1.2), dashboards (T-F3.1), cloud export (T-F4.1).
+
+## Status — ✅ done (2026-07-04) — PR #41
+Four independent containers (OTel Collector 0.110 / Tempo 2.6 / Prometheus 2.55 /
+Grafana 11.3) in a separate compose file joining the core stack's network
+(verified via docker network inspect). AC-F1 smoke: span visible in Tempo,
+metric in Prometheus; Grafana provisioned with both datasources. Base stack
+runs unchanged without the file.

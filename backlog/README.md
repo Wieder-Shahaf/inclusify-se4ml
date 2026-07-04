@@ -87,10 +87,21 @@ brief owns them — see the relevant brief's own `## Status` section for narrati
 | #36 | T-C2.3 | Fix: limiter got the redis wrapper, not the client — never enforced (caught by live docker smoke) |
 | #37 | T-C1.3 / T-C1.5 | Reactions + live notifications + personal-area stats |
 | #38 | T-C2.4 | Report: moderation + anti-spam design; Epic C statuses (this PR) |
+| #39 | T-D1.1 / T-D1.2 / T-D2.4-CI | CI gates: required queue-stress job + gitleaks secret scan |
+| #40 | T-D2.3 (+ D2.1/D2.2 prep) | Real auto-deploy on green + one-shot Azure completion script |
+| #41 | T-F1.1 | Observability stack: Collector+Tempo+Prometheus+Grafana on the shared network (AC-F1) |
+| #42 | T-F1.2 | OTel SDK + auto-instrumentation + queue trace propagation (CONTRACT-OTEL, AC-F2) |
+| #43 | T-F2.2 | Forum telemetry: moderation latency, semaphore contention, abuse rejects |
+| #44 | T-F2.1 | Queue telemetry: fairness/scalability/throughput metrics |
+| #45 | T-F3.1 | Four provisioned Grafana dashboards (AC-F4) |
+| #46 | — | Epic D+F statuses (this PR) |
 
-**State:** Epics A, B and C complete. Epic C verified end-to-end on the docker
-stack: cold-boot seed (AC-C6), UI post/comment/react (AC-C1), two-context
-real-time DM + live notification badge without refresh (AC-C2), moderation
-block with visible reason (AC-C3), live 429 flood + Retry-After and 413
-oversize (AC-C4), shared-semaphore no-starvation test (AC-C5). Remaining:
-Epic D deploy half, Epic F, Epic E continuous.
+**State:** Epics A, B, C complete; **Epic F complete** (AC-F1–F4 verified live:
+one 34-span cross-service trace in Tempo; per-client fairness on the Queue
+Fairness board — urgent client 0.56s avg wait vs 5.9s for a 20-doc batch;
+T-F4.1 cloud export blocked on the deploy). **Epic D: CI half complete**
+(stress gate + secret scan required and green); deploy half code-complete —
+the remaining cloud mutations (start PG, create Redis, worker app, GHCR
+images, deploy credentials) are packaged in the reviewed
+`infra/scripts/azure-complete-epic-d.sh`, which the permission system requires
+a human to run/approve. Epic E continuous.

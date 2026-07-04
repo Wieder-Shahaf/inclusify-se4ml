@@ -28,3 +28,11 @@ Bootstrap the OTel SDK (OTLP exporter → the Collector from T-F1.1). **Auto-ins
 
 ### Out of scope
 The stack (T-F1.1), domain metrics (T-F2.1/T-F2.2), dashboards (T-F3.1).
+
+## Status — ✅ done (2026-07-04) — PR #42 (CONTRACT-OTEL frozen)
+No-op-when-unset SDK bootstrap; FastAPI/asyncpg/redis/httpx auto-instrumented;
+trace_id in logs; traceparent carried across the dispatcher-mediated queue via
+a TTL'd Redis key. AC-F2 verified against live Tempo: ONE 34-span trace across
+backend+worker (upload → queue.enqueue → queue.dispatch → queue.job →
+analysis.provider → ws.push). Review caught HTTP instrumentation landing on a
+pre-built middleware stack (zero spans) — fixed + regression-tested.
