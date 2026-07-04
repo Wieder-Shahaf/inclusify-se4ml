@@ -81,6 +81,9 @@ jobs:
             --image "${{ env.IMAGE_PREFIX }}/inclusify-backend:${TAG}"
           az containerapp update -g '${{ env.RESOURCE_GROUP }}' -n '${{ env.FRONTEND_APP }}' \
             --image "${{ env.IMAGE_PREFIX }}/inclusify-frontend:${TAG}"
+          # inclusify-worker is guaranteed to exist: azure-complete-epic-d.sh
+          # creates it (step 4) before it sets AZURE_DEPLOY_ENABLED (step 5), the
+          # var this job is gated on — so no || true guard is needed here.
           az containerapp update -g '${{ env.RESOURCE_GROUP }}' -n inclusify-worker \
             --image "${{ env.IMAGE_PREFIX }}/inclusify-backend:${TAG}"
 
