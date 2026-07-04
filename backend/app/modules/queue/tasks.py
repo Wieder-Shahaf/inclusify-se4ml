@@ -8,6 +8,7 @@ import logging
 import time
 
 from app.core.blob_storage import download_text
+from app.core.telemetry.propagation import SPAN_ANALYSIS_PROVIDER, tracer, ws_push_span
 from app.db import repository as repo
 from app.modules.admin.router import publish_to_user, report_ready_event
 from app.modules.analysis.provider import get_provider
@@ -41,7 +42,8 @@ async def process_analysis(conn, job, redis_client=None) -> str:
     started = time.monotonic()
     # Bound concurrent model calls (CONTRACT-SEM) — shared with forum moderation.
     async with model_call_slot():
-        issues, analysis_mode, _ = await get_provider().analyze(text, language=language)
+        with tracer.start_as_current_span(SPAN_ANALYSIS_PROVIDER):
+            issues, analysis_mode, _ = await get_provider().analyze(text, language=language)
     runtime_ms = int((time.monotonic() - started) * 1000)
 
     run_id = await repo.create_run(
@@ -75,6 +77,7 @@ async def process_analysis(conn, job, redis_client=None) -> str:
 
     # Notify the owner exactly once. client_id is the WS channel key (== user_id
     # once upload auth is wired). report_id is filled in by B-S2 (report render).
-    await publish_to_user(redis_client, job["client_id"], report_ready_event(document_id))
+    with ws_push_span(job["client_id"]):
+        await publish_to_user(redis_client, job["client_id"], report_ready_event(document_id))
     logger.info("process_analysis: job %s → run %s (%d findings)", job["job_id"], run_id, len(issues))
     return str(run_id)

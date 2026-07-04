@@ -102,6 +102,11 @@ class Settings(BaseSettings):
     # Database Configuration
     DATABASE_URL: Optional[str] = None
 
+    # OpenTelemetry (T-F1.2, CONTRACT-OTEL). Empty = telemetry disabled — the
+    # default for bare uvicorn/tests/CI. Compose dev points this at the
+    # otel-collector service; exporters fail soft if it isn't actually up.
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = ""
+
     @model_validator(mode="after")
     def construct_database_url(self) -> "Settings":
         """Construct DATABASE_URL from PG* env vars if not set."""
