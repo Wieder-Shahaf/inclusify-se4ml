@@ -6,8 +6,16 @@ provider ``classify``); T-C2.2 runs that classify call on the shared
 model-call semaphore (CONTRACT-SEM) so moderation and the document queue
 (Epic B) share the same GPU budget without either starving the other.
 """
+import time
+
 from fastapi import HTTPException, status
 
+from app.core.telemetry.forum_metrics import (
+    record_moderation_blocked,
+    record_moderation_latency,
+    record_semaphore_wait,
+)
+from app.core.telemetry.propagation import SPAN_FORUM_MODERATION, tracer
 from app.modules.analysis.provider import get_provider
 from app.modules.queue.semaphore import model_call_slot
 
@@ -53,23 +61,41 @@ async def moderate_or_raise(text: str) -> None:
     Ladder: lexicon substring match (no model call, no semaphore) → one-shot
     provider ``classify`` under the shared semaphore (AC-C5/NFR-C2). Passes
     silently on empty text or a clean verdict.
+
+    T-F2.2: spans + records latency/blocked-stage/semaphore-wait metrics around
+    the same verdict logic — telemetry never changes what's raised or returned.
     """
     if not text or not text.strip():
         return None
 
-    haystack = text.lower()
-    if any(term in haystack for term in _LEXICON):
-        raise ModerationRejected("Contains blocked term")
+    start = time.monotonic()
+    outcome = "ok"
+    with tracer.start_as_current_span(SPAN_FORUM_MODERATION):
+        try:
+            haystack = text.lower()
+            if any(term in haystack for term in _LEXICON):
+                outcome = "blocked_lexicon"
+                record_moderation_blocked("lexicon")
+                raise ModerationRejected("Contains blocked term")
 
-    provider = get_provider()
-    classify = getattr(provider, "classify", None)
-    if classify is None:
-        # ponytail: HybridDetector/vLLM has no classify yet — Q2 pending
-        # (PRD-C §14: full Qwen-3B vs a lighter classifier). Lexicon-only
-        # until P3 wires a model classifier behind this same seam.
-        return None
+            provider = get_provider()
+            classify = getattr(provider, "classify", None)
+            if classify is None:
+                # ponytail: HybridDetector/vLLM has no classify yet — Q2 pending
+                # (PRD-C §14: full Qwen-3B vs a lighter classifier). Lexicon-only
+                # until P3 wires a model classifier behind this same seam.
+                return None
 
-    async with model_call_slot():
-        verdict = await classify(text)
-    if verdict == "harmful":
-        raise ModerationRejected("Flagged as harmful by the moderation classifier")
+            # model_call_slot() is the instrumented shared-slot context manager
+            # (T-F2.1 counts in_use); timing around entry gives the wait.
+            wait_start = time.monotonic()
+            async with model_call_slot():
+                record_semaphore_wait(time.monotonic() - wait_start)
+                verdict = await classify(text)
+
+            if verdict == "harmful":
+                outcome = "blocked_classifier"
+                record_moderation_blocked("classifier")
+                raise ModerationRejected("Flagged as harmful by the moderation classifier")
+        finally:
+            record_moderation_latency(time.monotonic() - start, outcome)
