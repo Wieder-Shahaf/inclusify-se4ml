@@ -16,11 +16,14 @@ Run:  arq app.modules.queue.worker.WorkerSettings
 import asyncio
 import contextlib
 import logging
+from typing import Optional
 
 from arq import create_pool
 from arq.connections import RedisSettings
 
 from app.core.config import settings
+from app.core.telemetry import setup_telemetry
+from app.core.telemetry.propagation import SPAN_QUEUE_JOB, extract_context, tracer
 from app.db import repository as repo
 from app.db.connection import create_pool as create_db_pool
 from app.modules.queue.tasks import process_analysis
@@ -32,37 +35,47 @@ def _redis_settings() -> RedisSettings:
     return RedisSettings.from_dsn(settings.REDIS_URL)
 
 
-async def process_job(ctx, job_id) -> str:
+async def process_job(ctx, job_id, otel: Optional[dict] = None) -> str:
     """Run one job through its lifecycle. Idempotent: re-running a terminal job
-    (e.g. after a worker restart re-delivers it) is a no-op."""
-    pool = ctx["db_pool"]
-    job_id = str(job_id)
-    async with pool.acquire() as conn:
-        job = await repo.get_job(conn, job_id)
-        if job is None:
-            logger.warning("process_job: job %s not found", job_id)
-            return "missing"
-        if job["status"] in ("done", "failed"):
-            return job["status"]  # idempotent — already terminal
+    (e.g. after a worker restart re-delivers it) is a no-op.
 
-        await repo.set_job_status(conn, job_id, "running")
-        try:
-            # T-B2.5: analyze via the provider, persist the run, notify the owner.
-            # ctx["redis"] is Arq's redis pool (a redis client) — used for the
-            # cross-replica report_ready publish.
-            run_id = await process_analysis(conn, job, redis_client=ctx.get("redis"))
-            await repo.set_job_status(conn, job_id, "done", run_id=run_id)
-            logger.info("process_job: job %s done (run %s)", job_id, run_id)
-            return "done"
-        except Exception as e:
-            await repo.set_job_status(conn, job_id, "failed", error_message=str(e))
-            logger.error("process_job: job %s failed: %s", job_id, e)
-            raise
+    otel: the traceparent carrier stashed at dispatch time (T-F1.2,
+    CONTRACT-OTEL) — starting this span under extract_context(otel) makes it a
+    CHILD of the request/dispatch spans instead of an orphaned trace root.
+    """
+    with tracer.start_as_current_span(SPAN_QUEUE_JOB, context=extract_context(otel or {})):
+        pool = ctx["db_pool"]
+        job_id = str(job_id)
+        async with pool.acquire() as conn:
+            job = await repo.get_job(conn, job_id)
+            if job is None:
+                logger.warning("process_job: job %s not found", job_id)
+                return "missing"
+            if job["status"] in ("done", "failed"):
+                return job["status"]  # idempotent — already terminal
+
+            await repo.set_job_status(conn, job_id, "running")
+            try:
+                # T-B2.5: analyze via the provider, persist the run, notify the owner.
+                # ctx["redis"] is Arq's redis pool (a redis client) — used for the
+                # cross-replica report_ready publish.
+                run_id = await process_analysis(conn, job, redis_client=ctx.get("redis"))
+                await repo.set_job_status(conn, job_id, "done", run_id=run_id)
+                logger.info("process_job: job %s done (run %s)", job_id, run_id)
+                return "done"
+            except Exception as e:
+                await repo.set_job_status(conn, job_id, "failed", error_message=str(e))
+                logger.error("process_job: job %s failed: %s", job_id, e)
+                raise
 
 
-async def enqueue_for_processing(arq_redis, job_id) -> None:
+async def enqueue_for_processing(arq_redis, job_id, otel: Optional[dict] = None) -> None:
     """Submit a job to the Arq queue. The dispatcher (T-B2.3) calls this after
     picking the next job per fairness/priority — the worker's intake seam.
+
+    otel: traceparent carrier (T-F1.2, CONTRACT-OTEL) forwarded as an arq
+    kwarg so process_job can resume the same trace — NOT persisted to
+    Postgres, this is transport-only and disposable.
 
     _job_id=job_id makes this idempotent: a job stays PG status='queued' until
     the worker actually picks it up, so reprioritize_client() can re-ZADD (and
@@ -72,7 +85,9 @@ async def enqueue_for_processing(arq_redis, job_id) -> None:
     Each job_id is a fresh UUID enqueued exactly once in its real lifetime, so
     this never blocks a legitimate run — it only absorbs the race above.
     """
-    await arq_redis.enqueue_job("process_job", str(job_id), _job_id=str(job_id))
+    await arq_redis.enqueue_job(
+        "process_job", str(job_id), otel=otel or {}, _job_id=str(job_id)
+    )
 
 
 async def get_arq_pool():
@@ -81,6 +96,11 @@ async def get_arq_pool():
 
 
 async def _startup(ctx):
+    # Bootstrap OpenTelemetry for this worker process (T-F1.2) — no-op unless
+    # OTEL_EXPORTER_OTLP_ENDPOINT is set. No `app` to instrument (Arq isn't
+    # FastAPI); asyncpg/redis/httpx auto-instrumentation still applies.
+    setup_telemetry("inclusify-worker")
+
     ctx["db_pool"] = await create_db_pool()
 
     if not settings.FEATURE_QUEUE:

@@ -101,7 +101,7 @@ async def test_enqueue_for_processing_uses_deterministic_job_id():
 
     await enqueue_for_processing(arq, "job-123")
 
-    arq.enqueue_job.assert_awaited_once_with("process_job", "job-123", _job_id="job-123")
+    arq.enqueue_job.assert_awaited_once_with("process_job", "job-123", otel={}, _job_id="job-123")
 
 
 @pytest.mark.asyncio

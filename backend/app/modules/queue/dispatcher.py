@@ -23,7 +23,8 @@ loop is the upgrade if that precision is ever actually load-bearing.
 import asyncio
 import logging
 
-from app.modules.queue.scheduling_index import CLIENTS_KEY, client_queue_key
+from app.core.telemetry.propagation import SPAN_QUEUE_DISPATCH, extract_context, inject_traceparent, tracer
+from app.modules.queue.scheduling_index import CLIENTS_KEY, client_queue_key, pop_otel_carrier
 from app.modules.queue.scheduler import reprioritize_client
 from app.modules.queue.worker import enqueue_for_processing
 
@@ -49,7 +50,13 @@ async def dispatch_round(redis_client, conn, arq_redis) -> list:
             await redis_client.srem(CLIENTS_KEY, client_id)  # empty → leave rotation
             continue
         job_id = _decode(popped[0][0])
-        await enqueue_for_processing(arq_redis, job_id)
+        # T-F1.2 / CONTRACT-OTEL: resume the request's trace (queue.enqueue)
+        # for this round's dispatch span, then re-inject a fresh carrier so
+        # the Arq job (queue.job) becomes a child of THIS span, not a jump
+        # straight back to the original request.
+        enqueue_otel = await pop_otel_carrier(redis_client, job_id)
+        with tracer.start_as_current_span(SPAN_QUEUE_DISPATCH, context=extract_context(enqueue_otel)):
+            await enqueue_for_processing(arq_redis, job_id, otel=inject_traceparent())
         dispatched.append(job_id)
     return dispatched
 

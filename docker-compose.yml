@@ -119,6 +119,11 @@ services:
       # Blob storage (Azurite locally, Azure Blob in prod)
       - AZURE_STORAGE_CONNECTION_STRING=${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}
       - AZURE_STORAGE_CONTAINER=${AZURE_STORAGE_CONTAINER:-texts}
+      # OpenTelemetry (T-F1.2) — the collector lives in a separate compose file
+      # and may not be running; OTLP export fails soft either way. Empty this
+      # var to run backend+worker exporter-free (matches bare uvicorn/tests).
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+      - GIT_COMMIT=${GIT_COMMIT:-}
     # No published port — the backend is reachable only via the nginx edge
     # (CONTRACT-TOPO). This is what lets `--scale backend=N` sit behind one entry.
     expose:

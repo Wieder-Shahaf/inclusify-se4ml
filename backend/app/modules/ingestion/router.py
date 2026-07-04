@@ -18,6 +18,7 @@ from app.modules.ingestion.schemas import UploadResponse, BatchUploadResponse, J
 from app.core.blob_storage import upload_file_bytes as _blob_upload_file
 from app.core.blob_storage import upload_text as _blob_upload_text
 from app.core.deps import require_feature
+from app.core.telemetry.propagation import SPAN_QUEUE_ENQUEUE, inject_traceparent, tracer
 from app.db import repository as repo
 from app.modules.queue.scheduling_index import enqueue_job
 
@@ -199,7 +200,11 @@ async def upload_batch(
                 conn=conn, client_id=client_id, document_id=doc_id,
                 doc_length=len(text), urgent=urgent,
             )
-            await enqueue_job(redis_client, job_id, client_id, time.time(), urgent)
+            # T-F1.2 / CONTRACT-OTEL: capture the request span's traceparent
+            # here so the worker/dispatcher can resume the same trace instead
+            # of starting an orphaned root.
+            with tracer.start_as_current_span(SPAN_QUEUE_ENQUEUE):
+                await enqueue_job(redis_client, job_id, client_id, time.time(), urgent, otel=inject_traceparent())
             jobs.append(JobCreated(
                 job_id=str(job_id), document_id=str(doc_id), filename=filename,
                 doc_length=len(text), urgent=urgent,

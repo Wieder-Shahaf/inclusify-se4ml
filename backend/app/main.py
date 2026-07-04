@@ -22,6 +22,7 @@ from app.modules.documents import router as documents_router
 from app.modules.forum import router as forum_router
 from app.routers.health import router as health_router
 from app.core.config import settings
+from app.core.telemetry import setup_telemetry
 from app.db.connection import create_pool
 from app.core.redis import init_redis, close_redis
 from app.auth.users import (
@@ -68,6 +69,12 @@ async def _migrate_feedback_table(pool) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage application lifespan - pool creation and cleanup."""
+    # Startup: bootstrap OpenTelemetry (no-op unless OTEL_EXPORTER_OTLP_ENDPOINT
+    # is set — see app/core/telemetry/bootstrap.py). All routes are already
+    # registered by import time (the app.include_router calls above), so
+    # FastAPIInstrumentor sees the full route table here.
+    setup_telemetry("inclusify-backend", app)
+
     # Startup: create asyncpg pool
     try:
         app.state.db_pool = await create_pool()
