@@ -119,6 +119,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The scripted stress runner is invoked as `python …` and imports the
+      # app package; ubuntu-latest ships `python3` but not `python`, so pin the
+      # same 3.11 the other jobs use and guarantee `python`/`pip` are on PATH.
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Create minimal .env for CI
         run: |
           cat > .env <<'EOF'
@@ -160,8 +168,12 @@ jobs:
             done
           '
 
-      - name: Install locust
-        run: pip install locust
+      # The scripted runner (this invocation) never imports locust — that class
+      # only loads under the `locust` CLI. It imports aiohttp/asyncpg/arq and
+      # app.core.config (which reads the .env via python-dotenv). Pin asyncpg/arq
+      # to the versions the running stack uses so the client APIs match.
+      - name: Install stress-test dependencies
+        run: pip install aiohttp asyncpg==0.30.0 arq==0.28.0 pydantic-settings python-dotenv
 
       - name: Run queue stress test
         run: |
