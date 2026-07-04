@@ -35,3 +35,8 @@ The deploy itself (T-D2.2), provisioning (T-D2.1).
 gitleaks secret scan over the full history is a required CI job (tight
 allowlist: only Microsoft's public Azurite dev key); green in CI. The
 domain/HTTPS/scaling observation runs after the Azure completion script.
+
+### Update 2026-07-04 — R6/R9/R10 mapped
+Secret scan (R6 hygiene) done in CI. Key exchange, HTTPS via Caddy at the
+staff FQDN (R10), and the external uptime monitor (R9 — needs a human
+account) all wait on the VM. Checklist in STAFF-CI-RECONCILIATION.md.

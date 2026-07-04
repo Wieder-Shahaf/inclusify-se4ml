@@ -32,3 +32,9 @@ Local stack (T-F1.1), instrumentation (T-F1.2/T-F2.x), the deploy itself (T-D2.2
 The env-swap design is already honored locally (OTEL_EXPORTER_OTLP_ENDPOINT
 is the only knob; unset = disabled). Cloud target selection (Collector on the
 vLLM VM vs Grafana Cloud) decided when the deploy lands.
+
+### Update 2026-07-04 — simpler under the staff-VM model
+The observability compose file can run on the group VM itself (it already
+joins the app network), so the OTLP endpoint env needs no change at all;
+Grafana stays private behind the 22/80/443 firewall (SSH tunnel or a Caddy
+path). Still blocked on the VM.

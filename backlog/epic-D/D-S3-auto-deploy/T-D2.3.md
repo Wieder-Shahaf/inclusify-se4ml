@@ -35,3 +35,8 @@ deploy.yml's deploy job is real: azure/login + containerapp update for
 backend/frontend/worker to the fresh GHCR tag + health smoke. Gated on the
 AZURE_DEPLOY_ENABLED repo variable, which infra/scripts/azure-complete-epic-d.sh
 sets after provisioning the service principal + AZURE_CREDENTIALS secret.
+
+### Update 2026-07-04 — deploy job to be retargeted (R5–R7)
+The build/tag/push half satisfies R3/R4 (latest + SHA tags as of this PR);
+the deploy step will be rewritten from `az containerapp update` to the
+assignment's SSH+compose model when the VM FQDN arrives.
