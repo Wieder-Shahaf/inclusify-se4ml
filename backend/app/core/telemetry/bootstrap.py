@@ -108,6 +108,14 @@ def _instrument_fastapi(app) -> None:
 def _fastapi_instrument(app) -> None:
     from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
     FastAPIInstrumentor.instrument_app(app)
+    # We're called from lifespan startup, and Starlette has ALREADY built and
+    # cached app.middleware_stack on the lifespan __call__ that got us here.
+    # instrument_app only patches build_middleware_stack (it doesn't touch a
+    # live stack), so without this the OTel HTTP middleware never lands in the
+    # running stack — server spans would silently never fire. Nulling the cache
+    # makes the next request rebuild through the patched builder. Harmless if
+    # the stack wasn't built yet (None -> None).
+    app.middleware_stack = None
 
 
 def _instrument_asyncpg() -> None:

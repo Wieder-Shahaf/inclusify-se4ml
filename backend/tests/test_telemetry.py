@@ -103,3 +103,41 @@ def test_conventions_frozen_span_names():
         "ws.push": SPAN_WS_PUSH,
     }
     assert METRIC_PREFIX == "inclusify_"
+
+
+def test_fastapi_instrument_lands_in_already_built_stack():
+    """Regression for the lifespan-ordering trap: setup_telemetry() runs inside
+    lifespan startup, by which point Starlette has ALREADY built+cached
+    app.middleware_stack. instrument_app() only patches build_middleware_stack,
+    so _fastapi_instrument() must invalidate the cached stack or the OTel HTTP
+    middleware silently never fires. In-process + throwaway app + local
+    uninstrument = no global TracerProvider leak into other tests."""
+    from fastapi import FastAPI
+    from opentelemetry.instrumentation.asgi import OpenTelemetryMiddleware
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
+    app = FastAPI()
+
+    @app.get("/")
+    async def _root():
+        return {"ok": True}
+
+    # Mimic Starlette caching the stack on the lifespan __call__ (pre-instrument).
+    app.middleware_stack = app.build_middleware_stack()
+
+    try:
+        telemetry_bootstrap._fastapi_instrument(app)
+
+        # The fix nulls the cache so the next request rebuilds through the patch.
+        assert app.middleware_stack is None
+        rebuilt = app.build_middleware_stack()
+
+        chain, node = [], rebuilt
+        while node is not None and len(chain) < 50:
+            chain.append(type(node).__name__)
+            if isinstance(node, OpenTelemetryMiddleware):
+                break
+            node = getattr(node, "app", None)
+        assert "OpenTelemetryMiddleware" in chain, chain
+    finally:
+        FastAPIInstrumentor.uninstrument_app(app)
