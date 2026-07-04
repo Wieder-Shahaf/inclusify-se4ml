@@ -130,7 +130,9 @@ export default function AnalyzePage() {
     let message = t('errors.generic');
     if (error instanceof Error) {
       const errorText = error.message.toLowerCase();
-      if (errorText.includes('password-protected') || errorText.includes('password')) {
+      if (errorText.includes('analysis_unavailable') || errorText.includes('503')) {
+        message = t('errors.serviceUnavailable');
+      } else if (errorText.includes('password-protected') || errorText.includes('password')) {
         message = t('errors.passwordProtected');
       } else if (errorText.includes('scanned') || errorText.includes('no extractable text')) {
         message = t('errors.scannedPdf');

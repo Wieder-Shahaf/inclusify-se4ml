@@ -295,7 +295,8 @@
       "tooManyPages": "This document exceeds the 50 page limit. Please try a shorter document.",
       "fileTooLarge": "This file exceeds the 50MB limit. Please try a smaller file.",
       "uploadFailed": "Failed to upload file. Please try again.",
-      "scannedPdf": "This document appears to be scanned — its pages are images without selectable text, so the text can't be read. Try a version of the file with selectable text."
+      "scannedPdf": "This document appears to be scanned — its pages are images without selectable text, so the text can't be read. Try a version of the file with selectable text.",
+      "serviceUnavailable": "The analysis model is temporarily unavailable. Please try again in a minute."
     },
     "guestPrompt": {
       "title": "Create an account to save your analysis history",
