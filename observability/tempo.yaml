@@ -7,8 +7,7 @@ distributor:
   receivers:
     otlp:
       protocols:
-        grpc:
-        http:
+        grpc:   # gRPC only — the collector exports to tempo:4317 over gRPC
 
 compactor:
   compaction:
