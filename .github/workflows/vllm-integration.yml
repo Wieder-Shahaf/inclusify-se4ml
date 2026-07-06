@@ -1,5 +1,9 @@
 name: vLLM Integration Tests
 
+# Manual-only: vLLM is VNet-only and the GPU VM is usually deallocated, so a
+# runner can never reach it unattended — the old nightly cron failed every
+# night by design. Run this by hand (with the VM up and reachable) before
+# demos/releases.
 on:
   workflow_dispatch:
     inputs:
@@ -7,9 +11,6 @@ on:
         description: 'vLLM endpoint URL (leave blank to use VLLM_URL secret)'
         required: false
         default: ''
-  schedule:
-    # Nightly at 02:00 UTC
-    - cron: '0 2 * * *'
 
 jobs:
   vllm-integration:
@@ -32,13 +33,13 @@ jobs:
       - name: Resolve vLLM URL
         id: resolve_url
         run: |
-          # Manual trigger can override; otherwise fall back to repo secret
+          # Manual input can override; otherwise fall back to repo secret
           URL="${{ github.event.inputs.vllm_url }}"
           if [ -z "$URL" ]; then
             URL="${{ secrets.VLLM_URL }}"
           fi
-          if [ -z "$URL" ] && [ "${{ github.event_name }}" = "schedule" ]; then
-            echo "ERROR: VLLM_URL secret is not set; scheduled run has no target."
+          if [ -z "$URL" ]; then
+            echo "ERROR: no vLLM target — pass the vllm_url input or set the VLLM_URL secret."
             exit 1
           fi
           echo "vllm_url=$URL" >> "$GITHUB_OUTPUT"
