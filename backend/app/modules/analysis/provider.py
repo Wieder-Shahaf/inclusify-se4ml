@@ -54,6 +54,9 @@ _MOCK_TERMS: list[tuple[str, str, str, str]] = [
     ("sex change", "outdated", "outdated_term", "gender-affirming surgery"),
     ("born a man", "biased", "biased_framing", "assigned male at birth"),
     ("born a woman", "biased", "biased_framing", "assigned female at birth"),
+    # Hebrew counterparts so HE-locale QA has findings too (issues #51/#52).
+    ("העדפה מינית", "outdated", "outdated_term", "נטייה מינית"),
+    ("שינוי מין", "outdated", "outdated_term", "התאמה מגדרית"),
 ]
 
 # Mock harmful phrases for the moderation `classify` seam (T-C2.1) — distinct
@@ -154,6 +157,9 @@ if __name__ == "__main__":
     assert any(i.phrase == "sexual preference" for i in issues), issues
     assert any(i.phrase == "sex change" for i in issues), issues
     assert metrics.llm_calls == len(issues)
+    he_issues, _, _ = _asyncio.run(prov.analyze("הסקר שאל על העדפה מינית של המשתתפים."))
+    assert any(i.phrase == "העדפה מינית" for i in he_issues), he_issues
+    assert all(i.flagged_text == i.phrase for i in he_issues), "offsets drifted"
     assert _asyncio.run(prov.classify("[HARMFUL-FIXTURE]")) == "harmful"
     assert _asyncio.run(prov.classify("have a nice day")) == "ok"
     settings.LLM_PROVIDER = "vllm"
