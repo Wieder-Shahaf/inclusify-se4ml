@@ -64,7 +64,9 @@ RUN npm run build
 # ============================================
 # Stage 4: Runtime - Production optimized (standalone output)
 # ============================================
-FROM node:22-slim AS runtime
+# Alpine base: the standalone output is pure JS (no sharp/native modules),
+# so musl is safe and shaves ~90MB off the slim (Debian) base.
+FROM node:22-alpine AS runtime
 
 WORKDIR /app
 
@@ -73,9 +75,9 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME="0.0.0.0"
 
-# Create non-root user
-RUN groupadd --gid 1001 nextjs \
-    && useradd --uid 1001 --gid 1001 --shell /bin/bash nextjs
+# Create non-root user (BusyBox adduser — not Debian useradd)
+RUN addgroup -g 1001 nextjs \
+    && adduser -u 1001 -G nextjs -s /bin/sh -D nextjs
 
 # Copy public assets (PITFALL #3: must copy explicitly)
 COPY --from=builder /app/public ./public

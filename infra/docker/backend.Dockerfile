@@ -30,6 +30,21 @@ RUN pip install --no-cache-dir --prefix=/install \
     --extra-index-url https://pypi.org/simple \
     -r requirements.txt
 
+# Strip ~630MB of inference-irrelevant weight before the final stages copy
+# /install. Nothing compiles C++ extensions at runtime (torch headers/test
+# binaries are dead weight), bundled test suites are never imported, and
+# bytecode is regenerated once per container into PYTHONPYCACHEPREFIX (set in
+# the final stages). torch_shm_manager stays — torch execs it for shared-memory
+# tensors. The rapidocr chmod moves here from the final stages: chmod-ing a
+# COPY'd layer duplicates it (~33MB per stage); doing it pre-copy is free.
+RUN SP=/install/lib/python3.12/site-packages \
+    && find /install -type d -name __pycache__ -prune -exec rm -rf {} + \
+    && rm -rf $SP/torch/test $SP/torch/include \
+    && find $SP/numpy $SP/scipy $SP/pandas $SP/sympy $SP/transformers \
+       -type d \( -name tests -o -name test \) -prune -exec rm -rf {} + \
+    && find $SP/torch/bin -type f ! -name torch_shm_manager -delete \
+    && chmod -R 777 $SP/rapidocr*/models 2>/dev/null || true
+
 # ============================================
 # Stage 2: Development - Hot-reload enabled
 # ============================================
@@ -39,9 +54,12 @@ FROM python:3.12-slim AS development
 ARG BUILD_TIME
 ARG GIT_COMMIT
 
-# Environment variables
+# Environment variables. Bytecode caches were stripped from site-packages in
+# the builder; PYTHONPYCACHEPREFIX regenerates them once per container into a
+# writable dir (keeps dev hot-reload fast and .pyc out of the bind mount —
+# replaces PYTHONDONTWRITEBYTECODE, which would force a reparse on every reload).
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPYCACHEPREFIX=/tmp/pycache \
     BUILD_TIME=${BUILD_TIME} \
     GIT_COMMIT=${GIT_COMMIT} \
     # Cache directories for Docling/RapidOCR (writable by appuser)
@@ -66,11 +84,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy installed packages from builder
+# Copy installed packages from builder (rapidocr model-dir perms already fixed there)
 COPY --from=builder /install /usr/local
-
-# Fix permissions for RapidOCR model downloads (Docling dependency)
-RUN chmod -R 777 /usr/local/lib/python3.12/site-packages/rapidocr*/models 2>/dev/null || true
 
 # Create non-root user with home directory (needed for Docling cache)
 RUN groupadd --gid 1000 appuser \
@@ -101,9 +116,9 @@ FROM python:3.12-slim AS runtime
 ARG BUILD_TIME
 ARG GIT_COMMIT
 
-# Environment variables
+# Environment variables (PYTHONPYCACHEPREFIX: see development stage note)
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPYCACHEPREFIX=/tmp/pycache \
     BUILD_TIME=${BUILD_TIME} \
     GIT_COMMIT=${GIT_COMMIT}
 
@@ -124,11 +139,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy installed packages from builder
+# Copy installed packages from builder (rapidocr model-dir perms already fixed there)
 COPY --from=builder /install /usr/local
-
-# Fix permissions for RapidOCR model downloads (Docling dependency)
-RUN chmod -R 777 /usr/local/lib/python3.12/site-packages/rapidocr*/models 2>/dev/null || true
 
 # Create non-root user with home directory (needed for Docling cache)
 RUN groupadd --gid 1000 appuser \
