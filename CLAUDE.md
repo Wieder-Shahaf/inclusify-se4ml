@@ -135,7 +135,9 @@ Database (canonical source of truth is `db/schema.sql`, NOT `frontend/prisma/sch
   repo-structure sanity, and a guard that fails if `.env` is committed.
 
 ## Key Conventions
-- Severity grades are always `low` / `medium` / `high`; languages are `he` / `en` / `auto`.
+- Two severity vocabularies: API/UI issues use categories (`outdated` / `biased` /
+  `potentially_offensive` / `factually_incorrect`, see `analysis/router.py::Issue`);
+  the DB stores the mapped grade `low` / `medium` / `high`. Languages are `he` / `en` / `auto`.
 - vLLM is VNet-only; for local dev against the real model, SSH-tunnel:
   `ssh -L 8001:localhost:8001 azureuser@<vm>` (the container reaches it via `host.docker.internal`).
 - Copy `.env.example` → `.env` and fill JWT, Google OAuth, Resend, and `VLLM_URL` before running.

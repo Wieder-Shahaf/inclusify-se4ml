@@ -116,6 +116,11 @@ services:
       # (host.docker.internal reaches the tunnel on the host from inside the container)
       - VLLM_URL=${VLLM_URL:-http://host.docker.internal:8001}
       - VLLM_API_KEY=${VLLM_API_KEY:-}
+      # Analysis provider seam (CONTRACT-AGENT): 'vllm' (default) or 'mock' —
+      # deterministic fixture findings, no GPU/tunnel needed. Used for the
+      # page-QA sweep (#51/#52); MOCK_LLM_DELAY_MS keeps queue timing realistic.
+      - LLM_PROVIDER=${LLM_PROVIDER:-vllm}
+      - MOCK_LLM_DELAY_MS=${MOCK_LLM_DELAY_MS:-0}
       # Blob storage (Azurite locally, Azure Blob in prod)
       - AZURE_STORAGE_CONNECTION_STRING=${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}
       - AZURE_STORAGE_CONTAINER=${AZURE_STORAGE_CONTAINER:-texts}

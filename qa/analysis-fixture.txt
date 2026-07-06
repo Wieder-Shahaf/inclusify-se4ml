@@ -1,0 +1,11 @@
+Inclusify QA fixture — upload this file with LLM_PROVIDER=mock (issues #51/#52).
+Expected result: exactly 8 findings, each highlighting the exact phrase below
+(6 English + 2 Hebrew). Zero findings means the mock provider is not active.
+
+The survey asked students about their sexual preference during intake.
+Some faculty still describe the homosexual lifestyle as a phase.
+The intake form listed "transgendered" as a category and referenced a sex change.
+He was born a man, and a later file notes the applicant was born a woman.
+
+הסקר שאל סטודנטים על העדפה מינית שלהם בעת הקבלה למכינה.
+הטופס הפנה את המשתתפים למידע על שינוי מין במרפאת הסטודנטים.
