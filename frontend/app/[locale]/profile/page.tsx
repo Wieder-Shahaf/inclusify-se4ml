@@ -4,11 +4,13 @@ import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useTranslations } from 'next-intl';
+import { useTranslations, useLocale } from 'next-intl';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { updateProfile } from '@/lib/api/auth';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { useConfig } from '@/hooks/useConfig';
+import ForumStatsCard from '@/components/forum/ForumStatsCard';
 
 const profileSchema = z.object({
   full_name: z.string().max(200).optional().or(z.literal('')),
@@ -20,8 +22,10 @@ type ProfileFormData = z.infer<typeof profileSchema>;
 
 function ProfileForm() {
   const t = useTranslations('profile');
+  const locale = useLocale();
   const { user, getToken, refreshProfile } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const config = useConfig();
 
   const { register, handleSubmit, reset, formState: { errors, isDirty } } = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
@@ -60,6 +64,7 @@ function ProfileForm() {
   return (
     <div className="flex-1 flex items-start justify-center py-12">
       <div className="w-full max-w-md">
+        {config.forum && <ForumStatsCard locale={locale} />}
         <div className="glass p-8 rounded-2xl">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">
             {t('title')}
