@@ -7,6 +7,16 @@ set -euo pipefail
 
 fail() { echo "SMOKE FAIL: $1" >&2; exit 1; }
 
+# #51 QA sweep: inclusify_queue_depth sums independent per-process counters
+# (backend enqueues, worker dispatches) that reset to 0 on restart, so it can
+# legitimately go negative — see the KNOWN ISSUE comment in
+# backend/app/core/telemetry/queue_metrics.py. Mitigated on the dashboard
+# panel rather than in code; guard against that clamp regressing. This check
+# needs no running stack, so it runs first and fails fast.
+SCALABILITY_DASHBOARD="$(dirname "$0")/grafana/dashboards/scalability.json"
+grep -q '"expr": "clamp_min(sum(inclusify_queue_depth), 0)"' "$SCALABILITY_DASHBOARD" \
+  || fail "Scalability dashboard's Queue depth panel must clamp inclusify_queue_depth at 0 ($SCALABILITY_DASHBOARD)"
+
 TRACE_ID=$(openssl rand -hex 16)
 SPAN_ID=$(openssl rand -hex 8)
 NOW_NS=$(( $(date +%s) * 1000000000 ))

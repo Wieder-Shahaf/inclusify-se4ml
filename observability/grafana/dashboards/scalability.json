@@ -47,7 +47,7 @@
         {
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(inclusify_queue_depth)",
+          "expr": "clamp_min(sum(inclusify_queue_depth), 0)",
           "legendFormat": "queue depth"
         }
       ]

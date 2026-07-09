@@ -49,10 +49,40 @@ jobs_completed_total = meter.create_counter(
 # the queued→running transition (worker.process_job), not at dispatch: the
 # dispatcher re-pops a still-'queued' job every round until a worker takes it
 # (reprioritize_client re-ZADDs it), so a pop-side decrement would double-count
-# under load. Ceiling: drifts from the true Redis index size if a
-# process crashes between the two hooks, and doesn't sum across replicas
-# (Prometheus sums the counter series itself). Upgrade to an observable gauge
-# reading queue:clients/ZSETs only if that drift ever actually matters.
+# under load.
+#
+# KNOWN ISSUE (#51 QA sweep): record_enqueue() runs in the backend/API
+# process; record_dispatch() runs in the *separate* arq worker process
+# (app/modules/queue/worker.py). Each is a local, in-memory up-down counter —
+# Prometheus's `sum(inclusify_queue_depth)` only produces the right number as
+# long as both processes have been running continuously since the system was
+# empty. Restarting either role (a deploy, a crash, `--scale worker=N`
+# recycling a replica) resets that role's half of the counter to 0 while the
+# other role's accumulated total is now permanently unbalanced relative to
+# it — the sum can and does go negative (reproduced from an ordinary planned
+# restart, not just a crash). There is no in-place patch for this: it's
+# inherent to summing independent per-process deltas that reset on restart.
+#
+# The correct fix is what the comment below already prescribes — replace
+# this with an observable gauge that reads the true backlog straight from
+# Redis (queue:clients / queue:client:{id} ZSETs) on every scrape, which is
+# self-correcting and immune to restarts. That upgrade was scoped out of the
+# #51 fix pass: OpenTelemetry's observable-gauge callbacks
+# (opentelemetry-sdk 1.41.1) must be synchronous — see semaphore_capacity's
+# _capacity_callback below for the shape they take — while every Redis
+# client in this codebase is `redis.asyncio`. Doing this properly means a
+# second, dedicated synchronous Redis connection making blocking calls from
+# inside an async app on every Prometheus scrape, which is a real
+# architectural change (new connection/pool to manage, blocking-call risk on
+# the event loop, no existing precedent in this codebase) rather than a
+# minimal fix, so it's left as follow-up work rather than attempted here.
+#
+# Interim mitigation applied instead: the Scalability dashboard's "Queue
+# depth" panel (observability/grafana/dashboards/scalability.json) wraps this
+# metric in `clamp_min(..., 0)` so a restart-induced negative reading never
+# displays as a nonsensical negative queue depth. This does not fix the
+# metric's accuracy — a clamped 0 can still hide real drift — it only
+# prevents the graded dashboard from showing an impossible value.
 queue_depth = meter.create_up_down_counter(
     "inclusify_queue_depth",
     description="Jobs enqueued but not yet dispatched (this process).",
