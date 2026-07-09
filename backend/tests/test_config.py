@@ -8,7 +8,7 @@ from app.core.config import settings
 async def test_config_returns_default_flags(test_client):
     resp = await test_client.get("/api/v1/config")
     assert resp.status_code == 200
-    assert resp.json() == {"queue": True, "forum": False}
+    assert resp.json() == {"queue": True, "forum": True}
 
 
 @pytest.mark.asyncio

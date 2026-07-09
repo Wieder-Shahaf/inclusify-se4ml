@@ -35,12 +35,10 @@ class Settings(BaseSettings):
     )
 
     # Feature flags (NFR-X9): gate P2-only features in both API and UI via the
-    # single GET /api/v1/config capability check. FEATURE_QUEUE defaults True
-    # because the queue is already live on main — defaulting it off would be a
-    # silent behavior change for every existing env. FEATURE_FORUM defaults
-    # False — the forum doesn't exist yet.
+    # single GET /api/v1/config capability check. Both default True — queue
+    # and forum are both fully built and live on main (PRs #31-#35).
     FEATURE_QUEUE: bool = True
-    FEATURE_FORUM: bool = False
+    FEATURE_FORUM: bool = True
 
     # Forum anti-spam (FR-C8, AC-C4): per-user rate cap, cross-scope burst guard,
     # and media size cap — see app/modules/forum/antispam.py (T-C2.3).
