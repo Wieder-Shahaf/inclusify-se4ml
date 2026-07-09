@@ -103,3 +103,41 @@ describe('AnalyzePage — LLM-down banner (D-02)', () => {
     expect(screen.queryByText(/Analysis service is temporarily unavailable/i)).toBeNull();
   });
 });
+
+/**
+ * Reproduces the exact `confidenceFiltered` expression from analyze/page.tsx
+ * (bug #51): it previously read `conf >= 0.30 && conf <= 0.85`, which threw
+ * away every finding whose confidence was above 0.85 — including every mock
+ * finding, since MockLLMProvider always sets confidence=1.0. That silently
+ * turned a real 8-issue backend result into "0 findings" in the UI, on top
+ * of the unrelated (but also real) "AI model offline" banner bug.
+ */
+function confidenceFiltered(results: Array<{ confidence: number | null }>) {
+  return results.filter((r) => {
+    const conf = r.confidence;
+    if (conf == null) return true;
+    return conf >= 0.30;
+  });
+}
+
+describe('AnalyzePage — confidenceFiltered band (regression #51)', () => {
+  it('keeps mock-provider findings (confidence=1.0) instead of silently dropping them', () => {
+    const results = [{ confidence: 1.0 }, { confidence: 1.0 }];
+    expect(confidenceFiltered(results)).toHaveLength(2);
+  });
+
+  it('keeps findings with no confidence score at all', () => {
+    const results = [{ confidence: null }];
+    expect(confidenceFiltered(results)).toHaveLength(1);
+  });
+
+  it('keeps a full 8-finding mock result set (qa/analysis-fixture.txt shape)', () => {
+    const results = Array.from({ length: 8 }, () => ({ confidence: 1.0 }));
+    expect(confidenceFiltered(results)).toHaveLength(8);
+  });
+
+  it('still drops genuinely low-confidence findings (<0.30)', () => {
+    const results = [{ confidence: 0.1 }, { confidence: 0.5 }];
+    expect(confidenceFiltered(results)).toHaveLength(1);
+  });
+});

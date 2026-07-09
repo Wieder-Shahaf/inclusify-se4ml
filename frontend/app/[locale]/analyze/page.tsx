@@ -464,10 +464,14 @@ export default function AnalyzePage() {
         result.phrase.toLowerCase().includes(a.label.toLowerCase()),
     ))?.confidence;
 
+  // Hide only findings the provider itself was unsure about; never hide a
+  // finding just because it's *confident* (mock's fixed 1.0, or a strong
+  // vLLM call) — an upper bound here previously discarded every mock/high-
+  // confidence finding, showing "0 findings" despite a full backend result.
   const confidenceFiltered = analysis.results.filter(r => {
     const conf = getResultConfidence(r);
     if (conf == null) return true;
-    return conf >= 0.30 && conf <= 0.85;
+    return conf >= 0.30;
   });
 
   const filteredCounts: Record<Severity, number> = {

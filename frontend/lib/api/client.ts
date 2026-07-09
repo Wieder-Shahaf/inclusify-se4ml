@@ -131,7 +131,11 @@ function transformResponse(response: BackendAnalysisResponse, inputText: string)
     factually_incorrect: 0,
   };
 
-  for (const issue of response.issues_found.filter(i => i.confidence != null && i.confidence > 0)) {
+  // No confidence filter here: the backend already guarantees confidence>0
+  // when set (HybridDetector drops null/zero-confidence issues server-side;
+  // MockLLM always sets 1.0), and downstream UI treats a missing confidence
+  // as "keep" — filtering it out here would silently drop valid findings.
+  for (const issue of response.issues_found) {
     const severity = mapSeverity(issue.severity || issue.type);
     // phrase: use the specific flagged phrase from the LLM; fall back to the
     // text slice (start/end), then flagged_text only as a last resort since

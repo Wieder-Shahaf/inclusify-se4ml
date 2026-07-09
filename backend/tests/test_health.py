@@ -2,6 +2,36 @@ import pytest
 
 
 @pytest.mark.asyncio
+async def test_model_health_reports_available_when_provider_is_mock(test_client, monkeypatch):
+    """Bug #51: with LLM_PROVIDER=mock, /api/v1/health/model must report the
+    model as available without probing VLLM_URL — mock analysis works fully
+    offline, so pinging a real (usually unset/unreachable) vLLM endpoint
+    produced a false "AI model offline" banner in the UI.
+    """
+    from app.core.config import settings
+    import httpx
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "mock")
+
+    # Only fail on the vLLM probe itself — httpx.AsyncClient.get is also the
+    # method the ASGI test_client fixture uses to make *this* request, so a
+    # blanket patch would break the test client along with the real target.
+    original_get = httpx.AsyncClient.get
+
+    async def _fail_if_vllm_probed(self, url, *args, **kwargs):
+        if "/v1/models" in str(url):
+            raise AssertionError("model_health_check must not probe vLLM when LLM_PROVIDER=mock")
+        return await original_get(self, url, *args, **kwargs)
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", _fail_if_vllm_probed)
+
+    response = await test_client.get("/api/v1/health/model")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "available"
+
+
+@pytest.mark.asyncio
 async def test_health_returns_200_with_db_connected(test_client):
     """Health endpoint returns 200 when DB is reachable"""
     response = await test_client.get("/health")

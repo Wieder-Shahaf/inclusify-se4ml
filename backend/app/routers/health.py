@@ -102,6 +102,21 @@ async def model_health_check():
     from app.modules.analysis.circuit_breaker import vllm_breaker
     from app.core.config import settings
 
+    # MockLLM (LLM_PROVIDER=mock, local dev / #51-#52 QA sweep) never calls
+    # vLLM, so there is nothing to probe — report it as the available model
+    # instead of pinging VLLM_URL (which is typically unset/unreachable here
+    # and would otherwise show a false "model offline" banner).
+    if (settings.LLM_PROVIDER or "vllm").lower() == "mock":
+        return JSONResponse(
+            content={
+                "status": "available",
+                "model": "mock",
+                "response_time_ms": 0,
+                "circuit_breaker": "closed",
+            },
+            status_code=200,
+        )
+
     raw_state = vllm_breaker.current_state
     cb_state: str = raw_state.name if hasattr(raw_state, 'name') else str(raw_state)
 
