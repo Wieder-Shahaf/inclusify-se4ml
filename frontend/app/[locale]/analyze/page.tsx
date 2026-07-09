@@ -21,7 +21,7 @@ import { useLiveAnnouncer } from '@/contexts/LiveAnnouncerContext';
 import { useKeyboardNavigation } from '@/hooks/useKeyboardNavigation';
 import {
   RotateCcw, FileText, ChevronLeft, ChevronRight, Scan, BarChart3, ShieldCheck,
-  Lock, Mail, Download, AlertCircle, CheckCircle2, Filter, Type,
+  Lock, Mail, Download, AlertCircle, CheckCircle2, Filter, Type, Languages,
 } from 'lucide-react';
 import PrivateModeToggle from '@/components/PrivateModeToggle';
 import ContactModal from '@/components/ContactModal';
@@ -98,6 +98,11 @@ export default function AnalyzePage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [processingStage, setProcessingStage] = useState<'uploading' | 'parsing' | 'analyzing' | 'generating' | 'complete'>('uploading');
   const [privateMode, setPrivateMode] = useState(false);
+  // Analysis language sent to the backend — independent of the site's UI
+  // locale (#51 QA sweep: previously hardcoded to `locale`, so a Hebrew-UI
+  // user could never analyze English text as English, and "auto" was
+  // unreachable from the UI despite the backend fully supporting it).
+  const [analysisLanguage, setAnalysisLanguage] = useState<'auto' | 'en' | 'he'>('auto');
   const [contactOpen, setContactOpen] = useState(false);
   // Document viewer state
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
@@ -196,7 +201,7 @@ export default function AnalyzePage() {
       setProcessingStage('analyzing');
 
       const result = await analyzeText(uploadResult.text, {
-        language: locale as 'en' | 'he' | 'auto',
+        language: analysisLanguage,
         privateMode,
         useAuth: true,
         signal: controller.signal,
@@ -227,7 +232,7 @@ export default function AnalyzePage() {
       console.error('Analysis failed:', error);
       handleApiError(error);
     }
-  }, [locale, t, handleApiError, privateMode, announce, finishAnalysis]);
+  }, [analysisLanguage, t, handleApiError, privateMode, announce, finishAnalysis]);
 
   // Direct text input: feeds the same analysis pipeline but skips the
   // upload/extraction step entirely — the raw text goes straight to /analyze.
@@ -249,7 +254,7 @@ export default function AnalyzePage() {
 
     try {
       const result = await analyzeText(text, {
-        language: locale as 'en' | 'he' | 'auto',
+        language: analysisLanguage,
         privateMode,
         useAuth: true,
         signal: controller.signal,
@@ -269,7 +274,7 @@ export default function AnalyzePage() {
       console.error('Analysis failed:', error);
       handleApiError(error);
     }
-  }, [pastedText, locale, t, handleApiError, privateMode, announce, finishAnalysis]);
+  }, [pastedText, analysisLanguage, t, handleApiError, privateMode, announce, finishAnalysis]);
 
   // Warn before leaving while an analysis is running, and intercept in-app
   // link navigation so we can cancel the job gracefully before leaving.
@@ -601,6 +606,36 @@ export default function AnalyzePage() {
 
               <div className="mb-4 flex justify-center">
                 <PrivateModeToggle checked={privateMode} onCheckedChange={setPrivateMode} />
+              </div>
+
+              {/* Analysis language — independent of the site's UI locale (#51) */}
+              <div className="mb-4 flex flex-col items-center gap-1.5">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <Languages className="w-3.5 h-3.5" />
+                  {t('languageSelector.label')}
+                </span>
+                <div
+                  className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 p-1 bg-white/60 dark:bg-slate-900/60"
+                  role="tablist"
+                  aria-label={t('languageSelector.label')}
+                >
+                  {(['auto', 'en', 'he'] as const).map((lang) => (
+                    <button
+                      key={lang}
+                      role="tab"
+                      aria-selected={analysisLanguage === lang}
+                      onClick={() => setAnalysisLanguage(lang)}
+                      className={cn(
+                        'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
+                        analysisLanguage === lang
+                          ? 'bg-pride-purple text-white shadow-sm'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200',
+                      )}
+                    >
+                      {t(`languageSelector.${lang}`)}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Input mode: upload a document or paste raw text */}

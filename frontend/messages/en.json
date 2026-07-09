@@ -316,6 +316,12 @@
     },
     "inputTabUpload": "Upload a file",
     "inputTabPaste": "Paste text",
+    "languageSelector": {
+      "label": "Analysis language",
+      "auto": "Auto-detect",
+      "en": "English",
+      "he": "Hebrew"
+    },
     "pasteTitle": "Paste Your Text",
     "pasteDesc": "Paste academic text below to analyze it directly — no file needed",
     "pastedTextName": "Pasted text",

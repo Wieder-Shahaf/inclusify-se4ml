@@ -316,6 +316,12 @@
     },
     "inputTabUpload": "העלאת קובץ",
     "inputTabPaste": "הדבקת טקסט",
+    "languageSelector": {
+      "label": "שפת הניתוח",
+      "auto": "זיהוי אוטומטי",
+      "en": "אנגלית",
+      "he": "עברית"
+    },
     "pasteTitle": "הדביקו את הטקסט שלכם",
     "pasteDesc": "הדביקו טקסט אקדמי לניתוח ישיר — ללא צורך בקובץ",
     "pastedTextName": "טקסט מודבק",

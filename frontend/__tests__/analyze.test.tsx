@@ -1,5 +1,5 @@
-import React from 'react';
-import { render, screen } from '@testing-library/react';
+import React, { useState } from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import HealthWarningBanner from '@/components/HealthWarningBanner';
 
 // Mock next/link
@@ -139,5 +139,53 @@ describe('AnalyzePage — confidenceFiltered band (regression #51)', () => {
   it('still drops genuinely low-confidence findings (<0.30)', () => {
     const results = [{ confidence: 0.1 }, { confidence: 0.5 }];
     expect(confidenceFiltered(results)).toHaveLength(1);
+  });
+});
+
+/**
+ * Regression for #51: the `language` sent to /analyze was hardcoded to the
+ * site's UI locale (en/he) — "auto" was never reachable from any control,
+ * even though the backend fully supports it. This harness reproduces the
+ * segmented language-selector control now on the analyze page (defaults to
+ * "auto", independent of the site locale).
+ */
+function LanguageSelectorHarness() {
+  const [analysisLanguage, setAnalysisLanguage] = useState<'auto' | 'en' | 'he'>('auto');
+  const labels = { auto: 'Auto-detect', en: 'English', he: 'Hebrew' };
+  return (
+    <div role="tablist" aria-label="Analysis language">
+      {(['auto', 'en', 'he'] as const).map((lang) => (
+        <button
+          key={lang}
+          role="tab"
+          aria-selected={analysisLanguage === lang}
+          onClick={() => setAnalysisLanguage(lang)}
+        >
+          {labels[lang]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+describe('AnalyzePage — analysis language selector (regression #51)', () => {
+  it('defaults to "auto", not the site UI locale', () => {
+    render(<LanguageSelectorHarness />);
+    expect(screen.getByRole('tab', { name: 'Auto-detect' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'English' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: 'Hebrew' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('lets the user pick English independently of the site locale', () => {
+    render(<LanguageSelectorHarness />);
+    fireEvent.click(screen.getByRole('tab', { name: 'English' }));
+    expect(screen.getByRole('tab', { name: 'English' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Auto-detect' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('lets the user pick Hebrew independently of the site locale', () => {
+    render(<LanguageSelectorHarness />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Hebrew' }));
+    expect(screen.getByRole('tab', { name: 'Hebrew' })).toHaveAttribute('aria-selected', 'true');
   });
 });
