@@ -10,6 +10,7 @@ import {
 } from '@/lib/api/client';
 import { useConfig } from '@/hooks/useConfig';
 import ForumStatsCard from '@/components/forum/ForumStatsCard';
+import MultiFileUpload from '@/components/dashboard/MultiFileUpload';
 import { FileText, Clock, FolderOpen, Loader2 } from 'lucide-react';
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -188,6 +189,7 @@ export default function DashboardPage() {
       </div>
 
       {config.forum && <ForumStatsCard locale={locale} />}
+      {config.queue && <MultiFileUpload locale={locale} />}
 
       {documents.length === 0 ? (
         <EmptyState locale={locale} />

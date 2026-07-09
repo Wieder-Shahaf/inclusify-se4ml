@@ -500,6 +500,47 @@ export async function getMyDocuments(): Promise<MyDocumentsResponse> {
   return response.json();
 }
 
+// ── Multi-document queue upload (T-B4.1, flag-gated on config.queue) ───────
+
+export interface JobCreated {
+  job_id: string;
+  document_id: string;
+  filename: string;
+  doc_length: number;
+  urgent: boolean;
+}
+
+export interface BatchUploadResponse {
+  count: number;
+  jobs: JobCreated[];
+}
+
+// One `urgent` flag applies to the whole batch — matches the backend
+// contract (POST /upload/batch takes a single `urgent: bool` form field,
+// not a per-file list), not a per-document toggle.
+export async function uploadBatch(
+  files: File[],
+  options?: { clientId?: string; urgent?: boolean; signal?: AbortSignal },
+): Promise<BatchUploadResponse> {
+  const formData = new FormData();
+  for (const file of files) formData.append('files', file);
+  formData.append('client_id', options?.clientId ?? 'anonymous');
+  formData.append('urgent', String(options?.urgent ?? false));
+
+  const response = await fetchWithAuth(`${API_BASE_URL}/api/v1/ingestion/upload/batch`, {
+    method: 'POST',
+    body: formData,
+    signal: options?.signal,
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Batch upload failed: ${response.status} - ${errorText}`);
+  }
+
+  return response.json();
+}
+
 export interface FeedbackPayload {
   vote: 'up' | 'down';
   flaggedText: string;

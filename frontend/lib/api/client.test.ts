@@ -1,4 +1,4 @@
-import { analyzeText } from './client';
+import { analyzeText, uploadBatch } from './client';
 
 /**
  * Bug #51: mock-provider findings (confidence always 1.0) and any legitimate
@@ -88,5 +88,72 @@ describe('analyzeText — confidence handling (regression #51)', () => {
     const result = await analyzeText(text);
 
     expect(result.annotations).toHaveLength(8);
+  });
+});
+
+/**
+ * #51 QA sweep: the backend's POST /upload/batch (N files -> N queued jobs,
+ * +urgent) worked correctly but had no frontend caller at all. These cover
+ * the new uploadBatch() client function's request shape and error handling.
+ */
+describe('uploadBatch (dashboard multi-upload, #51)', () => {
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('sends all files plus client_id and urgent as multipart form fields', async () => {
+    let capturedBody: FormData | undefined;
+    global.fetch = jest.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      capturedBody = init?.body as FormData;
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          count: 2,
+          jobs: [
+            { job_id: '1', document_id: 'd1', filename: 'a.txt', doc_length: 10, urgent: true },
+            { job_id: '2', document_id: 'd2', filename: 'b.pdf', doc_length: 20, urgent: true },
+          ],
+        }),
+      });
+    }) as unknown as typeof fetch;
+
+    const fileA = new File(['hello'], 'a.txt', { type: 'text/plain' });
+    const fileB = new File(['world'], 'b.pdf', { type: 'application/pdf' });
+
+    const result = await uploadBatch([fileA, fileB], { clientId: 'user-123', urgent: true });
+
+    expect(result.count).toBe(2);
+    expect(result.jobs).toHaveLength(2);
+    expect(capturedBody).toBeInstanceOf(FormData);
+    expect(capturedBody!.getAll('files')).toHaveLength(2);
+    expect(capturedBody!.get('client_id')).toBe('user-123');
+    expect(capturedBody!.get('urgent')).toBe('true');
+  });
+
+  it('defaults client_id to "anonymous" and urgent to false when not provided', async () => {
+    let capturedBody: FormData | undefined;
+    global.fetch = jest.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      capturedBody = init?.body as FormData;
+      return Promise.resolve({ ok: true, json: async () => ({ count: 1, jobs: [] }) });
+    }) as unknown as typeof fetch;
+
+    await uploadBatch([new File(['x'], 'x.txt', { type: 'text/plain' })]);
+
+    expect(capturedBody!.get('client_id')).toBe('anonymous');
+    expect(capturedBody!.get('urgent')).toBe('false');
+  });
+
+  it('throws a clear error when the batch request fails (e.g. one invalid file)', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      text: async () => 'Unsupported file format: bad.exe',
+    }) as unknown as typeof fetch;
+
+    await expect(
+      uploadBatch([new File(['x'], 'bad.exe')])
+    ).rejects.toThrow(/Batch upload failed: 400/);
   });
 });
