@@ -166,6 +166,11 @@ services:
     image: inclusify-backend:${BUILD_TARGET:-development}
     build: *backend_build
     command: arq app.modules.queue.worker.WorkerSettings
+    # arq gives up on redis/postgres after ~5s of retries and exits (no
+    # in-process degraded mode like backend's lifespan has) — without a
+    # restart policy a slow-starting dependency kills the queue processor
+    # permanently instead of just delaying it. Matches docker-compose.vm.yml.
+    restart: unless-stopped
     environment: *backend_env
     volumes:
       - ./backend:/app:cached
