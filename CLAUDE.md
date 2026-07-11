@@ -53,7 +53,7 @@ downloadable reports. Everything below documents this baseline you build *on top
 - Auth: FastAPI Users (JWT + Google OAuth), Redis for refresh-token storage
 - Database: PostgreSQL 16 via asyncpg (app data) **and** SQLAlchemy (auth tables only)
 - ML Model: Qwen2.5-3B-Instruct, QLoRA fine-tuned; adapters in `ml/adapters/`
-- Inference: vLLM on an Azure GPU VM, called over HTTP (`VLLM_URL`)
+- Inference: vLLM over HTTP (`VLLM_URL`) — the deployed env uses a serverless **Modal** vLLM (Qwen2.5-3B + the inclusify LoRA, scales to zero); a self-hosted GPU VM also works. Any OpenAI-compatible vLLM.
 - Document parsing: Docling (+ Tesseract OCR for scanned PDFs)
 - Storage: Azure Blob (Azurite emulator locally)
 - Infrastructure: Microsoft Azure, Docker multi-stage builds, GitHub Actions
@@ -138,8 +138,11 @@ Database (canonical source of truth is `db/schema.sql`, NOT `frontend/prisma/sch
 - Two severity vocabularies: API/UI issues use categories (`outdated` / `biased` /
   `potentially_offensive` / `factually_incorrect`, see `analysis/router.py::Issue`);
   the DB stores the mapped grade `low` / `medium` / `high`. Languages are `he` / `en` / `auto`.
-- vLLM is VNet-only; for local dev against the real model, SSH-tunnel:
-  `ssh -L 8001:localhost:8001 azureuser@<vm>` (the container reaches it via `host.docker.internal`).
+- vLLM access depends on the endpoint: the deployed **Modal** endpoint is public
+  HTTPS + Bearer (`VLLM_API_KEY`) and needs `follow_redirects=True` on the client
+  (Modal 303s to a polling URL during cold start); a self-hosted VNet-only GPU VM
+  instead needs an SSH tunnel (`ssh -L 8001:localhost:8001 azureuser@<vm>`, reached
+  via `host.docker.internal`). Serverless scale-to-zero is gated by `MODEL_SCALE_TO_ZERO`.
 - Copy `.env.example` → `.env` and fill JWT, Google OAuth, Resend, and `VLLM_URL` before running.
 
 ## Deadlines
