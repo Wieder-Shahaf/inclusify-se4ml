@@ -203,8 +203,10 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
     allow_credentials=True,
-    # Exactly the verbs the routers use (no PUT route exists) — no "*".
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    # Exactly the verbs the routers use — no "*". PUT is used by the forum
+    # reactions endpoint (PUT /forum/reactions/{type}/{id}); without it the
+    # cross-origin preflight for like/dislike fails with "Disallowed CORS method".
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     # Exactly what lib/api/client.ts sends — no "*". Content-Type is also
     # CORS-safelisted by default, listed here for clarity.
     allow_headers=["Authorization", "Content-Type"],
