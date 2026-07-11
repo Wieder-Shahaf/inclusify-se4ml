@@ -12,10 +12,6 @@ concurrency:
 env:
   # Images go to GHCR (free on this private repo; no ACR). Owner must be lowercase.
   IMAGE_PREFIX: ghcr.io/wieder-shahaf
-  RESOURCE_GROUP: Group07
-  BACKEND_APP: inclusify-backend
-  FRONTEND_APP: inclusify-frontend
-  BACKEND_URL: https://inclusify-backend.ashyriver-56608625.eastus.azurecontainerapps.io
 
 jobs:
   build-and-push:
@@ -51,27 +47,13 @@ jobs:
             ${{ env.IMAGE_PREFIX }}/inclusify-backend:${{ steps.tag.outputs.tag }}
             ${{ env.IMAGE_PREFIX }}/inclusify-backend:latest
 
-      - name: Build and push frontend
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: infra/docker/frontend.Dockerfile
-          target: runtime
-          push: true
-          tags: |
-            ${{ env.IMAGE_PREFIX }}/inclusify-frontend:${{ steps.tag.outputs.tag }}
-            ${{ env.IMAGE_PREFIX }}/inclusify-frontend:latest
-          build-args: |
-            NEXT_PUBLIC_API_URL=${{ env.BACKEND_URL }}
-
       # The course VM serves frontend + backend SAME-ORIGIN behind caddy→nginx,
-      # so its browser bundle must call the FQDN — not the Container-Apps backend
-      # URL baked above. NEXT_PUBLIC_* is inlined at build time (runtime env can't
-      # change it), so the VM needs its own image: same Dockerfile, FQDN baked,
-      # pushed under the `-vm` tag that docker-compose.vm.yml pulls. Gated on the
-      # same VM_DEPLOY_ENABLED var as deploy-vm; SSH_HOST is the FQDN (R7).
-      - name: Build and push frontend (course VM — same-origin edge)
-        if: ${{ vars.VM_DEPLOY_ENABLED == 'true' }}
+      # so the browser bundle must call the FQDN. NEXT_PUBLIC_* is inlined at
+      # build time (runtime env can't change it), so the image bakes the FQDN and
+      # is pushed under the `-vm` tag that docker-compose.vm.yml pulls. SSH_HOST
+      # is the deploy FQDN (R7). This is the only frontend image now that the app
+      # deploys solely to the VM (the Container Apps target was removed).
+      - name: Build and push frontend (same-origin edge, course VM)
         uses: docker/build-push-action@v5
         with:
           context: .
@@ -83,42 +65,6 @@ jobs:
             ${{ env.IMAGE_PREFIX }}/inclusify-frontend:latest-vm
           build-args: |
             NEXT_PUBLIC_API_URL=https://${{ vars.SSH_HOST }}
-
-  # Auto-deploy on green (T-D2.3, AC-D1/AC-D4). Gated on a repo variable so the
-  # workflow stays green until infra/scripts/azure-complete-epic-d.sh has
-  # provisioned the service principal + AZURE_CREDENTIALS secret.
-  deploy:
-    name: Deploy to Azure Container Apps
-    needs: build-and-push
-    if: ${{ vars.AZURE_DEPLOY_ENABLED == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Azure login
-        uses: azure/login@v2
-        with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
-
-      - name: Update Container Apps to the new images
-        run: |
-          TAG='${{ needs.build-and-push.outputs.image_tag }}'
-          az containerapp update -g '${{ env.RESOURCE_GROUP }}' -n '${{ env.BACKEND_APP }}' \
-            --image "${{ env.IMAGE_PREFIX }}/inclusify-backend:${TAG}"
-          az containerapp update -g '${{ env.RESOURCE_GROUP }}' -n '${{ env.FRONTEND_APP }}' \
-            --image "${{ env.IMAGE_PREFIX }}/inclusify-frontend:${TAG}"
-          # inclusify-worker is guaranteed to exist: azure-complete-epic-d.sh
-          # creates it (step 4) before it sets AZURE_DEPLOY_ENABLED (step 5), the
-          # var this job is gated on — so no || true guard is needed here.
-          az containerapp update -g '${{ env.RESOURCE_GROUP }}' -n inclusify-worker \
-            --image "${{ env.IMAGE_PREFIX }}/inclusify-backend:${TAG}"
-
-      - name: Smoke the deployed backend
-        run: |
-          for i in $(seq 1 20); do
-            CODE=$(curl -s -o /dev/null -w '%{http_code}' '${{ env.BACKEND_URL }}/health' || true)
-            [ "$CODE" = "200" ] && echo "backend healthy" && exit 0
-            sleep 15
-          done
-          echo "backend did not become healthy after deploy" && exit 1
 
   # Course-VM deploy (staff assignment R5–R7): SSH in, VM pulls from GHCR and
   # restarts via compose — the VM never builds. Gated on the VM_DEPLOY_ENABLED
