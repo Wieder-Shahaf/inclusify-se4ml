@@ -57,6 +57,12 @@ services:
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
       - FRONTEND_URL=https://${FQDN:?set in the VM .env}
       - RESEND_API_KEY=${RESEND_API_KEY:-}
+      # Contact form → SMTP (Gmail); goes to CONTACT_RECIPIENT (or the SMTP user).
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - CONTACT_RECIPIENT=${CONTACT_RECIPIENT:-}
       - ALLOWED_ORIGINS=https://${FQDN}
       - VLLM_URL=${VLLM_URL:-}
       - VLLM_API_KEY=${VLLM_API_KEY:-}
