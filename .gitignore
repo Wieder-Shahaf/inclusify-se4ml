@@ -57,3 +57,11 @@ Project Submmisions and Instractions Files/
 docs/DELIVERABLES.md
 docs/poster-testing.html
 infra/scripts/azure-idle-postgres.sh
+
+public_key_ssh.txt
+
+# Azurite storage emulator runtime files (created by `docker compose up` locally)
+AzuriteConfig
+__azurite_db_*.json
+__blobstorage__/
+__queuestorage__/
