@@ -32,6 +32,33 @@ async def test_model_health_reports_available_when_provider_is_mock(test_client,
 
 
 @pytest.mark.asyncio
+async def test_model_health_infers_from_breaker_when_scale_to_zero(test_client, monkeypatch):
+    """Cost guardrail: with a serverless (Modal) vLLM that scales the GPU to zero,
+    /api/v1/health/model must NOT poll /v1/models (the analyze page hits it every
+    30s — polling would pin the GPU warm 24/7). With MODEL_SCALE_TO_ZERO=True it
+    reports availability inferred from the circuit breaker instead.
+    """
+    from app.core.config import settings
+    import httpx
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "vllm")
+    monkeypatch.setattr(settings, "MODEL_SCALE_TO_ZERO", True)
+
+    original_get = httpx.AsyncClient.get
+
+    async def _fail_if_vllm_probed(self, url, *args, **kwargs):
+        if "/v1/models" in str(url):
+            raise AssertionError("must not probe vLLM when MODEL_SCALE_TO_ZERO=True")
+        return await original_get(self, url, *args, **kwargs)
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", _fail_if_vllm_probed)
+
+    response = await test_client.get("/api/v1/health/model")
+    assert response.status_code == 200
+    assert response.json()["status"] == "available"
+
+
+@pytest.mark.asyncio
 async def test_health_returns_200_with_db_connected(test_client):
     """Health endpoint returns 200 when DB is reachable"""
     response = await test_client.get("/health")
