@@ -52,8 +52,8 @@ async def process_job(ctx, job_id, otel: Optional[dict] = None) -> str:
             if job is None:
                 logger.warning("process_job: job %s not found", job_id)
                 return "missing"
-            if job["status"] in ("done", "failed"):
-                return job["status"]  # idempotent — already terminal
+            if job["status"] in ("done", "failed", "cancelled"):
+                return job["status"]  # idempotent — already terminal (cancelled jobs bail here even if dispatched)
 
             if job["status"] == "queued":
                 # queue_depth −1: the job leaves the backlog exactly once, here,

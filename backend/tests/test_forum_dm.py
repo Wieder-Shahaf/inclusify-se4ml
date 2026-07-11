@@ -160,7 +160,8 @@ async def test_thread_query_scoped_to_caller(test_client, mock_pool, monkeypatch
         )
 
     assert resp.status_code == 200
-    assert resp.json() == {"messages": [], "limit": 50, "offset": 0}
+    # other_online reflects presence (recipient has no live socket in tests → False)
+    assert resp.json() == {"messages": [], "limit": 50, "offset": 0, "other_online": False}
     params = conn.fetch.await_args.args
     assert SENDER_ID in params
     assert RECIPIENT_ID in params

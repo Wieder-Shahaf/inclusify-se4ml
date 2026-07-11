@@ -113,6 +113,29 @@ async def get_document(conn: asyncpg.Connection, document_id):
     return await conn.fetchrow("SELECT * FROM documents WHERE document_id = $1", document_id)
 
 
+async def get_active_job_for_document(conn: asyncpg.Connection, document_id):
+    """Most recent still-cancellable job (queued or running) for a document, or None."""
+    return await conn.fetchrow(
+        """
+        SELECT * FROM analysis_jobs
+        WHERE document_id = $1 AND status IN ('queued','running')
+        ORDER BY submitted_at DESC
+        LIMIT 1
+        """,
+        document_id,
+    )
+
+
+async def set_user_photo(conn: asyncpg.Connection, user_id, photo_url: Optional[str]) -> bool:
+    """Set (or clear, with NULL) a user's avatar URL. Returns True if a row matched."""
+    result = await conn.execute(
+        "UPDATE users SET photo_url = $2, updated_at = NOW() WHERE user_id = $1",
+        user_id,
+        photo_url,
+    )
+    return result == "UPDATE 1"
+
+
 async def set_job_status(conn: asyncpg.Connection, job_id, status: str, error_message: str = None, run_id=None):
     """Transition a job's queue status, stamping started_at/finished_at as it
     moves, and linking the produced run when given (run_id)."""
@@ -120,8 +143,8 @@ async def set_job_status(conn: asyncpg.Connection, job_id, status: str, error_me
         """
         UPDATE analysis_jobs
         SET status = $2,
-            started_at  = CASE WHEN $2 = 'running'           THEN NOW() ELSE started_at END,
-            finished_at = CASE WHEN $2 IN ('done','failed')  THEN NOW() ELSE finished_at END,
+            started_at  = CASE WHEN $2 = 'running'                        THEN NOW() ELSE started_at END,
+            finished_at = CASE WHEN $2 IN ('done','failed','cancelled')   THEN NOW() ELSE finished_at END,
             error_message = COALESCE($3, error_message),
             run_id = COALESCE($4, run_id)
         WHERE job_id = $1

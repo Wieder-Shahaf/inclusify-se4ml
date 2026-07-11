@@ -187,7 +187,9 @@ export function useMyForumStats() {
   const { data, error, isLoading } = useSWR<ForumStats>(
     `${API_BASE_URL}/api/v1/forum/reactions/my-stats`,
     fetcher,
-    { revalidateOnFocus: false }
+    // Live-ish: refresh on tab focus and poll so likes/comments received by
+    // others show up without a manual reload.
+    { revalidateOnFocus: true, refreshInterval: 15000 }
   );
   return { stats: data, isLoading, error };
 }

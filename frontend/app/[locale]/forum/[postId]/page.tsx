@@ -4,16 +4,17 @@ import { useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { ArrowLeft, Clock, ImagePlus, Loader2, Users } from 'lucide-react';
+import { ArrowLeft, ImagePlus, Loader2 } from 'lucide-react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { AuthorLine } from '@/components/forum/AuthorLine';
+import { CommentCard } from '@/components/forum/CommentCard';
+import { ForumMedia } from '@/components/forum/ForumMedia';
+import { ModerationStatus } from '@/components/forum/ModerationStatus';
 import { ReactionButtons } from '@/components/forum/ReactionButtons';
 import {
   createComment,
-  useForumMediaUrl,
   useForumPost,
   ForumApiError,
-  type ForumComment,
-  type ForumMediaType,
 } from '@/lib/api/forum';
 
 const MAX_MEDIA_BYTES = 50 * 1024 * 1024;
@@ -24,66 +25,12 @@ function formatDate(iso: string, locale: string): string {
   });
 }
 
-// Media requests need the auth header, so a plain <img src="/media/..."> won't
-// work — fetch with auth once and render the resulting blob object URL.
-function ForumMedia({ mediaRef, mediaType }: { mediaRef: string | null; mediaType: ForumMediaType }) {
-  const url = useForumMediaUrl(mediaRef);
-  if (!mediaRef || !url) return null;
-  if (mediaType === 'video') {
-    return <video src={url} controls className="mt-3 max-h-96 w-full rounded-lg bg-black" />;
-  }
-  return (
-    // eslint-disable-next-line @next/next/no-img-element -- blob: object URL from an authenticated fetch, not eligible for next/image optimization
-    <img src={url} alt="" className="mt-3 max-h-96 w-full rounded-lg object-contain bg-slate-50 dark:bg-slate-800" />
-  );
-}
-
-function forumErrorToast(err: unknown, isHe: boolean) {
-  if (err instanceof ForumApiError) {
-    if (err.code === 'moderation_blocked') {
-      toast.error(isHe ? `התגובה נחסמה: ${err.message}` : `Blocked: ${err.message}`);
-      return;
-    }
-    if (err.code === 'rate_limited') {
-      toast.error(isHe ? 'את/ה מגיב/ה מהר מדי, נסה/י שוב בעוד רגע' : "You're commenting too fast — try again shortly");
-      return;
-    }
-  }
-  toast.error(isHe ? 'אירעה שגיאה. נסו שוב.' : 'Something went wrong. Please try again.');
-}
-
-function CommentCard({ comment, locale }: { comment: ForumComment; locale: string }) {
-  const isHe = locale === 'he';
-  return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
-      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <Users className="w-3 h-3" />
-        <span className="font-medium text-slate-700 dark:text-slate-300">{comment.author}</span>
-        <span>&middot;</span>
-        <Clock className="w-3 h-3" />
-        <span>{formatDate(comment.created_at, locale)}</span>
-      </div>
-      <p className="mt-1 text-sm text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{comment.body}</p>
-      <ForumMedia mediaRef={comment.media_ref} mediaType={comment.media_type} />
-      <div className="mt-2">
-        <ReactionButtons
-          targetType="comment"
-          targetId={comment.comment_id}
-          likes={comment.likes}
-          dislikes={comment.dislikes}
-          myReaction={comment.my_reaction}
-          isHe={isHe}
-        />
-      </div>
-    </div>
-  );
-}
-
 function AddCommentForm({ postId, locale, onCreated }: { postId: string; locale: string; onCreated: () => void }) {
   const isHe = locale === 'he';
   const [body, setBody] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [blockedReason, setBlockedReason] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -101,6 +48,7 @@ function AddCommentForm({ postId, locale, onCreated }: { postId: string; locale:
     e.preventDefault();
     if (!body.trim() || submitting) return;
     setSubmitting(true);
+    setBlockedReason(null);
     try {
       await createComment(postId, body.trim(), file);
       setBody('');
@@ -108,7 +56,13 @@ function AddCommentForm({ postId, locale, onCreated }: { postId: string; locale:
       if (fileInputRef.current) fileInputRef.current.value = '';
       onCreated();
     } catch (err) {
-      forumErrorToast(err, isHe);
+      if (err instanceof ForumApiError && err.code === 'moderation_blocked') {
+        setBlockedReason(err.message);
+      } else if (err instanceof ForumApiError && err.code === 'rate_limited') {
+        toast.error(isHe ? 'את/ה מגיב/ה מהר מדי, נסה/י שוב בעוד רגע' : "You're commenting too fast — try again shortly");
+      } else {
+        toast.error(isHe ? 'אירעה שגיאה. נסו שוב.' : 'Something went wrong. Please try again.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -116,6 +70,7 @@ function AddCommentForm({ postId, locale, onCreated }: { postId: string; locale:
 
   return (
     <form onSubmit={handleSubmit} className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
+      <ModerationStatus checking={submitting} blockedReason={blockedReason} isHe={isHe} />
       <textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
@@ -185,14 +140,12 @@ function PostDetail() {
         {isHe ? 'חזרה לפורום' : 'Back to forum'}
       </Link>
 
-      <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 mb-6">
-        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <Users className="w-3 h-3" />
-          <span className="font-medium text-slate-700 dark:text-slate-300">{detail.post.author}</span>
-          <span>&middot;</span>
-          <Clock className="w-3 h-3" />
-          <span>{formatDate(detail.post.created_at, locale)}</span>
-        </div>
+      <div className="glass rounded-xl p-5 mb-6">
+        <AuthorLine
+          userId={detail.post.user_id}
+          author={detail.post.author}
+          timestamp={formatDate(detail.post.created_at, locale)}
+        />
         <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-100">{detail.post.title}</h1>
         <p className="mt-2 text-sm text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{detail.post.body}</p>
         <ForumMedia mediaRef={detail.post.media_ref} mediaType={detail.post.media_type} />

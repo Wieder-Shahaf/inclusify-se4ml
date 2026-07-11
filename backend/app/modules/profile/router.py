@@ -1,13 +1,24 @@
+import hashlib
+import re
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import Response
 
 from app.auth.deps import get_current_user_from_token
+from app.core import blob_storage
+from app.core.config import settings
 from app.db import repository as repo
 from .schemas import ProfileRead, ProfileUpdate
 
 
 router = APIRouter()
+
+# Avatars live under a dedicated blob prefix so the public serve route can be
+# pinned to it — a generic ref-based serve would leak stored document text.
+_AVATAR_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
+_AVATAR_NAME_RE = re.compile(r"^[a-f0-9]{64}\.(png|jpg|gif|webp)$")
+_MAX_AVATAR_BYTES = 5 * 1024 * 1024
 
 
 def _pool(request: Request):
@@ -83,7 +94,7 @@ async def get_profile(
     user_id = uuid.UUID(user["sub"])
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT full_name, profession, institution FROM users WHERE user_id = $1",
+            "SELECT full_name, profession, institution, photo_url FROM users WHERE user_id = $1",
             user_id,
         )
     if not row:
@@ -103,7 +114,7 @@ async def update_profile(
     if not updates:
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
-                "SELECT full_name, profession, institution FROM users WHERE user_id = $1",
+                "SELECT full_name, profession, institution, photo_url FROM users WHERE user_id = $1",
                 user_id,
             )
         return dict(row) if row else {}
@@ -113,13 +124,67 @@ async def update_profile(
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             f"UPDATE users SET {set_clauses}, updated_at = NOW() WHERE user_id = $1 "
-            f"RETURNING full_name, profession, institution",
+            f"RETURNING full_name, profession, institution, photo_url",
             user_id,
             *values,
         )
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     return dict(row)
+
+
+@router.post("/me/avatar", response_model=ProfileRead)
+async def upload_avatar(
+    request: Request,
+    file: UploadFile = File(...),
+    user: dict = Depends(get_current_user_from_token),
+):
+    """Store a profile photo and set users.photo_url to its serve path.
+
+    The image goes to a dedicated `avatars/` blob prefix; photo_url is a
+    relative API path the frontend prefixes with NEXT_PUBLIC_API_URL.
+    """
+    if file.content_type not in _AVATAR_EXT:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Avatar must be a PNG, JPEG, GIF or WebP image.")
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty file.")
+    if len(data) > _MAX_AVATAR_BYTES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Avatar too large (5MB limit).")
+
+    sha = hashlib.sha256(data).hexdigest()
+    ext = _AVATAR_EXT[file.content_type]
+    ref = await blob_storage.put(f"avatars/{sha}.{ext}", data, overwrite=True)
+    if ref is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Avatar storage unavailable.")
+
+    photo_url = f"/api/v1/users/avatar/{sha}.{ext}"
+    pool = _pool(request)
+    user_id = uuid.UUID(user["sub"])
+    async with pool.acquire() as conn:
+        ok = await repo.set_user_photo(conn, user_id, photo_url)
+        if not ok:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        row = await conn.fetchrow(
+            "SELECT full_name, profession, institution, photo_url FROM users WHERE user_id = $1",
+            user_id,
+        )
+    return dict(row)
+
+
+@router.get("/avatar/{filename}")
+async def serve_avatar(filename: str):
+    """Public avatar serve, pinned to the avatars/ prefix + sha filename pattern
+    so no other blob (e.g. document text) can be requested through it."""
+    if not _AVATAR_NAME_RE.match(filename):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    ref = f"blob://{settings.AZURE_STORAGE_CONTAINER}/avatars/{filename}"
+    data = await blob_storage.get(ref)
+    if data is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    ext = filename.rsplit(".", 1)[1]
+    media_type = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}[ext]
+    return Response(content=data, media_type=media_type, headers={"Cache-Control": "public, max-age=86400"})
 
 
 @router.get("/me/history")

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAdminKPIs, useAdminActivity } from '@/lib/api/admin';
+import { KpiCard as IdsKpiCard, type KpiAccent } from '@/components/ids';
 import FrequencyTrendsCard from './FrequencyTrendsCard';
 
 interface OverviewTabProps {
@@ -40,60 +41,46 @@ function SkeletonLoader({ className }: { className?: string }) {
   );
 }
 
+// Reskinned KPI tile — uses the design-system KpiCard (compact) with a skeleton
+// while loading. Backend analytics carries no period-over-period delta, so the
+// kit's `change` badge is intentionally omitted.
 function KpiCard({
   label,
   value,
   icon,
-  color,
+  accent,
   isLoading,
-  detail,
 }: {
   label: string;
   value: string | number;
   icon: React.ReactNode;
-  color: 'sky' | 'green' | 'purple' | 'pink' | 'amber';
+  accent: KpiAccent;
   isLoading: boolean;
-  detail?: string;
 }) {
-  const colorConfig = {
-    sky: 'from-sky-500 to-blue-500',
-    green: 'from-green-500 to-emerald-500',
-    purple: 'from-purple-500 to-violet-500',
-    pink: 'from-pink-500 to-rose-500',
-    amber: 'from-amber-500 to-orange-500',
-  }[color];
-
+  if (isLoading) {
+    return (
+      <div className="flex h-16 items-center gap-3 overflow-hidden rounded-xl border bg-white px-3 py-2 shadow-sm dark:bg-slate-900">
+        <SkeletonLoader className="h-9 w-9 rounded-lg" />
+        <div className="min-w-0 flex-1">
+          <SkeletonLoader className="mb-2 h-4 w-20" />
+          <SkeletonLoader className="h-3 w-24" />
+        </div>
+      </div>
+    );
+  }
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9, y: 20 }}
-      animate={isLoading ? { opacity: 0, scale: 0.9, y: 20 } : { opacity: 1, scale: 1, y: 0 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
       transition={{ duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] }}
-      className="flex h-16 items-center gap-3 overflow-hidden rounded-xl border bg-white px-3 py-2 shadow-sm dark:bg-slate-900"
     >
-      {isLoading ? (
-        <>
-          <SkeletonLoader className="h-9 w-9 rounded-lg" />
-          <div className="min-w-0 flex-1">
-            <SkeletonLoader className="mb-2 h-4 w-20" />
-            <SkeletonLoader className="h-3 w-24" />
-          </div>
-        </>
-      ) : (
-        <>
-          <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white', colorConfig)}>
-            {icon}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-2">
-              <p className="text-xl font-bold leading-none text-slate-800 dark:text-white">
-                {typeof value === 'number' ? value.toLocaleString() : value}
-              </p>
-              {detail && <p className="truncate text-[11px] font-medium text-green-600 dark:text-green-400">{detail}</p>}
-            </div>
-            <p className="mt-1 truncate text-xs font-medium leading-none text-slate-500 dark:text-slate-400">{label}</p>
-          </div>
-        </>
-      )}
+      <IdsKpiCard
+        compact
+        accent={accent}
+        icon={icon}
+        label={label}
+        value={typeof value === 'number' ? value.toLocaleString() : value}
+      />
     </motion.div>
   );
 }
@@ -111,30 +98,29 @@ export default function OverviewTab({ days, translations }: OverviewTabProps) {
         <KpiCard
           label={translations.kpis.totalAnalyses}
           value={kpis?.total_analyses ?? 0}
-          icon={<BarChart3 className="w-5 h-5" />}
-          color="sky"
+          icon={<BarChart3 className="w-4 h-4" />}
+          accent="sky"
           isLoading={kpisLoading}
-          detail="live"
         />
         <KpiCard
           label={translations.kpis.activeUsers}
           value={kpis?.active_users ?? 0}
-          icon={<Users className="w-5 h-5" />}
-          color="pink"
+          icon={<Users className="w-4 h-4" />}
+          accent="rose"
           isLoading={kpisLoading}
         />
         <KpiCard
           label={translations.kpis.totalUsers}
           value={kpis?.total_users ?? 0}
-          icon={<Users className="w-5 h-5" />}
-          color="purple"
+          icon={<Users className="w-4 h-4" />}
+          accent="purple"
           isLoading={kpisLoading}
         />
         <KpiCard
           label={translations.kpis.findingsFound}
           value={kpis?.total_findings ?? 0}
-          icon={<FileSearch className="w-5 h-5" />}
-          color="amber"
+          icon={<FileSearch className="w-4 h-4" />}
+          accent="amber"
           isLoading={kpisLoading}
         />
       </div>

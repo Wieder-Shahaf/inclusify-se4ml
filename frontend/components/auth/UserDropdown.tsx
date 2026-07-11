@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { LogOut, User, History, FolderOpen, X } from 'lucide-react';
+import { LogOut, User, History, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { UserAvatar } from './UserAvatar';
 import {
@@ -86,20 +86,20 @@ export function UserDropdown() {
             className="relative flex items-center gap-2 rounded-full focus:outline-none focus:ring-2 focus:ring-pride-purple focus:ring-offset-2"
             aria-label="User menu"
           >
-            <UserAvatar email={user.email} />
+            <UserAvatar email={user.email} photoUrl={user.photo_url} size="lg" />
             {profileIncomplete && (
-              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-amber-400 rounded-full border-2 border-white dark:border-slate-900 animate-pulse" aria-hidden="true" />
+              <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full border-2 border-white dark:border-slate-900 animate-pulse" aria-hidden="true" />
             )}
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
           <DropdownMenuLabel className="font-normal">
-            <div className="flex flex-col space-y-1">
+            <div className="flex flex-col space-y-0.5">
               {user.full_name && (
-                <p className="text-sm font-medium">{user.full_name}</p>
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{user.full_name}</p>
               )}
-              <p className={user.full_name ? 'text-xs text-slate-500 dark:text-slate-400' : 'text-sm font-medium'}>{user.email}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">{user.role}</p>
+              <p className={user.full_name ? 'text-xs text-slate-500 dark:text-slate-400' : 'text-sm font-semibold text-slate-900 dark:text-slate-100'}>{user.email}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{user.role === 'site_admin' ? 'Admin' : 'User'}</p>
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
@@ -107,12 +107,6 @@ export function UserDropdown() {
             <Link href={`/${locale}/profile`} className="flex items-center gap-2 cursor-pointer">
               <User className="w-4 h-4" />
               <span>{tNav('profile') || 'Profile'}</span>
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href={`/${locale}/dashboard`} className="flex items-center gap-2 cursor-pointer">
-              <FolderOpen className="w-4 h-4" />
-              <span>{tNav('myDocuments') || 'My Documents'}</span>
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>

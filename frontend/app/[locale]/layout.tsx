@@ -5,6 +5,7 @@ import { Oswald, Raleway, Noto_Sans_Hebrew } from 'next/font/google';
 import { locales, type Locale } from '@/i18n/config';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { LiveAnnouncerProvider } from '@/contexts/LiveAnnouncerContext';
+import { UserCardProvider } from '@/components/forum/UserCard';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import { Toaster } from '@/components/ui/toaster';
@@ -82,14 +83,16 @@ export default async function LocaleLayout({ children, params }: Props) {
         <NextIntlClientProvider messages={messages}>
           <AuthProvider>
             <LiveAnnouncerProvider>
-              <div className="h-dvh flex flex-col overflow-hidden">
-                <Navbar />
-                <main className="container-px mx-auto max-w-screen-2xl flex-1 flex flex-col min-h-0 overflow-y-auto">
-                  {children}
-                </main>
-                <Footer />
-              </div>
-              <Toaster />
+              <UserCardProvider>
+                <div className="h-dvh flex flex-col overflow-hidden">
+                  <Navbar />
+                  <main className="container-px mx-auto w-full max-w-screen-2xl flex-1 flex flex-col min-h-0 overflow-y-auto">
+                    {children}
+                  </main>
+                  <Footer />
+                </div>
+                <Toaster />
+              </UserCardProvider>
             </LiveAnnouncerProvider>
           </AuthProvider>
         </NextIntlClientProvider>

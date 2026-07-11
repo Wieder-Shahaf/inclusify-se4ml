@@ -66,6 +66,47 @@ async def _migrate_feedback_table(pool) -> None:
         logger.warning("Feedback table migration skipped: %s", e)
 
 
+async def _migrate_job_cancel_status(pool) -> None:
+    """Idempotent: widen analysis_jobs.status CHECK to allow 'cancelled'
+    (queue cancel feature). Drop+re-add so it is safe on every startup."""
+    if pool is None:
+        return
+    try:
+        async with pool.acquire(timeout=5.0) as conn:
+            await conn.execute("ALTER TABLE analysis_jobs DROP CONSTRAINT IF EXISTS analysis_jobs_status_check")
+            await conn.execute(
+                "ALTER TABLE analysis_jobs ADD CONSTRAINT analysis_jobs_status_check "
+                "CHECK (status IN ('queued','running','done','failed','cancelled'))"
+            )
+        logger.info("analysis_jobs cancel-status migration applied (idempotent)")
+    except Exception as e:
+        logger.warning("analysis_jobs cancel-status migration skipped: %s", e)
+
+
+async def _migrate_user_photo(pool) -> None:
+    """Idempotent: ensure users.photo_url exists (profile avatar feature)."""
+    if pool is None:
+        return
+    try:
+        async with pool.acquire(timeout=5.0) as conn:
+            await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_url TEXT")
+        logger.info("users.photo_url migration applied (idempotent)")
+    except Exception as e:
+        logger.warning("users.photo_url migration skipped: %s", e)
+
+
+async def _migrate_dm_read_receipts(pool) -> None:
+    """Idempotent: ensure direct_messages.read_at exists (DM read receipts)."""
+    if pool is None:
+        return
+    try:
+        async with pool.acquire(timeout=5.0) as conn:
+            await conn.execute("ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS read_at TIMESTAMP")
+        logger.info("direct_messages.read_at migration applied (idempotent)")
+    except Exception as e:
+        logger.warning("direct_messages.read_at migration skipped: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage application lifespan - pool creation and cleanup."""
@@ -84,6 +125,11 @@ async def lifespan(app: FastAPI):
 
     # Startup: apply idempotent feedback schema migration
     await _migrate_feedback_table(app.state.db_pool)
+
+    # Startup: apply idempotent queue-cancel + avatar migrations
+    await _migrate_job_cancel_status(app.state.db_pool)
+    await _migrate_user_photo(app.state.db_pool)
+    await _migrate_dm_read_receipts(app.state.db_pool)
 
     # Startup: create SQLAlchemy tables (for FastAPI Users)
     try:
@@ -157,8 +203,10 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
     allow_credentials=True,
-    # Exactly the verbs the routers use (no PUT route exists) — no "*".
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    # Exactly the verbs the routers use — no "*". PUT is used by the forum
+    # reactions endpoint (PUT /forum/reactions/{type}/{id}); without it the
+    # cross-origin preflight for like/dislike fails with "Disallowed CORS method".
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     # Exactly what lib/api/client.ts sends — no "*". Content-Type is also
     # CORS-safelisted by default, listed here for clarity.
     allow_headers=["Authorization", "Content-Type"],

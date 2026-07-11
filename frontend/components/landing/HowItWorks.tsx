@@ -1,7 +1,8 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Upload, Scan, FileCheck } from 'lucide-react';
+import { Upload, ScanSearch, FileCheck } from 'lucide-react';
+import { GradientIcon } from '@/components/ids';
 
 interface HowItWorksProps {
   isHebrew: boolean;
@@ -19,91 +20,87 @@ interface HowItWorksProps {
 
 export default function HowItWorks({ isHebrew, translations }: HowItWorksProps) {
   const steps = [
-    {
-      icon: Upload,
-      title: translations.step1Title,
-      description: translations.step1Desc,
-      color: 'from-pride-purple to-pride-blue',
-    },
-    {
-      icon: Scan,
-      title: translations.step2Title,
-      description: translations.step2Desc,
-      color: 'from-pride-pink to-pride-purple',
-    },
-    {
-      icon: FileCheck,
-      title: translations.step3Title,
-      description: translations.step3Desc,
-      color: 'from-pride-orange to-pride-pink',
-    },
+    { Icon: Upload, gradient: 'step1', title: translations.step1Title, description: translations.step1Desc },
+    { Icon: ScanSearch, gradient: 'step2', title: translations.step2Title, description: translations.step2Desc },
+    { Icon: FileCheck, gradient: 'step3', title: translations.step3Title, description: translations.step3Desc },
   ];
 
-  // Reverse order for RTL
+  // Reverse order for RTL (gradient + number travel with their step)
   const displaySteps = isHebrew ? [...steps].reverse() : steps;
 
   return (
-    <section className="py-12 px-4">
-      <div className="max-w-5xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.5 }}
-          className="text-center mb-10"
-        >
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-800 dark:text-white mb-3">
-            {translations.title}
-          </h2>
-          <p className="text-slate-600 dark:text-slate-400 max-w-xl mx-auto">
-            {translations.subtitle}
-          </p>
-        </motion.div>
+    <section style={{ maxWidth: 900, margin: '0 auto', padding: '32px 16px' }}>
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true }}
+        transition={{ duration: 0.5 }}
+        style={{ textAlign: 'center', marginBottom: 40 }}
+      >
+        <h2 style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: 'var(--text-3xl)', color: 'var(--text-heading)', margin: '0 0 8px' }}>
+          {translations.title}
+        </h2>
+        <p style={{ color: 'var(--text-muted)', maxWidth: 560, margin: '0 auto' }}>{translations.subtitle}</p>
+      </motion.div>
 
-        <div className="grid md:grid-cols-3 gap-6 relative">
-          {/* Connection Line (desktop only) */}
-          <div className={`hidden md:block absolute top-16 left-[16.67%] right-[16.67%] h-0.5 bg-gradient-to-r ${isHebrew ? 'from-pride-orange via-pride-pink to-pride-purple' : 'from-pride-purple via-pride-pink to-pride-orange'} opacity-20`} />
-
-          {displaySteps.map((step, idx) => {
-            const Icon = step.icon;
-            // For RTL, reverse the step numbers
-            const stepNumber = isHebrew ? 3 - idx : idx + 1;
-            return (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.5, delay: idx * 0.1 }}
-                className="relative"
-              >
-                <div className="flex flex-col items-center text-center">
-                  {/* Step Number & Icon */}
-                  <div className="relative mb-4">
-                    <motion.div
-                      className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${step.color} flex items-center justify-center shadow-lg`}
-                      whileHover={{ scale: 1.05, rotate: 5 }}
-                      transition={{ type: 'spring', stiffness: 300 }}
-                    >
-                      <Icon className="w-8 h-8 text-white" />
-                    </motion.div>
-                    <div className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white dark:bg-slate-900 border-2 border-pride-purple flex items-center justify-center text-xs font-bold text-pride-purple">
-                      {stepNumber}
-                    </div>
-                  </div>
-
-                  {/* Content */}
-                  <h3 className="text-lg font-semibold text-slate-800 dark:text-white mb-2">
-                    {step.title}
-                  </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    {step.description}
-                  </p>
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
+      <div className="grid md:grid-cols-3 gap-6" style={{ position: 'relative' }}>
+        <div
+          className="hidden md:block"
+          style={{
+            position: 'absolute',
+            top: 32,
+            left: '16.6%',
+            right: '16.6%',
+            height: 2,
+            background: isHebrew
+              ? 'linear-gradient(to right, var(--pride-orange), var(--pride-pink), var(--pride-purple))'
+              : 'linear-gradient(to right, var(--pride-purple), var(--pride-pink), var(--pride-orange))',
+            opacity: 0.2,
+          }}
+        />
+        {displaySteps.map((s, idx) => {
+          const { Icon } = s;
+          const stepNumber = isHebrew ? 3 - idx : idx + 1;
+          return (
+            <motion.div
+              key={idx}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5, delay: idx * 0.1 }}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}
+            >
+              <div style={{ position: 'relative', marginBottom: 16 }}>
+                <GradientIcon gradient={s.gradient} size="lg">
+                  <Icon size={30} />
+                </GradientIcon>
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: -8,
+                    right: -8,
+                    width: 24,
+                    height: 24,
+                    borderRadius: 999,
+                    background: 'var(--surface-card)',
+                    border: '2px solid var(--brand)',
+                    color: 'var(--brand)',
+                    fontWeight: 700,
+                    fontSize: 12,
+                    display: 'grid',
+                    placeItems: 'center',
+                  }}
+                >
+                  {stepNumber}
+                </span>
+              </div>
+              <h3 style={{ fontFamily: 'var(--font-heading)', fontWeight: 600, fontSize: 'var(--text-lg)', color: 'var(--text-heading)', margin: '0 0 8px' }}>
+                {s.title}
+              </h3>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)', lineHeight: 'var(--leading-relaxed)', margin: 0 }}>{s.description}</p>
+            </motion.div>
+          );
+        })}
       </div>
     </section>
   );

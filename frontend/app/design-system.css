@@ -1,0 +1,811 @@
+/* ============================================================
+   Inclusify Design System — tokens + primitive component CSS
+   Ported verbatim from the approved design kit (Standalone HTML).
+   Consumed by components/ids/*.tsx. .dark selector matches the
+   app's class-based dark mode. Imported from globals.css.
+   ============================================================ */
+
+/* ============================================================
+   Inclusify — Color tokens
+   Source of truth: frontend/app/globals.css (@theme + shadcn vars)
+   and the working Tailwind classes across the app.
+
+   Two families do the work:
+     1. PRIDE palette — the brand's expressive accents. The watercolor
+        rainbow flag is the logo; #7b61ff (pride-purple) is the primary.
+     2. SLATE — the neutral the UI actually renders text/borders/surfaces
+        in (headings slate-800, body slate-600, muted slate-400/500,
+        borders slate-200/700, dark surfaces slate-900/950).
+   INK is the brand's own cool-neutral ramp declared in @theme; it is
+   available as an alternative neutral but slate is what ships in screens.
+   ============================================================ */
+
+:root {
+  /* ---- Pride palette (accents) ---------------------------------- */
+  --pride-red:    #ff4d4f;
+  --pride-orange: #ff8c42;
+  --pride-yellow: #ffd166;
+  --pride-green:  #28d17c;
+  --pride-blue:   #3fa9f5;
+  --pride-purple: #7b61ff;  /* primary brand */
+  --pride-pink:   #ff53a1;
+
+  /* raw channels for alpha compositing (matches --brand in globals.css) */
+  --pride-purple-rgb: 123 97 255;  /* @kind color */
+  --pride-pink-rgb:   255 83 161;  /* @kind color */
+
+  /* ---- Ink neutral ramp (brand's cool grey, from @theme) -------- */
+  --ink-50:  #f7f7fb;
+  --ink-100: #eeeff7;
+  --ink-200: #d9dbeb;
+  --ink-300: #b8bcd6;
+  --ink-400: #8b90b6;
+  --ink-500: #676c97;
+  --ink-600: #4f5377;
+  --ink-700: #3e415e;
+  --ink-800: #2b2d41;
+  --ink-900: #1b1c29;
+  --ink-950: #111119;
+
+  /* ---- Slate neutral ramp (the working UI neutral) -------------- */
+  --slate-50:  #f8fafc;
+  --slate-100: #f1f5f9;
+  --slate-200: #e2e8f0;
+  --slate-300: #cbd5e1;
+  --slate-400: #94a3b8;
+  --slate-500: #64748b;
+  --slate-600: #475569;
+  --slate-700: #334155;
+  --slate-800: #1e293b;
+  --slate-900: #0f172a;
+  --slate-950: #020617;
+
+  /* ---- Semantic aliases: brand ---------------------------------- */
+  --brand:            var(--pride-purple);
+  --brand-contrast:   #ffffff;
+  --brand-soft:       rgb(var(--pride-purple-rgb) / 0.10); /* tinted chip bg */
+  --brand-ring:       rgb(var(--pride-purple-rgb) / 0.40); /* focus ring */
+
+  /* ---- Semantic aliases: surfaces (light) ----------------------- */
+  --surface-page:     #ffffff;
+  --surface-card:     #ffffff;
+  --surface-glass:    rgb(255 255 255 / 0.60); /* .glass fill */
+  --surface-muted:    var(--slate-50);
+  --surface-sunken:   var(--slate-100);
+  --surface-inverse:  var(--slate-900);
+
+  /* ---- Semantic aliases: text (light) --------------------------- */
+  --text-strong:  var(--slate-900);
+  --text-heading: var(--slate-800);
+  --text-body:    var(--slate-600);
+  --text-muted:   var(--slate-500);
+  --text-faint:   var(--slate-400);
+  --text-on-brand: #ffffff;
+
+  /* ---- Semantic aliases: borders (light) ------------------------ */
+  --border-subtle:  var(--slate-200);
+  --border-strong:  var(--slate-300);
+  --border-glass:   rgb(255 255 255 / 0.40);
+
+  /* ---- Severity ramp (finding categories) ----------------------- */
+  /* canonical hues from analyze page severityBorderColor */
+  --sev-outdated:  #0ea5e9;  /* sky-500  — least serious */
+  --sev-biased:    #f59e0b;  /* amber-500 */
+  --sev-offensive: #f97316;  /* orange-500 */
+  --sev-incorrect: #ef4444;  /* red-500  — most serious */
+
+  /* soft tint + ink pairs used by SeverityBadge (light) */
+  --sev-outdated-bg:   #e0f2fe; --sev-outdated-fg:  #0c4a6e;
+  --sev-biased-bg:     #fef3c7; --sev-biased-fg:    #78350f;
+  --sev-offensive-bg:  #ffedd5; --sev-offensive-fg: #7c2d12;
+  --sev-incorrect-bg:  #fee2e2; --sev-incorrect-fg: #7f1d1d;
+
+  /* ---- Functional status ---------------------------------------- */
+  --status-success: #16a34a;  --status-success-bg: #f0fdf4;
+  --status-warning: #d97706;  --status-warning-bg: #fffbeb;
+  --status-danger:  #dc2626;  --status-danger-bg:  #fef2f2;
+  --status-info:    var(--pride-purple); --status-info-bg: var(--brand-soft);
+}
+
+/* ============================================================
+   Dark theme — activated by `.dark` on <html> (matches the app's
+   ThemeToggle, which stores `inclusify-theme` in localStorage).
+   ============================================================ */
+.dark {
+  --surface-page:    var(--slate-900);
+  --surface-card:    var(--slate-900);
+  --surface-glass:   rgb(15 23 42 / 0.50);
+  --surface-muted:   rgb(30 41 59 / 0.50);
+  --surface-sunken:  var(--slate-800);
+  --surface-inverse: var(--slate-50);
+
+  --text-strong:  #ffffff;
+  --text-heading: #ffffff;
+  --text-body:    var(--slate-300);
+  --text-muted:   var(--slate-400);
+  --text-faint:   var(--slate-500);
+
+  --border-subtle: rgb(255 255 255 / 0.10);
+  --border-strong: rgb(255 255 255 / 0.15);
+  --border-glass:  rgb(30 41 59 / 0.50);
+
+  --brand-soft: rgb(var(--pride-purple-rgb) / 0.18);
+
+  --sev-outdated-bg:  rgb(14 165 233 / 0.22); --sev-outdated-fg:  #e0f2fe;
+  --sev-biased-bg:    rgb(245 158 11 / 0.22); --sev-biased-fg:    #fef3c7;
+  --sev-offensive-bg: rgb(249 115 22 / 0.22); --sev-offensive-fg: #ffedd5;
+  --sev-incorrect-bg: rgb(239 68 68 / 0.22);  --sev-incorrect-fg: #fee2e2;
+
+  --status-success-bg: rgb(22 163 74 / 0.18);
+  --status-warning-bg: rgb(217 119 6 / 0.18);
+  --status-danger-bg:  rgb(220 38 38 / 0.18);
+}
+
+/* ============================================================
+   Inclusify — Typography tokens
+   Headings: Raleway (bold→black, tight tracking).
+   Brand wordmark / eyebrow labels: Oswald (medium, +tracking, often
+   uppercase).  Body: platform UI sans (Tailwind default font-sans).
+   Hebrew: Noto Sans Hebrew (light).
+   ============================================================ */
+
+:root {
+  /* ---- Families ------------------------------------------------- */
+  --font-heading: var(--font-raleway), 'Raleway', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-brand:   var(--font-oswald), 'Oswald', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-body:    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-hebrew:  var(--font-noto-hebrew), 'Noto Sans Hebrew', 'Heebo', 'Rubik', var(--font-body);
+  --font-mono:    ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* ---- Weights -------------------------------------------------- */
+  --fw-regular:  400;  /* @kind font */
+  --fw-medium:   500;  /* @kind font */
+  --fw-semibold: 600;  /* @kind font */
+  --fw-bold:     700;  /* @kind font */
+  --fw-extrabold:800;  /* @kind font */
+  --fw-black:    900;  /* @kind font */
+
+  /* ---- Type scale (rem) ----------------------------------------
+     Mirrors the Tailwind steps the app leans on.                    */
+  --text-2xs:  0.625rem;  /* 10px — micro labels in dense panels */
+  --text-xs:   0.75rem;   /* 12px */
+  --text-sm:   0.875rem;  /* 14px — default body / UI */
+  --text-base: 1rem;      /* 16px */
+  --text-lg:   1.125rem;  /* 18px */
+  --text-xl:   1.25rem;   /* 20px */
+  --text-2xl:  1.5rem;    /* 24px — section headings */
+  --text-3xl:  1.875rem;  /* 30px */
+  --text-4xl:  2.25rem;   /* 36px */
+  --text-5xl:  3rem;      /* 48px */
+  --text-6xl:  3.75rem;   /* 60px */
+  --text-7xl:  4.5rem;    /* 72px — hero */
+
+  /* ---- Line heights --------------------------------------------- */
+  --leading-none:    1;
+  --leading-tight:   1.1;    /* hero headline */
+  --leading-snug:    1.3;
+  --leading-normal:  1.5;
+  --leading-relaxed: 1.625;  /* body paragraphs */
+
+  /* ---- Letter spacing ------------------------------------------- */
+  --tracking-tighter: -0.02em; /* large Raleway headings */
+  --tracking-tight:   -0.01em;
+  --tracking-normal:  0;
+  --tracking-brand:   0.02em;  /* Oswald brand text (.brand-oswald) */
+  --tracking-wide:    0.05em;
+  --tracking-widest:  0.15em;  /* uppercase eyebrow labels */
+}
+
+/* ============================================================
+   Inclusify — Spacing tokens
+   The app is built on Tailwind's 4px spacing grid. These aliases
+   name the steps that recur most in the product (gap-2/3/4, p-4/5/6/8,
+   px-4/6/8 container gutters).
+   ============================================================ */
+
+:root {
+  --space-0:   0;
+  --space-px:  1px;
+  --space-0-5: 0.125rem; /* 2px */
+  --space-1:   0.25rem;  /* 4px */
+  --space-1-5: 0.375rem; /* 6px */
+  --space-2:   0.5rem;   /* 8px  — tight inline gaps (icon↔label) */
+  --space-2-5: 0.625rem; /* 10px */
+  --space-3:   0.75rem;  /* 12px — default control gap */
+  --space-4:   1rem;     /* 16px — card padding, grid gap */
+  --space-5:   1.25rem;  /* 20px — card padding (feature cards) */
+  --space-6:   1.5rem;   /* 24px — section rhythm */
+  --space-8:   2rem;     /* 32px — panel padding, hero blocks */
+  --space-10:  2.5rem;   /* 40px */
+  --space-12:  3rem;     /* 48px — section vertical padding (py-12) */
+  --space-16:  4rem;     /* 64px */
+  --space-20:  5rem;     /* 80px */
+
+  /* horizontal page gutter — matches .container-px (px-4 → sm px-6 → lg px-8) */
+  --gutter:    1rem;
+  --gutter-sm: 1.5rem;
+  --gutter-lg: 2rem;
+
+  /* content max-widths used across screens */
+  --width-prose:  42rem;   /* max-w-2xl — hero sub, copy blocks */
+  --width-content:64rem;   /* max-w-5xl — landing sections */
+  --width-app:    80rem;   /* max-w-7xl — navbar / shell */
+
+  /* minimum interactive target (WCAG / mobile) */
+  --tap-min: 44px;
+}
+
+/* ============================================================
+   Inclusify — Radius tokens
+   Base radius from globals.css: --radius: 0.625rem (10px).
+   The app builds a soft, generous corner language: lg on buttons &
+   inputs, xl/2xl on cards & panels, 3xl on the CTA banner, full on
+   pills, chips and toggles.
+   ============================================================ */
+
+:root {
+  --radius: 0.625rem;                       /* 10px — base unit */
+
+  --radius-sm:  calc(var(--radius) - 4px);  /* 6px  — small chips, PDF page nums */
+  --radius-md:  calc(var(--radius) - 2px);  /* 8px  — inner tiles */
+  --radius-lg:  var(--radius);              /* 10px — buttons, inputs, ghost hit areas */
+  --radius-xl:  calc(var(--radius) + 4px);  /* 14px — cards, result cards, glass panels */
+  --radius-2xl: calc(var(--radius) + 8px);  /* 18px — feature cards, KPI cards, modals */
+  --radius-3xl: calc(var(--radius) + 12px); /* 22px — CTA banner */
+  --radius-4xl: calc(var(--radius) + 16px); /* 26px */
+
+  --radius-full: 9999px;                    /* pills, badges, switches, orbs */
+}
+
+/* ============================================================
+   Inclusify — Elevation / shadow tokens
+   Two custom shadows ship in globals.css (@theme): a deep soft drop
+   (--shadow-soft-xl) and a coloured brand glow (--shadow-brand) that
+   sits under primary buttons and the processing document. The rest of
+   the app uses Tailwind's shadow-sm/md/lg/xl/2xl on cards & popovers.
+   ============================================================ */
+
+:root {
+  /* neutral elevation ladder (Tailwind-equivalent) */
+  --shadow-xs:  0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sm:  0 1px 3px 0 rgb(0 0 0 / 0.10), 0 1px 2px -1px rgb(0 0 0 / 0.10);
+  --shadow-md:  0 4px 6px -1px rgb(0 0 0 / 0.10), 0 2px 4px -2px rgb(0 0 0 / 0.10);
+  --shadow-lg:  0 10px 15px -3px rgb(0 0 0 / 0.10), 0 4px 6px -4px rgb(0 0 0 / 0.10);
+  --shadow-xl:  0 20px 25px -5px rgb(0 0 0 / 0.10), 0 8px 10px -6px rgb(0 0 0 / 0.10);
+  --shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+
+  /* brand signatures (from @theme) */
+  --shadow-soft-xl: 0 20px 40px -20px rgb(0 0 0 / 0.30);       /* deep floating panels */
+  --shadow-brand:   0 10px 30px -10px rgb(123 97 255 / 0.45);  /* primary CTA glow */
+
+  /* softer brand glow for hover halos / icon tiles */
+  --shadow-brand-sm: 0 8px 20px -8px rgb(123 97 255 / 0.35);
+}
+
+/* ============================================================
+   Inclusify — Effects: gradients, glass, blur, motion
+   These are the brand's signature surface treatments:
+     • the purple→pink diagonal gradient (primary buttons, headline
+       text, the processing document, the CTA banner)
+     • the radial hero wash behind every page
+     • frosted "glass" cards
+   Values lifted verbatim from globals.css / the landing components.
+   ============================================================ */
+
+:root {
+  /* ---- Brand gradients ------------------------------------------ */
+  /* primary button / pill — Tailwind from-pride-purple to-pride-pink */
+  --gradient-brand:      linear-gradient(to top right, #7b61ff, #ff53a1);  /* @kind color */
+  /* headline text sweep (animated, 200% wide) */
+  --gradient-brand-text: linear-gradient(to right, #7b61ff, #ff53a1, #7b61ff);  /* @kind color */
+  /* CTA banner — tri-stop purple→pink→purple, br diagonal */
+  --gradient-cta:        linear-gradient(to bottom right, #7b61ff, #ff53a1, #7b61ff);  /* @kind color */
+  /* how-it-works step tiles */
+  --gradient-step-1:     linear-gradient(to bottom right, #7b61ff, #3fa9f5);  /* @kind color */
+  --gradient-step-2:     linear-gradient(to bottom right, #ff53a1, #7b61ff);  /* @kind color */
+  --gradient-step-3:     linear-gradient(to bottom right, #ff8c42, #ff53a1);  /* @kind color */
+
+  /* ---- Hero background wash (radial orbs on white) -------------- */
+  --hero-gradient:
+    radial-gradient(1200px 600px at 100% 0%, rgb(123 97 255 / 0.35), rgb(0 0 0 / 0) 60%),
+    radial-gradient(800px 400px at 0% 40%, rgb(255 83 161 / 0.28), rgb(0 0 0 / 0) 60%);  /* @kind color */
+  --hero-gradient-dark:
+    radial-gradient(1200px 600px at 100% 0%, rgb(123 97 255 / 0.15), rgb(0 0 0 / 0) 60%),
+    radial-gradient(800px 400px at 0% 40%, rgb(255 83 161 / 0.12), rgb(0 0 0 / 0) 60%);  /* @kind color */
+
+  /* ---- Glass (frosted card) ------------------------------------- */
+  --glass-fill:   rgb(255 255 255 / 0.60);
+  --glass-border: rgb(255 255 255 / 0.40);
+  --glass-blur:   12px;   /* backdrop-blur-md — @kind other */
+
+  /* ---- Motion --------------------------------------------------- */
+  /* Framer Motion is the app's engine; these mirror its defaults. */
+  /* eases + durations are motion tokens, not visual scales: */
+  --ease-standard: cubic-bezier(0.25, 0.46, 0.45, 0.94); /* @kind other */
+  --ease-out:      cubic-bezier(0, 0, 0.2, 1); /* @kind other */
+  --ease-in-out:   cubic-bezier(0.4, 0, 0.2, 1); /* @kind other */
+  --duration-fast:   0.2s; /* @kind other */
+  --duration-normal: 0.3s; /* @kind other */
+  --duration-slow:   0.5s; /* @kind other */
+  /* KPI reveal uses --ease-standard; hover/color use --duration-fast;
+     view transitions --duration-normal; entrance fades --duration-slow. */
+  /* spring feel used on score/icon pops: stiffness ~180, damping ~14 */
+}
+
+.dark {
+  --glass-fill:   rgb(15 23 42 / 0.50);
+  --glass-border: rgb(30 41 59 / 0.50);
+}
+
+/* ---- extra keyframes used by the processing animation ---- */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes scanline { 0% { top: 0; } 100% { top: 100%; } }
+  .scan { animation: scanline 1.5s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { .scan, [style*="spin"] { animation: none !important; } }
+
+/* ============================================================
+   Primitive component classes (.ids-*)
+   ============================================================ */
+.ids-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font-family: var(--font-body);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform var(--duration-fast) var(--ease-out),
+              box-shadow var(--duration-fast) var(--ease-out),
+              background-color var(--duration-fast) var(--ease-out),
+              filter var(--duration-fast) var(--ease-out),
+              color var(--duration-fast) var(--ease-out);
+}
+.ids-btn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.ids-btn:disabled, .ids-btn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* sizes */
+.ids-btn--sm { padding: 6px 12px;  font-size: var(--text-xs);  min-height: 32px; }
+.ids-btn--md { padding: 8px 16px;  font-size: var(--text-sm);  min-height: 40px; }
+.ids-btn--lg { padding: 16px 32px; font-size: var(--text-base); min-height: 56px;
+               border-radius: var(--radius-xl); font-weight: var(--fw-semibold); }
+.ids-btn--block { width: 100%; }
+
+/* primary — purple→pink gradient with brand glow */
+.ids-btn--primary {
+  background-image: var(--gradient-brand);
+  color: var(--brand-contrast);
+  box-shadow: var(--shadow-brand);
+}
+.ids-btn--primary:hover { filter: brightness(1.1); }
+.ids-btn--primary.ids-btn--lg:hover { transform: scale(1.05); box-shadow: var(--shadow-xl); }
+.ids-btn--primary:active { transform: scale(0.98); }
+
+/* secondary — frosted white with subtle border */
+.ids-btn--secondary {
+  background-color: var(--surface-glass);
+  color: var(--text-heading);
+  border-color: var(--border-subtle);
+  backdrop-filter: blur(var(--glass-blur));
+}
+.ids-btn--secondary:hover { background-color: var(--surface-card); border-color: var(--border-strong); }
+.ids-btn--secondary:active { transform: scale(0.98); }
+
+/* ghost — transparent hit area */
+.ids-btn--ghost {
+  background-color: transparent;
+  color: var(--text-heading);
+}
+.ids-btn--ghost:hover { background-color: rgb(15 23 42 / 0.05); }
+.dark .ids-btn--ghost:hover { background-color: rgb(255 255 255 / 0.06); }
+
+/* on-brand — white pill for use on top of the gradient CTA banner */
+.ids-btn--on-brand {
+  background-color: #ffffff;
+  color: var(--brand);
+  box-shadow: var(--shadow-xl);
+}
+.ids-btn--on-brand:hover { transform: scale(1.05); box-shadow: var(--shadow-2xl); }
+.ids-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: var(--fw-semibold);
+  line-height: 1.4;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.ids-badge--brand   { background: var(--brand-soft); color: var(--brand); border-color: rgb(var(--pride-purple-rgb) / 0.20); }
+.ids-badge--neutral { background: var(--surface-sunken); color: var(--text-body); }
+.ids-badge--success { background: var(--status-success-bg); color: var(--status-success); }
+.ids-badge--warning { background: var(--status-warning-bg); color: var(--status-warning); }
+.ids-badge--danger  { background: var(--status-danger-bg);  color: var(--status-danger); }
+.ids-badge--info    { background: var(--status-info-bg);    color: var(--status-info); }
+.ids-badge--solid   { background: var(--brand); color: var(--brand-contrast); }
+.ids-badge__dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: currentColor; }
+.ids-gicon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  flex: none;
+  box-shadow: var(--shadow-md);
+}
+.ids-progress { font-family: var(--font-body); width: 100%; }
+.ids-progress__head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: var(--text-sm); margin-bottom: 8px;
+}
+.ids-progress__label { color: var(--text-body); font-weight: var(--fw-medium); }
+.ids-progress__pct { color: var(--brand); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.ids-progress__track {
+  position: relative;
+  width: 100%;
+  background: var(--surface-sunken);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.ids-progress__fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background-image: var(--gradient-brand-text);
+  background-size: 200% auto;
+  transition: width var(--duration-slow) var(--ease-out);
+}
+.ids-progress__shimmer {
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent);
+  animation: ids-progress-shimmer 1.5s linear infinite;
+}
+@keyframes ids-progress-shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ids-progress__shimmer { animation: none; }
+}
+.ids-sev {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: var(--fw-semibold);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.ids-sev__dot { width: 7px; height: 7px; border-radius: var(--radius-full); }
+.ids-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: var(--fw-medium);
+  line-height: 1.5;
+  white-space: nowrap;
+  text-transform: capitalize;
+}
+.ids-status__dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: currentColor; }
+.ids-status--success { background: var(--status-success-bg); color: var(--status-success); }
+.ids-status--danger  { background: var(--status-danger-bg);  color: var(--status-danger); }
+.ids-status--warning { background: var(--status-warning-bg); color: var(--status-warning); }
+.ids-status--info    { background: var(--status-info-bg);    color: var(--status-info); }
+.ids-status--neutral { background: var(--surface-sunken);    color: var(--text-muted); }
+.ids-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 10px var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  box-shadow: var(--shadow-xs);
+}
+.ids-banner__icon { flex: none; display: inline-flex; font-size: 15px; line-height: 1; }
+.ids-banner__msg { flex: 1 1 auto; }
+.ids-banner__link { color: inherit; font-weight: var(--fw-medium); text-decoration: underline; text-underline-offset: 2px; }
+.ids-banner__link:hover { opacity: 0.8; }
+.ids-banner__close {
+  flex: none; border: none; background: transparent; color: inherit;
+  cursor: pointer; opacity: 0.7; font-size: 16px; line-height: 1; padding: 2px 4px; border-radius: var(--radius-sm);
+}
+.ids-banner__close:hover { opacity: 1; }
+.ids-tip { position: relative; display: inline-flex; }
+.ids-tip__bubble {
+  position: absolute;
+  z-index: 50;
+  padding: 6px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--slate-900);
+  color: #fff;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  white-space: nowrap;
+  max-width: 260px;
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.96);
+  transition: opacity var(--duration-fast) var(--ease-out),
+              transform var(--duration-fast) var(--ease-out),
+              visibility var(--duration-fast);
+  pointer-events: none;
+}
+.ids-tip:hover .ids-tip__bubble,
+.ids-tip:focus-within .ids-tip__bubble { opacity: 1; visibility: visible; transform: scale(1); }
+.ids-tip__arrow { position: absolute; width: 8px; height: 8px; background: var(--slate-900); transform: rotate(45deg); }
+
+/* top (default) */
+.ids-tip--top .ids-tip__bubble { bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%) scale(0.96); }
+.ids-tip--top:hover .ids-tip__bubble, .ids-tip--top:focus-within .ids-tip__bubble { transform: translateX(-50%) scale(1); }
+.ids-tip--top .ids-tip__arrow { bottom: -3px; left: 50%; margin-left: -4px; }
+/* bottom */
+.ids-tip--bottom .ids-tip__bubble { top: calc(100% + 8px); left: 50%; transform: translateX(-50%) scale(0.96); }
+.ids-tip--bottom:hover .ids-tip__bubble, .ids-tip--bottom:focus-within .ids-tip__bubble { transform: translateX(-50%) scale(1); }
+.ids-tip--bottom .ids-tip__arrow { top: -3px; left: 50%; margin-left: -4px; }
+/* left */
+.ids-tip--left .ids-tip__bubble { right: calc(100% + 8px); top: 50%; transform: translateY(-50%) scale(0.96); }
+.ids-tip--left:hover .ids-tip__bubble, .ids-tip--left:focus-within .ids-tip__bubble { transform: translateY(-50%) scale(1); }
+.ids-tip--left .ids-tip__arrow { right: -3px; top: 50%; margin-top: -4px; }
+/* right */
+.ids-tip--right .ids-tip__bubble { left: calc(100% + 8px); top: 50%; transform: translateY(-50%) scale(0.96); }
+.ids-tip--right:hover .ids-tip__bubble, .ids-tip--right:focus-within .ids-tip__bubble { transform: translateY(-50%) scale(1); }
+.ids-tip--right .ids-tip__arrow { left: -3px; top: 50%; margin-top: -4px; }
+.ids-field { display: flex; flex-direction: column; gap: 6px; font-family: var(--font-body); }
+.ids-field__label {
+  font-size: var(--text-sm);
+  font-weight: var(--fw-medium);
+  color: var(--text-body);
+}
+.ids-field__req { color: var(--sev-incorrect); margin-inline-start: 2px; }
+.ids-input-wrap { position: relative; display: flex; align-items: center; }
+.ids-input-wrap__icon {
+  position: absolute;
+  inset-inline-start: 14px;
+  display: inline-flex;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+.ids-input {
+  width: 100%;
+  font-family: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-strong);
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 10px 16px;
+  transition: border-color var(--duration-fast) var(--ease-out),
+              box-shadow var(--duration-fast) var(--ease-out);
+}
+.ids-input--with-icon { padding-inline-start: 44px; }
+.ids-input::placeholder { color: var(--text-faint); }
+.ids-input:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+.ids-input:disabled { opacity: 0.6; cursor: not-allowed; background: var(--surface-muted); }
+.ids-input--error { border-color: var(--sev-incorrect); }
+.ids-input--error:focus { box-shadow: 0 0 0 3px rgb(239 68 68 / 0.15); }
+.ids-field__msg { font-size: var(--text-xs); color: var(--text-muted); }
+.ids-field__msg--error { color: var(--sev-incorrect); }
+.ids-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--surface-glass);
+  backdrop-filter: blur(var(--glass-blur));
+  font-family: var(--font-body);
+}
+.ids-seg--block { display: flex; width: 100%; }
+.ids-seg__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-weight: var(--fw-medium);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--duration-fast) var(--ease-out),
+              background-color var(--duration-fast) var(--ease-out);
+}
+.ids-seg__btn:hover:not([aria-selected="true"]) { color: var(--text-heading); }
+.ids-seg__btn[aria-selected="true"] {
+  background: var(--brand);
+  color: var(--brand-contrast);
+  box-shadow: var(--shadow-sm);
+}
+.ids-seg__btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+.ids-seg--sm .ids-seg__btn { padding: 6px 12px;  font-size: var(--text-xs); }
+.ids-seg--md .ids-seg__btn { padding: 8px 16px;  font-size: var(--text-sm); }
+.ids-switch {
+  --ids-sw-w: 36px; --ids-sw-h: 20px; --ids-sw-thumb: 16px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: var(--ids-sw-w);
+  height: var(--ids-sw-h);
+  flex: none;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--slate-200);
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+.dark .ids-switch { background: var(--slate-700); }
+.ids-switch[data-state="checked"] { background: var(--brand); }
+.ids-switch:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ids-switch:disabled { opacity: 0.5; cursor: not-allowed; }
+.ids-switch__thumb {
+  display: block;
+  width: var(--ids-sw-thumb);
+  height: var(--ids-sw-thumb);
+  border-radius: var(--radius-full);
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--duration-fast) var(--ease-out);
+  transform: translateX(0);
+}
+.ids-switch[data-state="checked"] .ids-switch__thumb { transform: translateX(16px); }
+[dir="rtl"] .ids-switch[data-state="checked"] .ids-switch__thumb { transform: translateX(-16px); }
+.ids-ta-field { display: flex; flex-direction: column; gap: 6px; font-family: var(--font-body); }
+.ids-ta-field__label { font-size: var(--text-sm); font-weight: var(--fw-medium); color: var(--text-body); }
+.ids-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font-family: inherit;
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--text-strong);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: 16px;
+  transition: border-color var(--duration-fast) var(--ease-out),
+              box-shadow var(--duration-fast) var(--ease-out);
+}
+.ids-textarea::placeholder { color: var(--text-faint); }
+.ids-textarea:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+.ids-textarea:disabled { opacity: 0.6; cursor: not-allowed; background: var(--surface-muted); }
+.ids-ta-field__footer {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: var(--text-xs); color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.ids-card {
+  position: relative;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  color: var(--text-body);
+  font-family: var(--font-body);
+}
+.ids-card--glass {
+  background: var(--surface-glass);
+  border-color: var(--border-glass);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+.ids-card--solid { background: var(--surface-card); box-shadow: var(--shadow-sm); }
+.ids-card--muted { background: var(--surface-muted); }
+.ids-card--pad-sm { padding: var(--space-4); }
+.ids-card--pad-md { padding: var(--space-5); }
+.ids-card--pad-lg { padding: var(--space-8); }
+.ids-card--interactive { transition: transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out); cursor: pointer; }
+.ids-card--interactive:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
+.ids-card--accent { border-inline-start-width: 3px; }
+.ids-feature {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+  border: 1px solid transparent;
+  border-radius: var(--radius-2xl);
+  padding: var(--space-5);
+  font-family: var(--font-body);
+  transition: transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+}
+.ids-feature--interactive { cursor: pointer; }
+.ids-feature--interactive:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
+.ids-feature--interactive:hover .ids-feature__icon { transform: scale(1.1); }
+.ids-feature__icon { transition: transform var(--duration-normal) var(--ease-out); }
+.ids-feature__body { min-width: 0; }
+.ids-feature__title {
+  font-family: var(--font-heading);
+  font-weight: var(--fw-semibold);
+  color: var(--text-heading);
+  margin: 0 0 4px;
+  font-size: var(--text-base);
+}
+.ids-feature__desc { margin: 0; font-size: var(--text-sm); line-height: var(--leading-relaxed); color: var(--text-body); }
+.ids-finding {
+  background: var(--surface-glass);
+  backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: var(--space-4);
+  font-family: var(--font-body);
+}
+.ids-finding__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ids-finding__phrase { font-weight: var(--fw-semibold); color: var(--text-heading); }
+.ids-finding__explain { margin: 10px 0 0; font-size: var(--text-sm); color: var(--text-body); line-height: var(--leading-relaxed); }
+.ids-finding__suggest { margin: 10px 0 0; font-size: var(--text-sm); color: var(--text-body); }
+.ids-finding__suggest b { color: var(--text-heading); font-weight: var(--fw-semibold); }
+.ids-finding__refs { margin-top: 10px; display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-xs); }
+.ids-finding__ref { color: var(--brand); text-decoration: none; }
+.ids-finding__ref:hover { text-decoration: underline; }
+.ids-finding__unverified { margin: 10px 0 0; font-size: var(--text-xs); font-style: italic; color: var(--text-faint); }
+.ids-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--surface-glass);
+  backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-2xl);
+  padding: var(--space-5);
+  font-family: var(--font-body);
+}
+.ids-kpi--compact { padding: var(--space-3); border-radius: var(--radius-xl); }
+.ids-kpi__row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+.ids-kpi__label { font-size: var(--text-sm); color: var(--text-muted); }
+.ids-kpi--compact .ids-kpi__label { font-size: var(--text-xs); }
+.ids-kpi__value {
+  margin-top: 6px;
+  font-family: var(--font-heading);
+  font-weight: var(--fw-black);
+  font-size: var(--text-3xl);
+  letter-spacing: var(--tracking-tight);
+  color: var(--text-strong);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.ids-kpi--compact .ids-kpi__value { font-size: var(--text-xl); margin-top: 4px; }
+.ids-kpi__icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; border-radius: var(--radius-xl); flex: none;
+}
+.ids-kpi--compact .ids-kpi__icon { width: 32px; height: 32px; border-radius: var(--radius-lg); }
+.ids-kpi__change { margin-top: 8px; font-size: var(--text-sm); font-weight: var(--fw-medium); }
+.ids-kpi--compact .ids-kpi__change { margin-top: 4px; font-size: var(--text-xs); }
+.ids-kpi__change--up { color: var(--status-success); }
+.ids-kpi__change--down { color: var(--sev-incorrect); }

@@ -3,7 +3,6 @@
 import { useLocale } from 'next-intl';
 import Link from 'next/link';
 import { Bell } from 'lucide-react';
-import { toast } from 'sonner';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,7 +11,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useUserChannel } from '@/hooks/useUserChannel';
 import { markNotificationsRead, useNotifications, type ForumNotification } from '@/lib/api/forum';
 
 function notificationHref(locale: string, n: ForumNotification): string {
@@ -21,7 +19,7 @@ function notificationHref(locale: string, n: ForumNotification): string {
   return `/${locale}/forum`;
 }
 
-function notificationText(n: ForumNotification, isHe: boolean): string {
+export function notificationText(n: ForumNotification, isHe: boolean): string {
   if (n.type === 'dm') {
     return isHe
       ? `הודעה חדשה מ-${n.payload.from ?? 'משתמש'}`
@@ -39,22 +37,13 @@ function notificationText(n: ForumNotification, isHe: boolean): string {
 }
 
 // Bell + dropdown (T-C1.5, AC-C2): only rendered for logged-in users behind
-// the forum flag (Navbar gates it, same as the Forum nav link). Live updates
-// ride the shared per-user WS channel — a "notification" event just refetches
-// + toasts, no separate socket handling here.
+// the forum flag (Navbar gates it, same as the Forum nav link). Display-only —
+// the live WS side effects (sound + the single toast) live in NotificationListener,
+// which the Navbar mounts once so the desktop + mobile bells don't double-fire.
 export function NotificationBell() {
   const locale = useLocale();
   const isHe = locale === 'he';
   const { notifications, unreadCount, refresh } = useNotifications();
-
-  useUserChannel({
-    notification: (msg) => {
-      const n: ForumNotification | undefined = msg?.notification;
-      if (!n) return;
-      refresh();
-      toast.message(notificationText(n, isHe));
-    },
-  });
 
   async function handleOpenChange(open: boolean) {
     if (open && unreadCount > 0) {
@@ -79,7 +68,7 @@ export function NotificationBell() {
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
+      <DropdownMenuContent align="end" className="w-[300px]">
         <DropdownMenuLabel>{isHe ? 'התראות' : 'Notifications'}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {notifications.length === 0 ? (

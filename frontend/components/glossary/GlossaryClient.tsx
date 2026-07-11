@@ -3,7 +3,7 @@
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, BookOpen, Heart, Users, Sparkles, ExternalLink, ChevronDown } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Badge, GradientIcon, SegmentedControl } from '@/components/ids';
 
 export interface GlossaryTerm {
   term: string;
@@ -35,35 +35,14 @@ interface GlossaryClientProps {
   isHebrew?: boolean;
 }
 
-const categoryConfig = {
-  identity: {
-    icon: Users,
-    color: 'from-purple-500 to-indigo-500',
-    bgColor: 'bg-purple-50 dark:bg-purple-950/30',
-    borderColor: 'border-purple-200 dark:border-purple-800/50',
-    textColor: 'text-purple-700 dark:text-purple-300',
-  },
-  orientation: {
-    icon: Heart,
-    color: 'from-pink-500 to-rose-500',
-    bgColor: 'bg-pink-50 dark:bg-pink-950/30',
-    borderColor: 'border-pink-200 dark:border-pink-800/50',
-    textColor: 'text-pink-700 dark:text-pink-300',
-  },
-  expression: {
-    icon: Sparkles,
-    color: 'from-amber-500 to-orange-500',
-    bgColor: 'bg-amber-50 dark:bg-amber-950/30',
-    borderColor: 'border-amber-200 dark:border-amber-800/50',
-    textColor: 'text-amber-700 dark:text-amber-300',
-  },
-  concepts: {
-    icon: BookOpen,
-    color: 'from-teal-500 to-cyan-500',
-    bgColor: 'bg-teal-50 dark:bg-teal-950/30',
-    borderColor: 'border-teal-200 dark:border-teal-800/50',
-    textColor: 'text-teal-700 dark:text-teal-300',
-  },
+const categoryConfig: Record<
+  GlossaryTerm['category'],
+  { Icon: typeof Users; gradient: string; tint: string; border: string }
+> = {
+  identity: { Icon: Users, gradient: 'purple', tint: 'rgb(147 51 234 / 0.06)', border: 'rgb(147 51 234 / 0.18)' },
+  orientation: { Icon: Heart, gradient: 'rose', tint: 'rgb(244 63 94 / 0.06)', border: 'rgb(244 63 94 / 0.18)' },
+  expression: { Icon: Sparkles, gradient: 'amber', tint: 'rgb(245 158 11 / 0.07)', border: 'rgb(245 158 11 / 0.20)' },
+  concepts: { Icon: BookOpen, gradient: 'teal', tint: 'rgb(20 184 166 / 0.06)', border: 'rgb(20 184 166 / 0.18)' },
 };
 
 const sources = [
@@ -90,206 +69,194 @@ export default function GlossaryClient({ terms, translations }: GlossaryClientPr
   }, [terms, searchQuery, selectedCategory]);
 
   const categories = [
-    { key: 'all', label: translations.categories.all },
-    { key: 'identity', label: translations.categories.identity },
-    { key: 'orientation', label: translations.categories.orientation },
-    { key: 'expression', label: translations.categories.expression },
-    { key: 'concepts', label: translations.categories.concepts },
+    { value: 'all', label: translations.categories.all },
+    { value: 'identity', label: translations.categories.identity },
+    { value: 'orientation', label: translations.categories.orientation },
+    { value: 'expression', label: translations.categories.expression },
+    { value: 'concepts', label: translations.categories.concepts },
   ];
 
   return (
-    <div className="py-8 px-4">
-      <div className="max-w-5xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-10"
-        >
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-pride-purple/10 border border-pride-purple/20 mb-4">
-            <BookOpen className="w-4 h-4 text-pride-purple" />
-            <span className="text-sm font-medium text-pride-purple">{translations.badge}</span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-slate-800 dark:text-white mb-3">
-            {translations.title}
-          </h1>
-          <p className="text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
-            {translations.subtitle}
-          </p>
-        </motion.div>
-
-        {/* Search and Filter */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="mb-8 space-y-4"
-        >
-          {/* Search */}
-          <div className="relative max-w-md mx-auto">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" aria-hidden="true" />
-            <input
-              type="text"
-              aria-label={translations.searchPlaceholder}
-              placeholder={translations.searchPlaceholder}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-pride-purple/40 transition-all"
-            />
-          </div>
-
-          {/* Category Filter */}
-          <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Filter by category">
-            {categories.map((cat) => (
-              <button
-                key={cat.key}
-                onClick={() => setSelectedCategory(cat.key)}
-                aria-pressed={selectedCategory === cat.key}
-                className={cn(
-                  'px-4 py-2 rounded-lg text-sm font-medium transition-all focus-visible:ring-2 focus-visible:ring-pride-purple focus-visible:ring-offset-2',
-                  selectedCategory === cat.key
-                    ? 'bg-pride-purple text-white shadow-md'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
-                )}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-        </motion.div>
-
-        {/* Terms Grid */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <AnimatePresence mode="popLayout">
-            {filteredTerms.length === 0 ? (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="col-span-full text-center py-12"
-              >
-                <div className="text-4xl mb-4">🔍</div>
-                <p className="text-slate-500 dark:text-slate-400">{translations.noResults}</p>
-              </motion.div>
-            ) : (
-              filteredTerms.map((term, idx) => {
-                const config = categoryConfig[term.category];
-                const Icon = config.icon;
-                const isExpanded = expandedTerm === term.term;
-
-                return (
-                  <motion.div
-                    key={term.term}
-                    layout
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    transition={{ delay: idx * 0.03 }}
-                    className={cn(
-                      'rounded-2xl border p-5 transition-all cursor-pointer',
-                      config.bgColor,
-                      config.borderColor,
-                      isExpanded && 'ring-2 ring-pride-purple/30'
-                    )}
-                    onClick={() => setExpandedTerm(isExpanded ? null : term.term)}
-                  >
-                    <div className="flex items-start gap-3">
-                      <div
-                        className={cn(
-                          'flex-shrink-0 w-10 h-10 rounded-xl bg-gradient-to-br flex items-center justify-center',
-                          config.color
-                        )}
-                      >
-                        <Icon className="w-5 h-5 text-white" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="font-semibold text-slate-800 dark:text-white">
-                            {term.term}
-                          </h3>
-                          <ChevronDown
-                            className={cn(
-                              'w-4 h-4 text-slate-400 transition-transform',
-                              isExpanded && 'rotate-180'
-                            )}
-                          />
-                        </div>
-                        <p
-                          className={cn(
-                            'text-sm text-slate-600 dark:text-slate-300 mt-1 leading-relaxed',
-                            !isExpanded && 'line-clamp-2'
-                          )}
-                        >
-                          {term.definition}
-                        </p>
-
-                        <AnimatePresence>
-                          {isExpanded && (
-                            <motion.div
-                              initial={{ opacity: 0, height: 0 }}
-                              animate={{ opacity: 1, height: 'auto' }}
-                              exit={{ opacity: 0, height: 0 }}
-                              transition={{ duration: 0.2 }}
-                            >
-                              {term.note && (
-                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-3 italic border-l-2 border-pride-purple/30 pl-3">
-                                  {term.note}
-                                </p>
-                              )}
-                              {term.related && term.related.length > 0 && (
-                                <div className="mt-3 pt-3 border-t border-slate-200/50 dark:border-slate-700/50">
-                                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                                    {translations.relatedTerms}:{' '}
-                                  </span>
-                                  <span className="text-xs font-medium text-pride-purple">
-                                    {term.related.join(', ')}
-                                  </span>
-                                </div>
-                              )}
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    </div>
-                  </motion.div>
-                );
-              })
-            )}
-          </AnimatePresence>
+    <div style={{ maxWidth: 900, margin: '0 auto', padding: '32px 24px 56px' }}>
+      {/* Header */}
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: 'center', marginBottom: 32 }}>
+        <div style={{ marginBottom: 14 }}>
+          <Badge tone="brand" icon={<BookOpen size={14} />}>{translations.badge}</Badge>
         </div>
+        <h1 style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: 'var(--text-4xl)', color: 'var(--text-heading)', margin: '0 0 12px' }}>
+          {translations.title}
+        </h1>
+        <p style={{ color: 'var(--text-muted)', maxWidth: 560, margin: '0 auto' }}>{translations.subtitle}</p>
+      </motion.div>
 
-        {/* Sources Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="mt-12 p-6 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800"
-        >
-          <h3 className="font-semibold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
-            <BookOpen className="w-5 h-5 text-pride-purple" />
-            {translations.sourcesTitle}
-          </h3>
-          <div className="grid sm:grid-cols-2 gap-3">
-            {sources.map((source) => (
-              <a
-                key={source.name}
-                href={source.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 px-4 py-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-pride-purple/50 transition-colors group"
-              >
-                <span className="text-sm font-medium text-slate-700 dark:text-slate-300 group-hover:text-pride-purple transition-colors">
-                  {source.name}
-                </span>
-                <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-pride-purple transition-colors ml-auto" />
-              </a>
-            ))}
-          </div>
-          <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-            {translations.sourcesDesc}
-          </p>
-        </motion.div>
+      {/* Search */}
+      <div style={{ maxWidth: 420, margin: '0 auto 18px', position: 'relative' }}>
+        <span style={{ position: 'absolute', insetInlineStart: 16, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-faint)', pointerEvents: 'none' }}>
+          <Search size={18} aria-hidden="true" />
+        </span>
+        <input
+          type="text"
+          aria-label={translations.searchPlaceholder}
+          placeholder={translations.searchPlaceholder}
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          style={{
+            width: '100%',
+            boxSizing: 'border-box',
+            padding: '12px 16px 12px 44px',
+            paddingInlineStart: 44,
+            borderRadius: 'var(--radius-xl)',
+            border: '1px solid var(--border-subtle)',
+            background: 'var(--surface-card)',
+            fontFamily: 'var(--font-body)',
+            fontSize: 'var(--text-sm)',
+            color: 'var(--text-strong)',
+          }}
+        />
       </div>
+
+      {/* Category filter */}
+      <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 28 }}>
+        <SegmentedControl size="sm" value={selectedCategory} onChange={setSelectedCategory} options={categories} ariaLabel="Filter by category" />
+      </div>
+
+      {/* Terms grid */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <AnimatePresence mode="popLayout">
+          {filteredTerms.length === 0 ? (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '48px 0' }}
+            >
+              <div style={{ fontSize: 40, marginBottom: 16 }}>🔍</div>
+              <p style={{ color: 'var(--text-muted)' }}>{translations.noResults}</p>
+            </motion.div>
+          ) : (
+            filteredTerms.map((term, idx) => {
+              const config = categoryConfig[term.category];
+              const { Icon } = config;
+              const isExpanded = expandedTerm === term.term;
+
+              return (
+                <motion.div
+                  key={term.term}
+                  layout
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  transition={{ delay: idx * 0.03 }}
+                  onClick={() => setExpandedTerm(isExpanded ? null : term.term)}
+                  style={{
+                    borderRadius: 'var(--radius-2xl)',
+                    padding: 20,
+                    cursor: 'pointer',
+                    background: config.tint,
+                    border: `1px solid ${config.border}`,
+                    outline: isExpanded ? '2px solid var(--brand-ring)' : 'none',
+                    transition: 'outline .15s',
+                  }}
+                >
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                    <GradientIcon gradient={config.gradient} size="sm">
+                      <Icon size={20} />
+                    </GradientIcon>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <h3 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontWeight: 600, color: 'var(--text-heading)' }}>{term.term}</h3>
+                        <ChevronDown
+                          size={16}
+                          style={{ color: 'var(--text-faint)', flex: 'none', transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }}
+                        />
+                      </div>
+                      <p
+                        style={{
+                          margin: '4px 0 0',
+                          fontSize: 'var(--text-sm)',
+                          color: 'var(--text-body)',
+                          lineHeight: 'var(--leading-relaxed)',
+                          ...(isExpanded
+                            ? null
+                            : { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }),
+                        }}
+                      >
+                        {term.definition}
+                      </p>
+
+                      <AnimatePresence>
+                        {isExpanded && (
+                          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2 }}>
+                            {term.note && (
+                              <p
+                                style={{
+                                  fontSize: 'var(--text-xs)',
+                                  color: 'var(--text-muted)',
+                                  marginTop: 12,
+                                  fontStyle: 'italic',
+                                  borderInlineStart: '2px solid var(--brand-ring)',
+                                  paddingInlineStart: 12,
+                                }}
+                              >
+                                {term.note}
+                              </p>
+                            )}
+                            {term.related && term.related.length > 0 && (
+                              <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border-subtle)', fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
+                                {translations.relatedTerms}:{' '}
+                                <span style={{ color: 'var(--brand)', fontWeight: 500 }}>{term.related.join(', ')}</span>
+                              </div>
+                            )}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  </div>
+                </motion.div>
+              );
+            })
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Authoritative sources */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.3 }}
+        style={{ marginTop: 40, padding: 24, borderRadius: 'var(--radius-2xl)', background: 'var(--surface-muted)', border: '1px solid var(--border-subtle)' }}
+      >
+        <h3 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 16px', fontFamily: 'var(--font-heading)', fontWeight: 600, color: 'var(--text-heading)' }}>
+          <BookOpen size={18} style={{ color: 'var(--brand)' }} /> {translations.sourcesTitle}
+        </h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {sources.map((source) => (
+            <a
+              key={source.name}
+              href={source.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '12px 16px',
+                borderRadius: 'var(--radius-lg)',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--border-subtle)',
+                textDecoration: 'none',
+                color: 'var(--text-body)',
+                fontSize: 'var(--text-sm)',
+                fontWeight: 500,
+              }}
+            >
+              {source.name}
+              <ExternalLink size={16} style={{ color: 'var(--text-faint)', marginInlineStart: 'auto' }} />
+            </a>
+          ))}
+        </div>
+        <p style={{ marginTop: 16, fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>{translations.sourcesDesc}</p>
+      </motion.div>
     </div>
   );
 }

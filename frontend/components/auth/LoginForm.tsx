@@ -9,7 +9,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
+import { Button, Card } from '@/components/ids';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { TextField } from './TextField';
+import { AuthDivider, authTitleStyle, authFooterStyle, authLinkStyle } from './authStyles';
 
 const loginSchema = z.object({
   email: z.string().min(1, 'emailRequired').email('emailInvalid'),
@@ -46,85 +49,51 @@ export function LoginForm({ locale }: { locale: string }) {
   };
 
   return (
-    <div className="w-full max-w-md mx-auto">
-      <div className="glass p-8 rounded-2xl">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-6 text-center">
-          {t('login')}
-        </h1>
+    <div style={{ width: '100%', maxWidth: 420 }}>
+      <Card variant="glass" padding="lg">
+        <h1 style={authTitleStyle}>{t('login')}</h1>
 
         <GoogleSignInButton />
 
-        <div className="relative my-6">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-slate-200 dark:border-slate-700" />
-          </div>
-          <div className="relative flex justify-center text-sm">
-            <span className="px-4 bg-white dark:bg-slate-900 text-slate-500">
-              {t('orContinueWith')}
-            </span>
-          </div>
-        </div>
+        <AuthDivider label={t('orContinueWith')} />
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {t('email')}
-            </label>
-            <input
-              {...register('email')}
-              type="email"
-              id="email"
-              autoComplete="email"
-              className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg
-                         bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100
-                         focus:ring-2 focus:ring-pride-purple focus:border-transparent
-                         placeholder:text-slate-400"
-              placeholder="you@example.com"
-            />
-            {errors.email && (
-              <p className="mt-1 text-sm text-red-500">{tv(errors.email.message as string)}</p>
-            )}
-          </div>
+        <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <TextField
+            label={t('email')}
+            id="email"
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            error={errors.email && tv(errors.email.message as string)}
+            {...register('email')}
+          />
 
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label htmlFor="password" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                {t('password')}
-              </label>
-              <Link href={`/${locale}/forgot-password`} className="text-sm text-pride-purple hover:underline">
+          <TextField
+            label={t('password')}
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            error={errors.password && tv(errors.password.message as string)}
+            labelAccessory={
+              <Link href={`/${locale}/forgot-password`} style={authLinkStyle}>
                 {t('forgotPassword')}
               </Link>
-            </div>
-            <input
-              {...register('password')}
-              type="password"
-              id="password"
-              autoComplete="current-password"
-              className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg
-                         bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100
-                         focus:ring-2 focus:ring-pride-purple focus:border-transparent"
-            />
-            {errors.password && (
-              <p className="mt-1 text-sm text-red-500">{tv(errors.password.message as string)}</p>
-            )}
-          </div>
+            }
+            {...register('password')}
+          />
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="btn-primary w-full py-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
+          <Button type="submit" block disabled={isSubmitting}>
             {isSubmitting ? t('loggingIn') : t('signIn')}
-          </button>
+          </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-600 dark:text-slate-400">
+        <p style={authFooterStyle}>
           {t('noAccount')}{' '}
-          <Link href={`/${locale}/register`} className="text-pride-purple hover:underline font-medium">
+          <Link href={`/${locale}/register`} style={authLinkStyle}>
             {t('signUp')}
           </Link>
         </p>
-      </div>
+      </Card>
     </div>
   );
 }

@@ -1,24 +1,33 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useParams } from 'next/navigation';
+import useSWR from 'swr';
 import {
   getHistory,
+  getMyDocuments,
   getAnalysisDetail,
   deleteAnalysis,
+  reanalyzeDocument,
+  cancelDocument,
   type HistoryEntry,
-  type HistoryKPIs,
+  type MyDocument,
+  type MyDocumentsResponse,
   type AnalysisDetail,
   type FindingDetail,
 } from '@/lib/api/client';
+import { useConfig } from '@/hooks/useConfig';
 import {
-  FileText, Clock, AlertTriangle, TrendingUp, History, Loader2,
-  BookOpen, Globe, Trash2, X, ChevronDown, ChevronUp, CheckCircle2, ChevronLeft, ChevronRight,
+  Clock, Loader2, BookOpen, Globe, Trash2, X, ChevronDown, ChevronUp,
+  CheckCircle2, FileText, TrendingUp, AlertTriangle, RotateCcw, History,
 } from 'lucide-react';
 import ConfirmDialog from '@/components/ConfirmDialog';
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
+// Kit-aligned score: 100 − 8·findings. (lib/score.ts needs a word count the
+// history payload doesn't carry, so we keep the density-free formula the
+// baseline history screen already used.)
 function computeScore(findings: number): number {
   return Math.max(0, Math.min(100, 100 - findings * 8));
 }
@@ -37,24 +46,11 @@ function scoreColor(score: number): string {
   return '#ef4444';
 }
 
-function scoreRingColor(score: number): string {
-  if (score >= 90) return 'text-green-500';
-  if (score >= 70) return 'text-lime-500';
-  if (score >= 50) return 'text-amber-500';
-  return 'text-red-500';
-}
-
-function scoreBg(score: number): string {
-  if (score >= 90) return 'bg-green-50 dark:bg-green-950/30';
-  if (score >= 70) return 'bg-lime-50 dark:bg-lime-950/30';
-  if (score >= 50) return 'bg-amber-50 dark:bg-amber-950/30';
-  return 'bg-red-50 dark:bg-red-950/30';
-}
-
-function severityColor(sev: string) {
-  if (sev === 'high') return { dot: 'bg-red-400', text: 'text-red-600 dark:text-red-400', badge: 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300' };
-  if (sev === 'medium') return { dot: 'bg-amber-400', text: 'text-amber-600 dark:text-amber-400', badge: 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300' };
-  return { dot: 'bg-blue-400', text: 'text-blue-600 dark:text-blue-400', badge: 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' };
+function scoreTone(score: number): { bg: string; fg: string } {
+  if (score >= 90) return { bg: 'var(--status-success-bg)', fg: 'var(--status-success)' };
+  if (score >= 70) return { bg: 'rgb(132 204 22 / 0.14)', fg: '#65a30d' };
+  if (score >= 50) return { bg: 'var(--status-warning-bg)', fg: 'var(--status-warning)' };
+  return { bg: 'var(--status-danger-bg)', fg: 'var(--status-danger)' };
 }
 
 function formatDate(iso: string | null, locale: string): string {
@@ -64,49 +60,96 @@ function formatDate(iso: string | null, locale: string): string {
   });
 }
 
-function docLabel(entry: HistoryEntry | AnalysisDetail, locale: string): string {
-  return entry.title || entry.filename || (locale === 'he' ? 'טקסט ללא שם' : 'Untitled text');
+function severityColor(sev: string) {
+  if (sev === 'high') return { dot: 'bg-red-400', text: 'text-red-600 dark:text-red-400', badge: 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300' };
+  if (sev === 'medium') return { dot: 'bg-amber-400', text: 'text-amber-600 dark:text-amber-400', badge: 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300' };
+  return { dot: 'bg-blue-400', text: 'text-blue-600 dark:text-blue-400', badge: 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' };
 }
 
-// ── Score ring ─────────────────────────────────────────────────────────────
+function scoreBg(score: number): string {
+  if (score >= 90) return 'bg-green-50 dark:bg-green-950/30';
+  if (score >= 70) return 'bg-lime-50 dark:bg-lime-950/30';
+  if (score >= 50) return 'bg-amber-50 dark:bg-amber-950/30';
+  return 'bg-red-50 dark:bg-red-950/30';
+}
 
-function ScoreRing({ score, size = 64 }: { score: number; size?: number }) {
+function scoreRingColor(score: number): string {
+  if (score >= 90) return 'text-green-500';
+  if (score >= 70) return 'text-lime-500';
+  if (score >= 50) return 'text-amber-500';
+  return 'text-red-500';
+}
+
+// The joined lifecycle status a row displays.
+type RowStatus = 'completed' | 'failed' | 'running' | 'queued';
+
+interface Row {
+  doc: MyDocument;
+  status: RowStatus;
+  entry: HistoryEntry | undefined;
+  runId: string | null;
+  findingsCount: number;
+}
+
+function docLabel(doc: MyDocument, locale: string): string {
+  return doc.title || doc.filename || (locale === 'he' ? 'טקסט ללא שם' : 'Untitled text');
+}
+
+// ── Polymorphic leading visual ───────────────────────────────────────────────
+
+function ScoreRing({ score, size = 56 }: { score: number; size?: number }) {
   const r = size * 0.39;
   const circ = 2 * Math.PI * r;
   const dash = (score / 100) * circ;
   const color = scoreColor(score);
   const cx = size / 2;
   return (
-    <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90" viewBox={`0 0 ${size} ${size}`}>
-        <circle cx={cx} cy={cx} r={r} fill="none" stroke="currentColor" strokeWidth="5"
-          className="text-slate-200 dark:text-slate-700" />
+        <circle cx={cx} cy={cx} r={r} fill="none" stroke="var(--border-subtle)" strokeWidth="5" />
         <circle cx={cx} cy={cx} r={r} fill="none" stroke={color} strokeWidth="5"
           strokeDasharray={`${dash} ${circ}`} strokeLinecap="round" />
       </svg>
-      <span className="absolute text-sm font-bold" style={{ color, fontSize: size < 50 ? 10 : 14 }}>{score}</span>
+      <span className="absolute inset-0 grid place-items-center font-bold"
+        style={{ color, fontSize: size < 50 ? 11 : 14 }}>{score}</span>
     </div>
   );
 }
 
-// ── KPI card ───────────────────────────────────────────────────────────────
-
-function KpiCard({ icon, label, value, sub, accent }: {
-  icon: React.ReactNode; label: string; value: string | number; sub?: string; accent?: string;
-}) {
+function StatusGlyph({ status, size = 56 }: { status: RowStatus; size?: number }) {
+  const failed = status === 'failed';
+  const running = status === 'running';
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 flex items-start gap-4">
-      <div className={`p-2.5 rounded-lg ${accent ?? 'bg-slate-100 dark:bg-slate-800'}`}>{icon}</div>
-      <div>
-        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wide">{label}</p>
-        <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">{value}</p>
-        {sub && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{sub}</p>}
-      </div>
-    </div>
+    <span className="shrink-0 grid place-items-center rounded-full"
+      style={{
+        width: size, height: size,
+        background: failed ? 'var(--status-danger-bg)' : 'var(--surface-sunken)',
+      }}>
+      {failed
+        ? <X size={size * 0.4} style={{ color: 'var(--status-danger)' }} />
+        : <Clock size={size * 0.4} className={running ? 'animate-pulse' : ''} style={{ color: 'var(--text-muted)' }} />}
+    </span>
   );
 }
 
-// ── Finding row ────────────────────────────────────────────────────────────
+const STATUS_PILL: Record<RowStatus, { en: string; he: string; bg: string; fg: string }> = {
+  completed: { en: 'Completed', he: 'הושלם', bg: 'var(--status-success-bg)', fg: 'var(--status-success)' },
+  failed: { en: 'Failed', he: 'נכשל', bg: 'var(--status-danger-bg)', fg: 'var(--status-danger)' },
+  running: { en: 'Running', he: 'בעיבוד', bg: 'rgb(14 165 233 / 0.12)', fg: '#0284c7' },
+  queued: { en: 'In Queue', he: 'בתור', bg: 'var(--surface-sunken)', fg: 'var(--text-muted)' },
+};
+
+function StatusPill({ status, locale }: { status: RowStatus; locale: string }) {
+  const m = STATUS_PILL[status];
+  return (
+    <span style={{
+      fontSize: 'var(--text-xs)', fontWeight: 600, padding: '2px 10px',
+      borderRadius: 999, background: m.bg, color: m.fg,
+    }}>{locale === 'he' ? m.he : m.en}</span>
+  );
+}
+
+// ── Finding row + detail modal (unchanged report view) ───────────────────────
 
 function FindingRow({ finding, locale }: { finding: FindingDetail; locale: string }) {
   const [open, setOpen] = useState(false);
@@ -133,9 +176,7 @@ function FindingRow({ finding, locale }: { finding: FindingDetail; locale: strin
           )}
           <div className="flex items-center gap-2 mt-0.5">
             <span className={`text-xs font-medium px-1.5 py-0.5 rounded-full ${col.badge}`}>{sevLabel}</span>
-            {finding.category && (
-              <span className="text-xs text-slate-400">{finding.category}</span>
-            )}
+            {finding.category && <span className="text-xs text-slate-400">{finding.category}</span>}
           </div>
         </div>
         {open ? <ChevronUp className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" /> : <ChevronDown className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />}
@@ -155,31 +196,20 @@ function FindingRow({ finding, locale }: { finding: FindingDetail; locale: strin
           )}
           {finding.citation ? (
             finding.citation.url ? (
-              <a
-                href={finding.citation.url}
-                target="_blank"
-                rel="noreferrer"
-                className="block text-[11px] text-pride-purple hover:underline"
-              >
+              <a href={finding.citation.url} target="_blank" rel="noreferrer" className="block text-[11px] text-pride-purple hover:underline">
                 {isHe ? 'מקור: ' : 'Source: '}{finding.citation.name}
               </a>
             ) : (
-              <p className="text-[11px] text-slate-500">
-                {isHe ? 'מקור: ' : 'Source: '}{finding.citation.name}
-              </p>
+              <p className="text-[11px] text-slate-500">{isHe ? 'מקור: ' : 'Source: '}{finding.citation.name}</p>
             )
           ) : (
-            <p className="text-[11px] italic text-slate-400">
-              {isHe ? 'לא מאומת — ללא מקור' : 'Unverified — no citation'}
-            </p>
+            <p className="text-[11px] italic text-slate-400">{isHe ? 'לא מאומת — ללא מקור' : 'Unverified — no citation'}</p>
           )}
         </div>
       )}
     </div>
   );
 }
-
-// ── Detail modal ───────────────────────────────────────────────────────────
 
 function DetailModal({ runId, locale, onClose }: { runId: string; locale: string; onClose: () => void }) {
   const isHe = locale === 'he';
@@ -195,18 +225,11 @@ function DetailModal({ runId, locale, onClose }: { runId: string; locale: string
   }, [runId]);
 
   const score = detail ? computeScore(detail.findings.length) : 100;
-  const label = detail ? docLabel(detail, locale) : '';
+  const label = detail ? docLabel(detail as unknown as MyDocument, locale) : '';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl flex flex-col max-h-[85vh]"
-        onClick={e => e.stopPropagation()}
-      >
-        {/* Header */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={onClose}>
+      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl flex flex-col max-h-[85vh]" onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-3 p-5 border-b border-slate-100 dark:border-slate-800 shrink-0">
           {detail && <ScoreRing score={score} size={48} />}
           <div className="flex-1 min-w-0">
@@ -234,51 +257,32 @@ function DetailModal({ runId, locale, onClose }: { runId: string; locale: string
               </div>
             )}
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition-colors shrink-0"
-          >
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition-colors shrink-0">
             <X className="w-5 h-5" />
           </button>
         </div>
-
-        {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-3">
           {loading && (
-            <div className="flex justify-center py-10">
-              <Loader2 className="w-7 h-7 animate-spin text-pride-purple" />
-            </div>
+            <div className="flex justify-center py-10"><Loader2 className="w-7 h-7 animate-spin text-pride-purple" /></div>
           )}
           {error && (
-            <p className="text-center text-red-500 text-sm py-10">
-              {isHe ? 'שגיאה בטעינת הניתוח' : 'Failed to load analysis'}
-            </p>
+            <p className="text-center text-red-500 text-sm py-10">{isHe ? 'שגיאה בטעינת הניתוח' : 'Failed to load analysis'}</p>
           )}
           {detail && !loading && (
-            <>
-              {detail.findings.length === 0 ? (
-                <div className="flex flex-col items-center py-8 text-center">
-                  <CheckCircle2 className="w-12 h-12 text-green-500 mb-3" />
-                  <p className="font-semibold text-green-600 dark:text-green-400">
-                    {isHe ? 'לא נמצאו בעיות' : 'No issues found'}
-                  </p>
-                  <p className="text-xs text-slate-500 mt-1">
-                    {isHe ? 'המסמך עבר ניתוח בהצלחה ללא ממצאים' : 'Document passed analysis with no flagged language'}
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between mb-1">
-                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
-                      {isHe ? `${detail.findings.length} ממצאים` : `${detail.findings.length} findings`}
-                    </p>
-                  </div>
-                  {detail.findings.map(f => (
-                    <FindingRow key={f.finding_id} finding={f} locale={locale} />
-                  ))}
-                </>
-              )}
-            </>
+            detail.findings.length === 0 ? (
+              <div className="flex flex-col items-center py-8 text-center">
+                <CheckCircle2 className="w-12 h-12 text-green-500 mb-3" />
+                <p className="font-semibold text-green-600 dark:text-green-400">{isHe ? 'לא נמצאו בעיות' : 'No issues found'}</p>
+                <p className="text-xs text-slate-500 mt-1">{isHe ? 'המסמך עבר ניתוח בהצלחה ללא ממצאים' : 'Document passed analysis with no flagged language'}</p>
+              </div>
+            ) : (
+              <>
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                  {isHe ? `${detail.findings.length} ממצאים` : `${detail.findings.length} findings`}
+                </p>
+                {detail.findings.map(f => <FindingRow key={f.finding_id} finding={f} locale={locale} />)}
+              </>
+            )
           )}
         </div>
       </div>
@@ -286,186 +290,77 @@ function DetailModal({ runId, locale, onClose }: { runId: string; locale: string
   );
 }
 
-// ── Analysis card ──────────────────────────────────────────────────────────
+// ── KPI card + severity bar (kit-styled) ─────────────────────────────────────
 
-function AnalysisCard({
-  entry, locale, onView, onDelete,
-}: {
-  entry: HistoryEntry; locale: string; onView: () => void; onDelete: () => void;
+function Kpi({ icon, label, value, sub, tint, fg }: {
+  icon: React.ReactNode; label: string; value: number | string; sub?: string; tint: string; fg: string;
 }) {
-  const score = computeScore(entry.findings_count);
-  const label = docLabel(entry, locale);
-  const isHe = locale === 'he';
-
-  const handleDelete = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onDelete();
-  };
-
-  const severityBars = [
-    { key: 'high', count: entry.findings_high, label: isHe ? 'גבוה' : 'High', color: 'bg-red-400' },
-    { key: 'medium', count: entry.findings_medium, label: isHe ? 'בינוני' : 'Medium', color: 'bg-amber-400' },
-    { key: 'low', count: entry.findings_low, label: isHe ? 'נמוך' : 'Low', color: 'bg-blue-400' },
-  ];
-
   return (
-    <div
-      onClick={onView}
-      className="w-full text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 hover:border-pride-purple/40 hover:shadow-sm transition-all duration-150 group cursor-pointer"
-    >
-      <div className="flex items-start gap-4">
-        <ScoreRing score={score} />
-
-        <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <p className="font-semibold text-slate-900 dark:text-slate-100 truncate leading-snug" title={label}>
-              {label}
-            </p>
-
-            {/* Actions */}
-            <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
-              <button
-                onClick={handleDelete}
-                title={isHe ? 'מחק' : 'Delete'}
-                className="p-1.5 rounded-lg transition-colors text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 mt-1.5">
-            <span className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
-              <Clock className="w-3 h-3" />{formatDate(entry.analyzed_at, locale)}
-            </span>
-            {entry.page_count != null && entry.page_count > 0 && (
-              <>
-                <span className="text-xs text-slate-400">·</span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                  <BookOpen className="w-3 h-3" />{entry.page_count} {isHe ? 'עמ׳' : 'pp.'}
-                </span>
-              </>
-            )}
-            {entry.language && (
-              <>
-                <span className="text-xs text-slate-400">·</span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1 uppercase">
-                  <Globe className="w-3 h-3" />{entry.language}
-                </span>
-              </>
-            )}
-            <span className="text-xs text-slate-400">·</span>
-            <span className={`text-xs font-medium px-1.5 py-0.5 rounded-full ${scoreBg(score)} ${scoreRingColor(score)}`}>
-              {scoreLabel(score, locale)}
-            </span>
-          </div>
-
-          {entry.findings_count > 0 ? (
-            <div className="mt-3 flex items-center gap-3">
-              {severityBars.map(({ key, count, label: sLabel, color }) =>
-                count > 0 ? (
-                  <span key={key} className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400">
-                    <span className={`inline-block w-2 h-2 rounded-full ${color}`} />
-                    {count} {sLabel}
-                  </span>
-                ) : null
-              )}
-            </div>
-          ) : (
-            <p className="mt-2 text-xs text-green-600 dark:text-green-400 font-medium">
-              {isHe ? 'לא נמצאו בעיות' : 'No issues found'}
-            </p>
-          )}
-        </div>
+    <div style={{
+      borderRadius: 'var(--radius-xl)', border: '1px solid var(--border-subtle)',
+      background: 'var(--surface-card)', padding: 16, display: 'flex', gap: 10, alignItems: 'flex-start',
+    }}>
+      <span style={{ padding: 8, borderRadius: 'var(--radius-md)', background: tint, flex: 'none', color: fg }}>{icon}</span>
+      <div>
+        <p style={{ margin: 0, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-faint)', fontWeight: 600 }}>{label}</p>
+        <p style={{ margin: '2px 0 0', fontWeight: 700, fontSize: 'var(--text-xl)', color: 'var(--text-heading)' }}>{value}</p>
+        {sub && <p style={{ margin: 0, fontSize: 10, color: 'var(--text-faint)' }}>{sub}</p>}
       </div>
-    </div>
-  );
-}
-
-// ── Empty state ────────────────────────────────────────────────────────────
-
-function EmptyState({ locale }: { locale: string }) {
-  const isHe = locale === 'he';
-  return (
-    <div className="flex flex-col items-center justify-center py-20 text-center">
-      <div className="p-5 bg-slate-100 dark:bg-slate-800 rounded-full mb-5">
-        <History className="w-10 h-10 text-slate-400" />
-      </div>
-      <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">
-        {isHe ? 'עדיין אין ניתוחים' : 'No analyses yet'}
-      </h2>
-      <p className="text-slate-500 dark:text-slate-400 text-sm max-w-xs mb-6">
-        {isHe
-          ? 'לאחר שתנתחו מסמך, הוא יופיע כאן עם כל התוצאות.'
-          : 'Once you analyze a document, it will appear here with all results.'}
-      </p>
     </div>
   );
 }
 
 // ── Main page ──────────────────────────────────────────────────────────────
 
-export default function HistoryPage() {
+const POLL_MS = 3000;
+const NON_TERMINAL = new Set(['queued', 'running']);
+
+function hasActiveJob(data: MyDocumentsResponse | undefined): boolean {
+  return (data?.documents ?? []).some((d) => d.status != null && NON_TERMINAL.has(d.status));
+}
+
+export default function MyAnalysesPage() {
   const params = useParams();
   const locale = (params?.locale as string) ?? 'en';
   const isHe = locale === 'he';
+  const config = useConfig();
 
-  const PAGE_SIZE = 50;
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [kpis, setKpis] = useState<HistoryKPIs | null>(null);
-  const [analyses, setAnalyses] = useState<HistoryEntry[]>([]);
+  const docsSwr = useSWR('my-documents', getMyDocuments, {
+    revalidateOnFocus: false,
+    refreshInterval: (latest) => (hasActiveJob(latest) ? POLL_MS : 0),
+  });
+  const historySwr = useSWR('my-history', () => getHistory(200, 0), { revalidateOnFocus: false });
+
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
-  const [offset, setOffset] = useState(0);
-  const [total, setTotal] = useState(0);
+  const [pendingDelete, setPendingDelete] = useState<Row | null>(null);
 
-  const load = useCallback((off: number) => {
-    setLoading(true);
-    setError(null);
-    getHistory(PAGE_SIZE, off)
-      .then((data) => {
-        setKpis(data.kpis);
-        setAnalyses(data.analyses);
-        setTotal(data.total);
-      })
-      .catch((err) => {
-        if (err.message !== 'Session expired') {
-          setError(isHe ? 'לא ניתן לטעון את ההיסטוריה. נסה שוב.' : 'Could not load history. Please try again.');
-        }
-      })
-      .finally(() => setLoading(false));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => { load(offset); }, [load, offset]);
-
-  const totalPages = Math.ceil(total / PAGE_SIZE);
-  const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
-
-  const [pendingDelete, setPendingDelete] = useState<HistoryEntry | null>(null);
+  const refresh = useCallback(() => {
+    docsSwr.mutate();
+    historySwr.mutate();
+  }, [docsSwr, historySwr]);
 
   const handleDelete = useCallback(async (runId: string) => {
     try {
       await deleteAnalysis(runId);
-      setAnalyses(prev => prev.filter(a => a.run_id !== runId));
-      setKpis(prev => prev ? { ...prev, total_analyses: prev.total_analyses - 1 } : prev);
-    } catch {
-      // silent — entry stays in list
-    }
-  }, []);
+    } catch { /* silent — refresh restores truth */ }
+    refresh();
+  }, [refresh]);
 
-  const confirmDelete = useCallback(() => {
-    if (pendingDelete) {
-      handleDelete(pendingDelete.run_id);
-      setPendingDelete(null);
-    }
-  }, [pendingDelete, handleDelete]);
+  const handleReanalyze = useCallback(async (documentId: string) => {
+    try {
+      await reanalyzeDocument(documentId);
+    } catch { /* silent */ }
+    refresh();
+  }, [refresh]);
 
-  const avgScore = analyses.length
-    ? Math.round(analyses.reduce((s, a) => s + computeScore(a.findings_count), 0) / analyses.length)
-    : 100;
+  const handleCancel = useCallback(async (documentId: string) => {
+    try {
+      await cancelDocument(documentId);
+    } catch { /* silent */ }
+    refresh();
+  }, [refresh]);
 
-  const cleanCount = analyses.filter(a => a.findings_count === 0).length;
+  const loading = docsSwr.isLoading || historySwr.isLoading;
 
   if (loading) {
     return (
@@ -475,28 +370,62 @@ export default function HistoryPage() {
     );
   }
 
-  if (error) {
+  if (docsSwr.error) {
     return (
       <div className="flex-1 flex items-center justify-center py-20 text-center">
         <div>
-          <p className="text-red-500 font-medium mb-3">{error}</p>
-          <button onClick={() => load(offset)} className="text-sm text-pride-purple hover:underline">
-            {isHe ? 'נסה שוב' : 'Try again'}
-          </button>
+          <p className="text-red-500 font-medium mb-3">{isHe ? 'לא ניתן לטעון את הרשימה. נסה שוב.' : 'Could not load your analyses. Please try again.'}</p>
+          <button onClick={refresh} className="text-sm text-pride-purple hover:underline">{isHe ? 'נסה שוב' : 'Try again'}</button>
         </div>
       </div>
     );
   }
 
+  const documents = docsSwr.data?.documents ?? [];
+  const history = historySwr.data;
+  const historyByDoc = new Map<string, HistoryEntry>();
+  for (const a of history?.analyses ?? []) {
+    // getHistory returns newest-first; keep the first (latest) run per document.
+    if (!historyByDoc.has(a.document_id)) historyByDoc.set(a.document_id, a);
+  }
+
+  const rowStatus = (doc: MyDocument): RowStatus => {
+    const s = doc.status;
+    if (s === 'failed') return 'failed';
+    if (s === 'running') return 'running';
+    if (s === 'queued') return 'queued';
+    if (s === 'succeeded' || s === 'done') return 'completed';
+    return historyByDoc.has(doc.document_id) ? 'completed' : 'queued';
+  };
+
+  const rows: Row[] = documents.map((doc) => {
+    const status = rowStatus(doc);
+    const entry = historyByDoc.get(doc.document_id);
+    const runId = entry?.run_id ?? doc.reports.find((r) => r.run_id)?.run_id ?? null;
+    const findingsCount = entry?.findings_count ?? doc.reports[0]?.findings_count ?? 0;
+    return { doc, status, entry, runId, findingsCount };
+  });
+
+  const completed = rows.filter((r) => r.status === 'completed');
+  const totalFindings = completed.reduce((s, r) => s + r.findingsCount, 0);
+  const avgScore = completed.length
+    ? Math.round(completed.reduce((s, r) => s + computeScore(r.findingsCount), 0) / completed.length)
+    : 0;
+  const sev = completed.reduce(
+    (acc, r) => {
+      if (r.entry) {
+        acc.high += r.entry.findings_high;
+        acc.medium += r.entry.findings_medium;
+        acc.low += r.entry.findings_low;
+      }
+      return acc;
+    },
+    { high: 0, medium: 0, low: 0 },
+  );
+
   return (
     <>
-      {activeRunId && (
-        <DetailModal
-          runId={activeRunId}
-          locale={locale}
-          onClose={() => setActiveRunId(null)}
-        />
-      )}
+      {activeRunId && <DetailModal runId={activeRunId} locale={locale} onClose={() => setActiveRunId(null)} />}
 
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -507,135 +436,154 @@ export default function HistoryPage() {
         confirmLabel={isHe ? 'מחק' : 'Delete'}
         cancelLabel={isHe ? 'ביטול' : 'Cancel'}
         variant="danger"
-        onConfirm={confirmDelete}
+        onConfirm={() => {
+          if (pendingDelete?.runId) handleDelete(pendingDelete.runId);
+          setPendingDelete(null);
+        }}
         onCancel={() => setPendingDelete(null)}
       />
 
-      <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-8" dir={isHe ? 'rtl' : 'ltr'}>
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-slate-100">
-            {isHe ? 'הניתוחים שלי' : 'My Analyses'}
-          </h1>
-          <p className="mt-1 text-slate-500 dark:text-slate-400 text-sm">
-            {isHe
-              ? 'סקירה של כל הניתוחים שביצעת עם ציונים ותובנות'
-              : 'Overview of all your analyses with scores and insights'}
-          </p>
+      <div className="flex-1 w-full" style={{ maxWidth: 1200, margin: '0 auto', padding: '28px 16px 56px' }} dir={isHe ? 'rtl' : 'ltr'}>
+        <h1 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: 'var(--text-3xl)', color: 'var(--text-heading)' }}>
+          {isHe ? 'הניתוחים שלי' : 'My Analyses'}
+        </h1>
+        <p style={{ margin: '4px 0 24px', fontSize: 'var(--text-sm)', color: 'var(--text-muted)' }}>
+          {isHe ? 'כל מסמך שהעליתם, עם הסטטוס, הציון והממצאים שלו' : "Every document you've uploaded, with its status, score, and findings"}
+        </p>
+
+        {/* KPI row */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
+          <Kpi icon={<FileText size={17} />} label={isHe ? 'סה״כ מסמכים' : 'Total Documents'} value={rows.length} tint="var(--brand-soft)" fg="var(--brand)" />
+          <Kpi icon={<TrendingUp size={17} />} label={isHe ? 'ציון ממוצע' : 'Avg. Score'} value={avgScore} sub={scoreLabel(avgScore, locale)} tint="rgb(59 130 246 / 0.12)" fg="#2563eb" />
+          <Kpi icon={<AlertTriangle size={17} />} label={isHe ? 'סה״כ ממצאים' : 'Total Findings'} value={totalFindings} tint="var(--status-warning-bg)" fg="var(--status-warning)" />
         </div>
 
-        {/* KPI cards */}
-        {kpis && kpis.total_analyses > 0 && (
-          <div className="grid grid-cols-2 gap-3 mb-8 sm:grid-cols-4">
-            <KpiCard
-              icon={<FileText className="w-5 h-5 text-pride-purple" />}
-              label={isHe ? 'סה״כ ניתוחים' : 'Total Analyses'}
-              value={kpis.total_analyses}
-              accent="bg-pride-purple/10"
-            />
-            <KpiCard
-              icon={<TrendingUp className="w-5 h-5 text-blue-500" />}
-              label={isHe ? 'ציון ממוצע' : 'Avg. Score'}
-              value={avgScore}
-              sub={scoreLabel(avgScore, locale)}
-              accent="bg-blue-50 dark:bg-blue-950/30"
-            />
-            <KpiCard
-              icon={<AlertTriangle className="w-5 h-5 text-amber-500" />}
-              label={isHe ? 'סה״כ ממצאים' : 'Total Findings'}
-              value={kpis.total_findings}
-              sub={isHe ? `ממוצע ${kpis.avg_issues_per_doc} למסמך` : `avg ${kpis.avg_issues_per_doc} / doc`}
-              accent="bg-amber-50 dark:bg-amber-950/30"
-            />
-            <KpiCard
-              icon={<History className="w-5 h-5 text-green-500" />}
-              label={isHe ? 'ניתוחים נקיים' : 'Clean Analyses'}
-              value={`${cleanCount} / ${kpis.total_analyses}`}
-              sub={isHe ? 'ללא ממצאים' : 'no issues found'}
-              accent="bg-green-50 dark:bg-green-950/30"
-            />
-          </div>
-        )}
-
-        {/* Severity bar */}
-        {kpis && kpis.total_findings > 0 && (
-          <div className="mb-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5">
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">
-              {isHe ? 'פירוט ממצאים לפי חומרה' : 'Findings by severity'}
+        {/* Findings by severity */}
+        {totalFindings > 0 && (
+          <div style={{ borderRadius: 'var(--radius-xl)', border: '1px solid var(--border-subtle)', background: 'var(--surface-card)', padding: 16, marginBottom: 20 }}>
+            <p style={{ margin: '0 0 10px', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-body)' }}>
+              {isHe ? 'ממצאים לפי חומרה' : 'Findings by severity'}
             </p>
-            <div className="flex gap-2 h-3 rounded-full overflow-hidden mb-3">
-              {kpis.findings_high > 0 && (
-                <div className="bg-red-400 transition-all" style={{ width: `${(kpis.findings_high / kpis.total_findings) * 100}%` }} />
-              )}
-              {kpis.findings_medium > 0 && (
-                <div className="bg-amber-400 transition-all" style={{ width: `${(kpis.findings_medium / kpis.total_findings) * 100}%` }} />
-              )}
-              {kpis.findings_low > 0 && (
-                <div className="bg-blue-400 transition-all" style={{ width: `${(kpis.findings_low / kpis.total_findings) * 100}%` }} />
-              )}
+            <div style={{ display: 'flex', gap: 3, height: 10, borderRadius: 999, overflow: 'hidden', marginBottom: 10 }}>
+              {sev.high > 0 && <div style={{ background: '#ef4444', width: `${(sev.high / totalFindings) * 100}%` }} />}
+              {sev.medium > 0 && <div style={{ background: '#f59e0b', width: `${(sev.medium / totalFindings) * 100}%` }} />}
+              {sev.low > 0 && <div style={{ background: '#3b82f6', width: `${(sev.low / totalFindings) * 100}%` }} />}
             </div>
-            <div className="flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-400">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-red-400 inline-block" />
-                {isHe ? 'גבוה' : 'High'}: {kpis.findings_high}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
-                {isHe ? 'בינוני' : 'Medium'}: {kpis.findings_medium}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-blue-400 inline-block" />
-                {isHe ? 'נמוך' : 'Low'}: {kpis.findings_low}
-              </span>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 'var(--text-xs)', color: 'var(--text-body)' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 8, height: 8, borderRadius: 999, background: '#ef4444' }} />{isHe ? 'גבוה' : 'High'}: {sev.high}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 8, height: 8, borderRadius: 999, background: '#f59e0b' }} />{isHe ? 'בינוני' : 'Medium'}: {sev.medium}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 8, height: 8, borderRadius: 999, background: '#3b82f6' }} />{isHe ? 'נמוך' : 'Low'}: {sev.low}</span>
             </div>
           </div>
         )}
 
         {/* List */}
-        {analyses.length === 0 ? (
-          <EmptyState locale={locale} />
-        ) : (
-          <div className="space-y-3">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">
-              {isHe
-                ? `${offset + 1}–${Math.min(offset + analyses.length, total)} מתוך ${total} ניתוחים`
-                : `${offset + 1}–${Math.min(offset + analyses.length, total)} of ${total} analyses`}
+        {rows.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <div className="p-5 bg-slate-100 dark:bg-slate-800 rounded-full mb-5">
+              <History className="w-10 h-10 text-slate-400" />
+            </div>
+            <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">{isHe ? 'עדיין אין ניתוחים' : 'No analyses yet'}</h2>
+            <p className="text-slate-500 dark:text-slate-400 text-sm max-w-xs">
+              {isHe ? 'לאחר שתעלו מסמך לניתוח, הוא יופיע כאן עם הסטטוס והתוצאות שלו.' : 'Once you upload a document, it will appear here with its status and results.'}
             </p>
-            {analyses.map(entry => (
-              <AnalysisCard
-                key={entry.run_id}
-                entry={entry}
-                locale={locale}
-                onView={() => setActiveRunId(entry.run_id)}
-                onDelete={() => setPendingDelete(entry)}
-              />
-            ))}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-3 pt-4">
-                <button
-                  onClick={() => setOffset(o => Math.max(0, o - PAGE_SIZE))}
-                  disabled={offset === 0 || loading}
-                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                  aria-label={isHe ? 'עמוד קודם' : 'Previous page'}
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {rows.map((r) => {
+              const completedRow = r.status === 'completed';
+              const score = completedRow ? computeScore(r.findingsCount) : 0;
+              const tone = completedRow ? scoreTone(score) : null;
+              const openReport = completedRow && r.runId ? () => setActiveRunId(r.runId!) : undefined;
+              return (
+                <div
+                  key={r.doc.document_id}
+                  onClick={openReport}
+                  role={openReport ? 'button' : undefined}
+                  tabIndex={openReport ? 0 : undefined}
+                  onKeyDown={openReport ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openReport(); } } : undefined}
+                  style={{
+                    cursor: openReport ? 'pointer' : 'default', borderRadius: 'var(--radius-xl)',
+                    border: '1px solid var(--border-subtle)', background: 'var(--surface-card)',
+                    padding: 16, display: 'flex', gap: 14, alignItems: 'flex-start',
+                  }}
                 >
-                  {isHe ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-                </button>
-                <span className="text-sm text-slate-600 dark:text-slate-400 tabular-nums">
-                  {isHe ? `${currentPage} / ${totalPages}` : `${currentPage} / ${totalPages}`}
-                </span>
-                <button
-                  onClick={() => setOffset(o => o + PAGE_SIZE)}
-                  disabled={offset + PAGE_SIZE >= total || loading}
-                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                  aria-label={isHe ? 'עמוד הבא' : 'Next page'}
-                >
-                  {isHe ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                </button>
-              </div>
-            )}
+                  {completedRow ? <ScoreRing score={score} /> : <StatusGlyph status={r.status} />}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                      <p style={{ margin: 0, fontWeight: 600, color: 'var(--text-heading)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={docLabel(r.doc, locale)}>
+                        {docLabel(r.doc, locale)}
+                      </p>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }} onClick={(e) => e.stopPropagation()}>
+                        {r.status === 'failed' && config.queue && (
+                          <button onClick={() => handleReanalyze(r.doc.document_id)}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--brand)', background: 'var(--brand-soft)', border: 'none', borderRadius: 999, padding: '4px 10px', cursor: 'pointer' }}>
+                            <RotateCcw size={12} /> {isHe ? 'נתח מחדש' : 'Re-analyze'}
+                          </button>
+                        )}
+                        {(r.status === 'queued' || r.status === 'running') && config.queue && (
+                          <button onClick={() => handleCancel(r.doc.document_id)}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--text-faint)', background: 'none', border: '1px solid var(--border-subtle)', borderRadius: 999, padding: '4px 10px', cursor: 'pointer' }}>
+                            <X size={12} /> {isHe ? 'בטל' : 'Cancel'}
+                          </button>
+                        )}
+                        {completedRow && r.runId && (
+                          <button onClick={() => setPendingDelete(r)} title={isHe ? 'מחק' : 'Delete'} aria-label={isHe ? 'מחק' : 'Delete'}
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', display: 'flex' }}>
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                      <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-faint)' }}>{formatDate(r.doc.created_at, locale)}</span>
+                      {r.doc.page_count != null && r.doc.page_count > 0 && (
+                        <>
+                          <Dot />
+                          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-faint)' }}>{r.doc.page_count} {isHe ? 'עמ׳' : 'pp.'}</span>
+                        </>
+                      )}
+                      {r.doc.language && (
+                        <>
+                          <Dot />
+                          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-faint)', textTransform: 'uppercase' }}>{r.doc.language}</span>
+                        </>
+                      )}
+                      <Dot />
+                      {completedRow && tone
+                        ? <span style={{ fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: tone.bg, color: tone.fg }}>{scoreLabel(score, locale)}</span>
+                        : <StatusPill status={r.status} locale={locale} />}
+                    </div>
+                    {completedRow && (
+                      r.findingsCount > 0 && r.entry ? (
+                        <div style={{ display: 'flex', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
+                          {r.entry.findings_high > 0 && <SevChip color="#ef4444" count={r.entry.findings_high} label={isHe ? 'גבוה' : 'High'} />}
+                          {r.entry.findings_medium > 0 && <SevChip color="#f59e0b" count={r.entry.findings_medium} label={isHe ? 'בינוני' : 'Medium'} />}
+                          {r.entry.findings_low > 0 && <SevChip color="#3b82f6" count={r.entry.findings_low} label={isHe ? 'נמוך' : 'Low'} />}
+                        </div>
+                      ) : (
+                        <p style={{ margin: '6px 0 0', fontSize: 'var(--text-xs)', color: 'var(--status-success)', fontWeight: 600 }}>{isHe ? 'לא נמצאו בעיות' : 'No issues found'}</p>
+                      )
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
     </>
   );
+}
+
+function SevChip({ color, count, label }: { color: string; count: number; label: string }) {
+  return (
+    <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-body)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+      <span style={{ width: 8, height: 8, borderRadius: 999, background: color }} />{count} {label}
+    </span>
+  );
+}
+
+function Dot() {
+  return <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-faint)' }}>·</span>;
 }

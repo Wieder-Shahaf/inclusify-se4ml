@@ -30,14 +30,14 @@ _INSERT_DM_SQL = """
     WITH ins AS (
         INSERT INTO direct_messages (sender_id, recipient_id, body, media_ref, media_type)
         VALUES ($1, $2, $3, $4, $5)
-        RETURNING message_id, sender_id, recipient_id, body, media_ref, media_type, created_at
+        RETURNING message_id, sender_id, recipient_id, body, media_ref, media_type, created_at, read_at
     )
     SELECT ins.*, COALESCE(u.full_name, split_part(u.email, '@', 1)) AS sender_name
     FROM ins JOIN users u ON u.user_id = ins.sender_id
 """
 
 _THREAD_SQL = """
-    SELECT message_id, sender_id, recipient_id, body, media_ref, media_type, created_at
+    SELECT message_id, sender_id, recipient_id, body, media_ref, media_type, created_at, read_at
     FROM direct_messages
     WHERE (sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1)
     ORDER BY created_at DESC
@@ -48,7 +48,10 @@ _THREAD_SQL = """
 # order the collapsed set by recency for the conversation list.
 _CONVERSATIONS_SQL = """
     SELECT t.counterpart_id, u.full_name, u.email,
-           t.body, t.media_type, t.created_at, t.sender_id
+           t.body, t.media_type, t.created_at, t.sender_id,
+           (SELECT COUNT(*) FROM direct_messages dm2
+            WHERE dm2.recipient_id = $1 AND dm2.sender_id = t.counterpart_id
+              AND dm2.read_at IS NULL) AS unread_count
     FROM (
         SELECT DISTINCT ON (counterpart_id)
             counterpart_id, body, media_type, created_at, sender_id
@@ -90,6 +93,7 @@ def _display_name(full_name: Optional[str], email: str) -> str:
 def _row_to_message(row) -> dict:
     d = dict(row)
     created_at = d.get("created_at")
+    read_at = d.get("read_at")
     return {
         "message_id": str(d["message_id"]),
         "sender_id": str(d["sender_id"]),
@@ -99,6 +103,10 @@ def _row_to_message(row) -> dict:
         "media_ref": d["media_ref"],
         "media_type": d["media_type"],
         "created_at": created_at.isoformat() if created_at else None,
+        "read_at": read_at.isoformat() if read_at else None,
+        # Tick state for the sender's own bubbles: 'read' once the recipient
+        # opened the thread, else 'sent' (no separate delivery ack is tracked).
+        "status": "read" if read_at else "sent",
     }
 
 
@@ -112,6 +120,7 @@ def _row_to_conversation(row) -> dict:
         "last_media_type": d["media_type"],
         "last_sender_id": str(d["sender_id"]),
         "created_at": created_at.isoformat() if created_at else None,
+        "unread_count": int(d.get("unread_count") or 0),
     }
 
 
@@ -199,7 +208,10 @@ async def list_conversations(
     """The caller's conversation list — latest message per counterpart."""
     async with pool.acquire() as conn:
         rows = await conn.fetch(_CONVERSATIONS_SQL, user["sub"])
-    return {"conversations": [_row_to_conversation(r) for r in rows]}
+    conversations = [_row_to_conversation(r) for r in rows]
+    for c in conversations:
+        c["online"] = ws_manager.is_online(c["counterpart_id"])
+    return {"conversations": conversations}
 
 
 @router.get("/dm/users")
@@ -231,4 +243,35 @@ async def get_thread(
         rows = await conn.fetch(_THREAD_SQL, user["sub"], other_user_id, limit, offset)
 
     messages = [_row_to_message(r) for r in reversed(rows)]
-    return {"messages": messages, "limit": limit, "offset": offset}
+    return {
+        "messages": messages,
+        "limit": limit,
+        "offset": offset,
+        "other_online": ws_manager.is_online(other_user_id),
+    }
+
+
+@router.post("/dm/{other_user_id}/read")
+async def mark_thread_read(
+    other_user_id: str,
+    user: dict = Depends(current_user),
+    pool=Depends(db_pool),
+):
+    """Mark all inbound messages from `other_user_id` as read (recipient opened
+    the thread). Best-effort WS push flips the sender's ticks to 'read' live."""
+    if not _is_uuid(other_user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    reader_id = user["sub"]
+    async with pool.acquire() as conn:
+        result = await conn.execute(
+            "UPDATE direct_messages SET read_at = NOW() "
+            "WHERE recipient_id = $1 AND sender_id = $2 AND read_at IS NULL",
+            reader_id, other_user_id,
+        )
+    read_count = int(result.split()[-1]) if result.startswith("UPDATE") else 0
+    if read_count:
+        try:
+            await ws_manager.send_to_user(other_user_id, {"event": "dm_read", "reader_id": reader_id})
+        except Exception:
+            logger.warning("DM read-receipt WS push to %s failed", other_user_id, exc_info=True)
+    return {"ok": True, "read_count": read_count}
