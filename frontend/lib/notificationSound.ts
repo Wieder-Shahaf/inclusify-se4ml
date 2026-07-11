@@ -13,7 +13,8 @@ const SAMPLE_URL = '/note.mp3';
 let ctx: AudioContext | null = null;
 let armed = false;
 let sampleEl: HTMLAudioElement | null = null;
-let sampleFailed = false; // true once the file 404s or play() is refused
+let sampleFailed = false; // true only if the file 404s (from the 'error' event)
+let lastPlay = 0;         // debounce: collapse duplicate near-simultaneous triggers
 
 function getCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -56,12 +57,19 @@ export function armNotificationSound(): void {
 }
 
 export function playNotificationSound(): void {
-  // Always prefer the real sample; only use the synth if the file 404'd or the
-  // browser refuses to play it.
+  // Debounce: a duplicate delivery of the same notification must not restart
+  // the sample mid-play (which then rejects and would layer the synth on top).
+  const now = Date.now();
+  if (now - lastPlay < 1500) return;
+  lastPlay = now;
+
+  // Prefer the real sample. A rejected play() (autoplay block / interrupted)
+  // does NOT trigger the synth — only a genuinely missing file does, via the
+  // 'error' event above — so the two tones can never overlap.
   if (sampleEl && !sampleFailed) {
     sampleEl.currentTime = 0;
     sampleEl.muted = false;
-    sampleEl.play().catch(() => { sampleFailed = true; synthNote(); });
+    sampleEl.play().catch(() => {});
     return;
   }
   synthNote();
