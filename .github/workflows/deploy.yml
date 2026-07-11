@@ -110,5 +110,10 @@ jobs:
 
       - name: Post-deploy health check (R7 — against the deployed HTTPS FQDN)
         run: |
-          curl --fail --retry 10 --retry-delay 5 --retry-connrefused \
+          # --retry-all-errors (not just --retry-connrefused): on a first-ever
+          # deploy Caddy is still obtaining the Let's Encrypt cert, so the TLS
+          # handshake fails (curl exit 35) for ~1–2 min. --retry-connrefused
+          # does NOT retry TLS errors, so the check must retry all of them and
+          # wait out the cert-provisioning window.
+          curl --fail --retry 20 --retry-delay 5 --retry-all-errors \
             "https://${{ vars.SSH_HOST }}/health"
