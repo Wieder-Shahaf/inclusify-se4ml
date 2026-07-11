@@ -11,9 +11,6 @@ interface ReactionButtonsProps {
   dislikes: number;
   myReaction: ReactionValue;
   isHe: boolean;
-  // Notifies the parent of the authoritative counts after a successful toggle,
-  // so any sibling display (e.g. PostCard's aggregate summary) can stay in sync.
-  onChange?: (counts: { likes: number; dislikes: number; myReaction: ReactionValue }) => void;
   // 'inline' (default): compact icon + count, for comments / post detail.
   // 'spread': full-width Facebook-style Like/Dislike labels (no count) — the
   // count lives in a separate summary row above. Used by the forum feed card.
@@ -23,7 +20,7 @@ interface ReactionButtonsProps {
 // Self-contained like/dislike widget (T-C1.3): owns its own counts after the
 // first PUT response, so feed cards / post detail / comments can drop it in
 // with just their initial server-rendered counts — no parent state wiring.
-export function ReactionButtons({ targetType, targetId, likes, dislikes, myReaction, isHe, onChange, variant = 'inline' }: ReactionButtonsProps) {
+export function ReactionButtons({ targetType, targetId, likes, dislikes, myReaction, isHe, variant = 'inline' }: ReactionButtonsProps) {
   const [counts, setCounts] = useState({ likes, dislikes, myReaction });
   const [pending, setPending] = useState(false);
 
@@ -33,9 +30,7 @@ export function ReactionButtons({ targetType, targetId, likes, dislikes, myReact
     setPending(true);
     try {
       const result = await setReaction(targetType, targetId, next);
-      const updated = { likes: result.likes, dislikes: result.dislikes, myReaction: result.my_reaction };
-      setCounts(updated);
-      onChange?.(updated);
+      setCounts({ likes: result.likes, dislikes: result.dislikes, myReaction: result.my_reaction });
     } catch {
       // ponytail: best-effort UI action — counts simply stay as they were on failure
     } finally {
@@ -44,8 +39,8 @@ export function ReactionButtons({ targetType, targetId, likes, dislikes, myReact
   }
 
   if (variant === 'spread') {
-    // Full-width Like / Dislike labels (no count) — sit in PostCard's action row
-    // as flex-1 cells alongside the Comment button.
+    // Full-width Like / Dislike cells with their own live count — sit in
+    // PostCard's action row as flex-1 cells alongside the Comment button.
     return (
       <>
         <button
@@ -62,6 +57,7 @@ export function ReactionButtons({ targetType, targetId, likes, dislikes, myReact
         >
           <ThumbsUp className="h-4 w-4" />
           {isHe ? 'לייק' : 'Like'}
+          <span className="tabular-nums">{counts.likes}</span>
         </button>
         <button
           type="button"
@@ -77,6 +73,7 @@ export function ReactionButtons({ targetType, targetId, likes, dislikes, myReact
         >
           <ThumbsDown className="h-4 w-4" />
           {isHe ? 'דיסלייק' : 'Dislike'}
+          <span className="tabular-nums">{counts.dislikes}</span>
         </button>
       </>
     );

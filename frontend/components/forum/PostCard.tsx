@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { MessageSquare, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { MessageSquare } from 'lucide-react';
 import { AuthorLine } from '@/components/forum/AuthorLine';
 import { ForumMedia } from '@/components/forum/ForumMedia';
 import { PostComments } from '@/components/forum/PostComments';
@@ -26,9 +26,6 @@ export function PostCard({
 }) {
   const isHe = locale === 'he';
   const [expanded, setExpanded] = useState(false);
-  // Live reaction totals for the aggregate summary row, kept in sync with the
-  // ReactionButtons below (post.likes/dislikes is only the initial server value).
-  const [reactions, setReactions] = useState({ likes: post.likes, dislikes: post.dislikes });
   return (
     <div className="glass rounded-xl p-5">
       <AuthorLine userId={post.user_id} author={post.author} timestamp={formatDate(post.created_at, locale)} />
@@ -40,24 +37,6 @@ export function PostCard({
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 whitespace-pre-wrap line-clamp-4">{post.body}</p>
       <ForumMedia mediaRef={post.media_ref} mediaType={post.media_type} />
 
-      {/* aggregate reaction summary row (kit 08:215-220) */}
-      {(reactions.likes > 0 || reactions.dislikes > 0) && (
-        <div className="mt-3 flex items-center gap-4 text-xs text-slate-400 dark:text-slate-500">
-          {reactions.likes > 0 && (
-            <span className="inline-flex items-center gap-1">
-              <ThumbsUp className="h-3 w-3 text-pride-purple" />
-              {reactions.likes}
-            </span>
-          )}
-          {reactions.dislikes > 0 && (
-            <span className="inline-flex items-center gap-1">
-              <ThumbsDown className="h-3 w-3" />
-              {reactions.dislikes}
-            </span>
-          )}
-        </div>
-      )}
-
       <div className="mt-3 flex items-center gap-1 border-t border-slate-200 pt-1 dark:border-slate-700">
         <ReactionButtons
           variant="spread"
@@ -67,7 +46,6 @@ export function PostCard({
           dislikes={post.dislikes}
           myReaction={post.my_reaction}
           isHe={isHe}
-          onChange={({ likes, dislikes }) => setReactions({ likes, dislikes })}
         />
         <button
           type="button"
