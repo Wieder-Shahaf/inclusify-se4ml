@@ -86,7 +86,7 @@ export default async function LocaleLayout({ children, params }: Props) {
               <UserCardProvider>
                 <div className="h-dvh flex flex-col overflow-hidden">
                   <Navbar />
-                  <main className="container-px mx-auto max-w-screen-2xl flex-1 flex flex-col min-h-0 overflow-y-auto">
+                  <main className="container-px mx-auto w-full max-w-screen-2xl flex-1 flex flex-col min-h-0 overflow-y-auto">
                     {children}
                   </main>
                   <Footer />

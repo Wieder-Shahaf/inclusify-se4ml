@@ -92,9 +92,9 @@ function ProfileForm() {
   };
 
   return (
-    <div className="flex-1 flex items-start justify-center py-12">
-      <div className="w-full max-w-md">
-        {config.forum && <ForumStatsCard locale={locale} />}
+    <div className="flex-1 w-full mx-auto px-4 py-12" style={{ maxWidth: 1200 }}>
+      {config.forum && <ForumStatsCard locale={locale} />}
+      <div className="w-full max-w-md mx-auto mt-10">
         <div className="glass p-8 rounded-2xl">
           <div className="flex items-center gap-4 mb-8">
             <div className="relative shrink-0">
