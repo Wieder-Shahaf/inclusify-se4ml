@@ -1,13 +1,19 @@
-// A short two-tone "ding" for incoming-message popups, synthesized via the
-// Web Audio API so no binary asset (or CSP/host allowance) is needed.
+// Incoming-message notification sound.
 //
-// Autoplay policy: an AudioContext created outside a user gesture starts
-// 'suspended', and resume() only works from (or after) a real gesture. So we
-// arm() a one-time listener that resumes the context on the first click/keypress;
-// after that it stays running and a later notification can play with no gesture.
+// Fidelity: if a real sample is dropped at /public/note.mp3 (e.g. Apple's
+// "Note" tone), it's preloaded and used exactly. Otherwise we fall back to a
+// synthesized two-note marimba that evokes it — no binary asset required.
+//
+// Autoplay policy: audio created outside a user gesture starts blocked, so we
+// arm() a one-time listener that unlocks on the first click/keypress; after
+// that a later notification can play with no gesture of its own.
+
+const SAMPLE_URL = '/note.mp3';
 
 let ctx: AudioContext | null = null;
 let armed = false;
+let sampleEl: HTMLAudioElement | null = null;
+let sampleReady = false;
 
 function getCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -19,10 +25,18 @@ function getCtx(): AudioContext | null {
   return ctx;
 }
 
-/** Unlock audio on the first user gesture. Safe to call repeatedly. */
+/** Unlock audio + preload the optional sample on the first user gesture. */
 export function armNotificationSound(): void {
   if (armed || typeof window === 'undefined') return;
   armed = true;
+
+  if (typeof Audio !== 'undefined') {
+    sampleEl = new Audio(SAMPLE_URL);
+    sampleEl.preload = 'auto';
+    sampleEl.addEventListener('canplaythrough', () => { sampleReady = true; }, { once: true });
+    // missing file → 'error' fires, sampleReady stays false, synth is used.
+  }
+
   const unlock = () => {
     const c = getCtx();
     if (c && c.state === 'suspended') void c.resume();
@@ -33,14 +47,23 @@ export function armNotificationSound(): void {
   window.addEventListener('keydown', unlock);
 }
 
-// One plucked marimba note: triangle fundamental + a softer octave harmonic
-// for the "wooden" timbre, with a fast attack and short percussive decay.
+export function playNotificationSound(): void {
+  if (sampleReady && sampleEl) {
+    sampleEl.currentTime = 0;
+    sampleEl.play().catch(() => synthNote()); // blocked → synth fallback
+    return;
+  }
+  synthNote();
+}
+
+// One plucked marimba note: triangle fundamental + softer octave harmonic for
+// the "wooden" timbre, fast attack, short percussive decay.
 function marimbaNote(c: AudioContext, freq: number, start: number): void {
-  const dur = 0.42;
+  const dur = 0.5;
   const gain = c.createGain();
   gain.connect(c.destination);
   gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(0.32, start + 0.006);
+  gain.gain.exponentialRampToValueAtTime(0.3, start + 0.006);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
 
   const fundamental = c.createOscillator();
@@ -62,17 +85,15 @@ function marimbaNote(c: AudioContext, freq: number, start: number): void {
   harmonic.stop(start + dur);
 }
 
-// The iconic iPhone "Tri-tone" text tone — three quick marimba notes.
-// (Synthesized evocation; not Apple's copyrighted sample.)
-export function playNotificationSound(): void {
+// Evocation of the iOS "Note" default text tone — a soft two-note marimba.
+function synthNote(): void {
   const c = getCtx();
   if (!c) return;
   try {
-    if (c.state === 'suspended') void c.resume(); // best effort if already unlocked
+    if (c.state === 'suspended') void c.resume();
     const t0 = c.currentTime + 0.01;
-    marimbaNote(c, 1108.73, t0);         // C#6
-    marimbaNote(c, 1479.98, t0 + 0.17);  // F#6
-    marimbaNote(c, 1108.73, t0 + 0.34);  // C#6
+    marimbaNote(c, 783.99, t0);         // G5
+    marimbaNote(c, 1174.66, t0 + 0.13); // D6
   } catch {
     /* audio unavailable — silent, non-fatal */
   }
