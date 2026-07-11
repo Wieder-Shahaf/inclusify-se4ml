@@ -94,11 +94,17 @@ epics:
       - { id: C-S7, title: "Anti-spam (rate limit + burst + media cap)",    tasks: [T-C2.3] }
       - { id: C-S8, title: "Report: moderation + anti-spam design",         tasks: [T-C2.4] }
   - id: D ; title: "Deployment & CI/CD" ; points: 10 ; priority: P1 ; prd: SE4ML_PRD_D_Deployment-CICD.md
-    note: "CI half (5 pts) can run day 1 in GitHub Actions; deploy half (5 pts) only after A–C green."
+    note: >
+      CI half (5 pts) day 1 in GitHub Actions; deploy half (5 pts) after A–C green.
+      ✅ DELIVERED (2026-07-11) to the instructor-provisioned course Azure VM (NOT
+      self-managed Container Apps — that target was dropped) with a serverless Modal
+      vLLM (LLM_PROVIDER=vllm, scale-to-zero). Live at
+      https://sweng-group-07.eastus.cloudapp.azure.com — staff R1–R10 map in
+      backlog/epic-D/STAFF-CI-RECONCILIATION.md.
     stories:
       - { id: D-S1, title: "CI: full suite on every commit (banks 5)", tasks: [T-D1.1, T-D1.2] }
-      - { id: D-S2, title: "Provision Azure (Container Apps/PG/Redis/Blob/T4 VM) + domain", tasks: [T-D2.1] }
-      - { id: D-S3, title: "Auto-deploy on green (GHCR → Azure Container Apps)",  tasks: [T-D2.2, T-D2.3] }
+      - { id: D-S2, title: "Provision the deploy target — DELIVERED: instructor course VM (Container Apps dropped)", tasks: [T-D2.1] }
+      - { id: D-S3, title: "Auto-deploy on green (GHCR → SSH to the course VM)",  tasks: [T-D2.2, T-D2.3] }
       - { id: D-S4, title: "Secrets hygiene + secret scan",            tasks: [T-D2.4] }
   - id: E ; title: "Grade Protection" ; points: "protects 100" ; priority: "continuous→P0 at freeze" ; prd: SE4ML_PRD_E_Grade-Protection.md
     note: "Not build work — verification/reconciliation/docs. Different DoD; do not hand to a build agent the same way."

@@ -55,11 +55,11 @@ The plan lives in the repo: **`sw4ml docs/`** holds the PRDs (read `SE4ML_PRD_0_
 | **A** | Faithful proposal delivery — topology, personal area, security, citation seam | ~60–70 | ✅ **complete** |
 | **B** | Parallelization I — multi-document priority queue (fairness + scalability stress-proven) | 10 | ✅ **complete** |
 | **C** | Parallelization II — online forum with pre-publish LLM moderation + anti-spam | 10 | ✅ **complete** |
-| **D** | Deployment & CI/CD on Azure | 10 | 🟡 CI half **complete** (required stress gate + secret scan); deploy half **waits on the course-staff VM** |
+| **D** | Deployment & CI/CD (course Azure VM) | 10 | ✅ **complete** — CI gates every commit + **auto-deploys to the course VM** (SSH → GHCR pull, Let's Encrypt HTTPS, external uptime monitor with a demonstrated down→up) |
 | **E** | Grade protection — bug hunt, report, demo, release freeze | protects all | 🔁 continuous |
 | **F** | Observability — OpenTelemetry traces/metrics → Grafana (evidence for B/C claims) | 0 (support) | ✅ **complete** |
 
-Epic D's deploy target changed on 2026-07-04: the course staff provision **one Azure VM per group** (SSH deploy, GHCR pull, Let's Encrypt at a staff FQDN — assignment in `sw4ml docs/staff/`). Our pipeline already satisfies the assignment's R1–R4 + R8 (tests gate every commit, PRs never deploy, images tagged `latest` + short-SHA on GHCR); the SSH deploy, HTTPS, and uptime-monitor half lands when the VM is published — plan and checklist in `backlog/epic-D/STAFF-CI-RECONCILIATION.md`.
+Epic D is **live**. On a green push to `main`, GitHub Actions builds images to GHCR and deploys to the course-staff Azure VM over SSH (`docker compose pull && up -d` — the VM never builds), where **Caddy issues Let's Encrypt HTTPS** in front of the nginx edge and an external uptime monitor watches `/health` (a down→up incident was demonstrated for the staff R9 requirement). The app runs publicly at **https://sweng-group-07.eastus.cloudapp.azure.com**. The earlier self-managed Azure Container Apps target was **removed** in favour of the instructor-provisioned VM — the full staff requirement map (R1–R10, all satisfied) is in `backlog/epic-D/STAFF-CI-RECONCILIATION.md`.
 
 Ways of working: **contract-first** (shared seams — the storage port, WS protocol, job schema, rate limiter, model-call semaphore, provider interface — are frozen and merged before dependent work fans out), **PR-only main** (every change lands via a reviewed pull request; CI gates each one), and a delivery log in `backlog/README.md` mapping every merged PR to its task.
 
@@ -80,13 +80,13 @@ Ways of working: **contract-first** (shared seams — the storage port, WS proto
         ▼                    ▼               ▼              ▼
   ┌───────────┐       ┌───────────┐   ┌────────────┐ ┌──────────────┐
   │ postgres  │       │ redis     │   │ blob store │ │ vLLM (remote)│
-  │           │       │ queue+auth│   │ Azurite/   │ │ Qwen2.5-3B   │
-  └───────────┘       │ +ratelimit│   │ Azure Blob │ │ on Azure T4  │
+  │           │       │ queue+auth│   │ Azurite/   │ │ Qwen2.5-3B + │
+  └───────────┘       │ +ratelimit│   │ Azure Blob │ │ LoRA (Modal) │
         ▲             └───────────┘   └────────────┘ └──────────────┘
         └────── worker ×M (Arq job queue, same image as backend) ─────
 ```
 
-- **Local-first**: the entire stack runs on Docker Compose with no GPU or cloud keys — `LLM_PROVIDER=mock` gives a deterministic model with configurable latency for concurrency testing; the real model is one env var away (`vllm` → remote vLLM). Cloud deployment (Epic D) is an env-var swap, not a rewrite: Azurite → Azure Blob, local Postgres/Redis → managed Azure services, nginx kept as internal edge under Container Apps ingress.
+- **Local-first**: the entire stack runs on Docker Compose with no GPU or cloud keys — `LLM_PROVIDER=mock` gives a deterministic model with configurable latency for concurrency testing; the real model is one env var away (`vllm`). Cloud deployment (Epic D) is an env-var swap, not a rewrite: the deployed course VM runs the same compose with **Caddy terminating Let's Encrypt TLS in front of the nginx edge**, and `LLM_PROVIDER=vllm` pointed at a **serverless Modal vLLM** (Qwen2.5-3B + the inclusify LoRA, scales the GPU to zero — the app-side `MODEL_SCALE_TO_ZERO` guardrail keeps a health poll from pinning it warm).
 - Full service map and topology decisions: `report/epic-A-service-map.md`. Queue algorithm and fairness/scalability justification: `report/epic-B-queue.md`.
 
 ## Tech stack
@@ -98,9 +98,9 @@ Ways of working: **contract-first** (shared seams — the storage port, WS proto
 | **Queue & caching** | Redis 7 — Arq job queue (WFQ dispatcher + priority scheduler), rate limiting, refresh tokens |
 | **Database** | PostgreSQL 16 |
 | **Storage** | Azure Blob (Azurite emulator locally) behind a storage port |
-| **ML/AI** | QLoRA fine-tuned Qwen2.5-3B-Instruct served by vLLM (remote HTTP); Docling + Tesseract OCR for parsing |
+| **ML/AI** | QLoRA fine-tuned Qwen2.5-3B-Instruct served by vLLM — **serverless on Modal (scale-to-zero)** in the deployed env, or any OpenAI-compatible vLLM via `VLLM_URL`; Docling + Tesseract OCR for parsing |
 | **Observability** | OpenTelemetry (traces + metrics, auto-instrumented FastAPI/asyncpg/redis/httpx), OTel Collector, Tempo, Prometheus, Grafana (provisioned dashboards) |
-| **Edge & infra** | nginx, Docker multi-stage builds, GitHub Actions, Microsoft Azure |
+| **Edge & infra** | Caddy (Let's Encrypt TLS) → nginx edge, Docker multi-stage builds, GitHub Actions → GHCR → SSH auto-deploy to an Azure VM |
 
 ## Local development
 
@@ -138,7 +138,7 @@ npm run lint && npx tsc --noEmit && npm test
 # see backend/loadtests/locustfile_queue_stress.py
 ```
 
-CI runs all of the above on **every push and pull request** (`.github/workflows/ci.yml`), plus two required gates: the **queue stress test** (the harness above against a real compose stack with the mock model) and a **gitleaks secret scan** over the full git history. On green pushes to `main`, images are built and pushed to GHCR tagged `latest` + short-SHA (`.github/workflows/deploy.yml`); the deploy step activates once the course-staff VM is published. `main` only moves via reviewed PRs (enforced by a `pre-push` hook — enable once per clone: `git config core.hooksPath .githooks`).
+CI runs all of the above on **every push and pull request** (`.github/workflows/ci.yml`), plus two required gates: the **queue stress test** (the harness above against a real compose stack with the mock model) and a **gitleaks secret scan** over the full git history. On green pushes to `main`, `.github/workflows/deploy.yml` builds images to GHCR (tagged `latest` + short-SHA) and **auto-deploys to the course VM** over SSH (`docker compose pull && up -d`; the VM never builds), then health-checks the public HTTPS endpoint. `main` only moves via reviewed PRs (enforced by a `pre-push` hook — enable once per clone: `git config core.hooksPath .githooks`).
 
 ### Production images
 
