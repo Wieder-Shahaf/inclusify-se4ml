@@ -341,7 +341,7 @@ function MessagesContent() {
   }
 
   return (
-    <div className="container-px mx-auto flex h-[calc(100vh-5rem)] max-w-5xl flex-col py-6" dir={isHe ? 'rtl' : 'ltr'}>
+    <div className="mx-auto flex h-[calc(100vh-5rem)] w-full max-w-7xl flex-col py-6" dir={isHe ? 'rtl' : 'ltr'}>
       <h1 className="mb-4 shrink-0 text-2xl font-bold text-slate-800 dark:text-slate-100">
         {isHe ? 'הודעות' : 'Messages'}
       </h1>
@@ -576,7 +576,7 @@ function EmptyMessages({ isHe, onGoToForum }: { isHe: boolean; onGoToForum: () =
     : ['Open the Forum and find a discussion', "Click any researcher's name to see their card", 'Choose "Send message" to start a chat'];
 
   return (
-    <div className="container-px mx-auto flex h-[calc(100vh-5rem)] max-w-5xl flex-col py-6" dir={isHe ? 'rtl' : 'ltr'}>
+    <div className="mx-auto flex h-[calc(100vh-5rem)] w-full max-w-7xl flex-col py-6" dir={isHe ? 'rtl' : 'ltr'}>
       <h1 className="mb-4 shrink-0 text-2xl font-bold text-slate-800 dark:text-slate-100">
         {isHe ? 'הודעות' : 'Messages'}
       </h1>
