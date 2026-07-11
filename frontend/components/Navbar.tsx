@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils';
 import ContactModal from '@/components/ContactModal';
 import { useConfig } from '@/hooks/useConfig';
 import { NotificationBell } from '@/components/forum/NotificationBell';
+import { NotificationListener } from '@/components/forum/NotificationListener';
 import { Button } from '@/components/ids';
 import {
   Sheet,
@@ -154,6 +155,10 @@ export default function Navbar() {
                 <span>{t('cta')}</span>
               </Link>
             )}
+
+            {/* Single per-user notification WS listener (sound + one toast),
+                mounted once so the two responsive bells don't double-fire. */}
+            {!isLoading && user && config.forum && <NotificationListener />}
 
             {/* Mobile-only: bell (logged in) + hamburger drawer */}
             {!isLoading && user && config.forum && (

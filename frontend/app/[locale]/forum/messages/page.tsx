@@ -246,15 +246,13 @@ function MessagesContent() {
     dm: (msg) => {
       const message: DmMessage | undefined = msg?.message;
       if (!message) return;
+      // Live-append to the open thread; the single popup for any incoming DM is
+      // owned by NotificationBell (via the 'notification' event) so we never
+      // toast here — that was the source of the duplicate popups.
       if (selectedUserId && message.sender_id === selectedUserId) {
         mutate<ThreadResponse>(threadKey(selectedUserId), (current) => appendMessage(current, message), {
           revalidate: false,
         });
-      } else {
-        toast.message(
-          isHe ? `הודעה חדשה מ-${message.sender_name ?? 'משתמש'}` : `New message from ${message.sender_name ?? 'a user'}`,
-          { description: message.body }
-        );
       }
       mutate(CONVERSATIONS_KEY);
     },
