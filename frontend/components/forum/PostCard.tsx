@@ -26,6 +26,9 @@ export function PostCard({
 }) {
   const isHe = locale === 'he';
   const [expanded, setExpanded] = useState(false);
+  // Live reaction totals for the aggregate summary row, kept in sync with the
+  // ReactionButtons below (post.likes/dislikes is only the initial server value).
+  const [reactions, setReactions] = useState({ likes: post.likes, dislikes: post.dislikes });
   return (
     <div className="glass rounded-xl p-5">
       <AuthorLine userId={post.user_id} author={post.author} timestamp={formatDate(post.created_at, locale)} />
@@ -38,18 +41,18 @@ export function PostCard({
       <ForumMedia mediaRef={post.media_ref} mediaType={post.media_type} />
 
       {/* aggregate reaction summary row (kit 08:215-220) */}
-      {(post.likes > 0 || post.dislikes > 0) && (
+      {(reactions.likes > 0 || reactions.dislikes > 0) && (
         <div className="mt-3 flex items-center gap-4 text-xs text-slate-400 dark:text-slate-500">
-          {post.likes > 0 && (
+          {reactions.likes > 0 && (
             <span className="inline-flex items-center gap-1">
               <ThumbsUp className="h-3 w-3 text-pride-purple" />
-              {post.likes}
+              {reactions.likes}
             </span>
           )}
-          {post.dislikes > 0 && (
+          {reactions.dislikes > 0 && (
             <span className="inline-flex items-center gap-1">
               <ThumbsDown className="h-3 w-3" />
-              {post.dislikes}
+              {reactions.dislikes}
             </span>
           )}
         </div>
@@ -63,6 +66,7 @@ export function PostCard({
           dislikes={post.dislikes}
           myReaction={post.my_reaction}
           isHe={isHe}
+          onChange={({ likes, dislikes }) => setReactions({ likes, dislikes })}
         />
         <button
           type="button"

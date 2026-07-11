@@ -11,12 +11,15 @@ interface ReactionButtonsProps {
   dislikes: number;
   myReaction: ReactionValue;
   isHe: boolean;
+  // Notifies the parent of the authoritative counts after a successful toggle,
+  // so any sibling display (e.g. PostCard's aggregate summary) can stay in sync.
+  onChange?: (counts: { likes: number; dislikes: number; myReaction: ReactionValue }) => void;
 }
 
 // Self-contained like/dislike widget (T-C1.3): owns its own counts after the
 // first PUT response, so feed cards / post detail / comments can drop it in
 // with just their initial server-rendered counts — no parent state wiring.
-export function ReactionButtons({ targetType, targetId, likes, dislikes, myReaction, isHe }: ReactionButtonsProps) {
+export function ReactionButtons({ targetType, targetId, likes, dislikes, myReaction, isHe, onChange }: ReactionButtonsProps) {
   const [counts, setCounts] = useState({ likes, dislikes, myReaction });
   const [pending, setPending] = useState(false);
 
@@ -26,7 +29,9 @@ export function ReactionButtons({ targetType, targetId, likes, dislikes, myReact
     setPending(true);
     try {
       const result = await setReaction(targetType, targetId, next);
-      setCounts({ likes: result.likes, dislikes: result.dislikes, myReaction: result.my_reaction });
+      const updated = { likes: result.likes, dislikes: result.dislikes, myReaction: result.my_reaction };
+      setCounts(updated);
+      onChange?.(updated);
     } catch {
       // ponytail: best-effort UI action — counts simply stay as they were on failure
     } finally {
