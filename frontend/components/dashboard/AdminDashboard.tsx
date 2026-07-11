@@ -82,7 +82,7 @@ type TabKey = 'overview' | 'users' | 'model-performance' | 'feedback';
 // Skeleton loader for suspense fallback
 function DashboardSkeleton() {
   return (
-    <div className="relative left-1/2 flex w-[calc(100vw-2rem)] -translate-x-1/2 flex-1 min-h-0 flex-col gap-3 py-3 animate-pulse sm:w-[calc(100vw-3rem)] lg:w-[calc(100vw-14.5rem)]">
+    <div className="mx-auto flex w-full max-w-7xl flex-1 min-h-0 flex-col gap-3 py-3 animate-pulse">
       <div className="flex shrink-0 items-center justify-between">
         <div>
           <div className="h-7 w-48 bg-slate-200 dark:bg-slate-700 rounded mb-2" />
@@ -128,7 +128,7 @@ function AdminDashboardContent({ translations }: AdminDashboardProps) {
   ];
 
   return (
-    <div className="relative left-1/2 flex w-[calc(100vw-2rem)] -translate-x-1/2 flex-1 min-h-0 flex-col gap-3 overflow-hidden py-3 sm:w-[calc(100vw-3rem)] lg:w-[calc(100vw-14.5rem)]">
+    <div className="mx-auto flex w-full max-w-7xl flex-1 min-h-0 flex-col gap-3 overflow-hidden py-3">
       {/* Header with time range selector */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
