@@ -96,15 +96,22 @@ brief owns them — see the relevant brief's own `## Status` section for narrati
 | #45 | T-F3.1 | Four provisioned Grafana dashboards (AC-F4) |
 | #46 | — | Epic D+F statuses (this PR) |
 
-**State:** Epics A, B, C complete; **Epic F complete** (AC-F1–F4 verified live:
-one 34-span cross-service trace in Tempo; per-client fairness on the Queue
-Fairness board — urgent client 0.56s avg wait vs 5.9s for a 20-doc batch).
-**Epic D: CI half complete** (stress gate + secret scan required and green;
-R1–R4 + R8 of the staff assignment already satisfied, incl. latest+SHA image
-tags). Deploy half **waiting on the course staff to publish our group VM** —
-the staff CI/CD assignment (2026-07-04, `sw4ml docs/staff/`) changed the
-deploy target from self-managed Container Apps to an instructor-provisioned
-VM over SSH; full requirement map, VM-day checklist, and what gets retargeted
-in `backlog/epic-D/STAFF-CI-RECONCILIATION.md`. T-F4.1 rides the same VM.
-The Container-Apps script (`infra/scripts/azure-complete-epic-d.sh`) is
-retained for the Achva product track only. Epic E continuous.
+**State:** Epics A, B, C, **D**, and **F** complete. **Epic D is live** — CI gates
+every commit (stress gate + secret scan) and green pushes to `main` auto-deploy to
+the course Azure VM over SSH (GHCR pull, Caddy Let's Encrypt HTTPS, UptimeRobot
+monitor with a demonstrated down→up); the app is public at
+**https://sweng-group-07.eastus.cloudapp.azure.com**. All staff requirements R1–R10
+are satisfied; the self-managed Container Apps target (and
+`azure-complete-epic-d.sh`) was removed in favour of the instructor VM — see
+`backlog/epic-D/STAFF-CI-RECONCILIATION.md`. The real model runs on a serverless
+**Modal vLLM** (`LLM_PROVIDER=vllm`, scale-to-zero). Epic E continuous.
+
+### Epic D deploy + vLLM landing (2026-07-11)
+
+| PR | Purpose |
+|---|---|
+| #64 | Drop the Azure Container Apps target; deploy only to the course VM |
+| #65 | Wire the backend to the serverless Modal vLLM (303 follow-redirects + a scale-to-zero cost guardrail) |
+| #66 | Raise the nginx `/api/` proxy timeout to 300s for vLLM cold starts |
+| #67 | Ship `note.mp3` (DM sound, was 404 in prod) + re-land the R7 `--retry-all-errors` health-check fix |
+| #68 | gitignore Azurite emulator runtime files |

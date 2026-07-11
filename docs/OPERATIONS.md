@@ -1,332 +1,197 @@
 # Inclusify — Operations Runbook
 
-All Azure CLI commands for managing the production deployment.
-Resource Group: **Group07** | Region: **East US**
+Ops for the **SE4ML course deployment**: a single **Azure VM** running the whole
+stack via Docker Compose, fronted by Caddy (Let's Encrypt TLS), with the model on
+a **serverless Modal vLLM**. CI/CD auto-deploys on green pushes to `main`.
+
+> **Legacy note:** an earlier self-managed **Azure Container Apps** deployment
+> (resource group `Group07`, ACR, managed Postgres, a T4 GPU VM) existed for the
+> Achva product track. It is **no longer the deploy target** — the Container Apps
+> job and `azure-complete-epic-d.sh` were removed (#64). Those `az containerapp …`
+> commands do not apply here.
 
 ---
 
-## Quick Reference — URLs
+## Quick Reference
 
-| Service | URL |
-|---------|-----|
-| Frontend | https://inclusify-frontend.ashyriver-56608625.eastus.azurecontainerapps.io |
-| Backend API | https://inclusify-backend.ashyriver-56608625.eastus.azurecontainerapps.io |
-| Backend Health | https://inclusify-backend.ashyriver-56608625.eastus.azurecontainerapps.io/health |
-| GPU VM (SSH) | ssh azureuser@52.224.246.238 |
-| PostgreSQL | inclusify-postgres.postgres.database.azure.com |
-| ACR | inclusifyacr.azurecr.io |
+| Thing | Value |
+|-------|-------|
+| Live app | https://sweng-group-07.eastus.cloudapp.azure.com |
+| Health | https://sweng-group-07.eastus.cloudapp.azure.com/health |
+| Model health | https://sweng-group-07.eastus.cloudapp.azure.com/api/v1/health/model |
+| VM (CI deploy user) | `ssh -i ~/.ssh/group07_key deploy@sweng-group-07.eastus.cloudapp.azure.com` |
+| VM (admin) | `ssh -i ~/.ssh/group07_key vmadmin@sweng-group-07.eastus.cloudapp.azure.com` |
+| Azure VM | sub `DDS - 095219 (EA)`, RG `sweng-group_07`, VM `sweng-group_07` |
+| Modal vLLM | https://wieder-shahaf--inclusify-vllm-serve.modal.run (OpenAI-compatible; model `inclusify`) |
+| App dir on VM | `~deploy/app` (compose: `docker-compose.vm.yml`, env: `.env` 600) |
 
----
-
-## 1. Check Status of All Resources
-
-### Container Apps (Backend + Frontend)
-```bash
-az containerapp list -g Group07 --query "[].{name:name,status:properties.runningStatus}" -o table
-```
-
-### PostgreSQL
-```bash
-az postgres flexible-server show --name inclusify-postgres -g Group07 --query "{name:name,state:state}" -o table
-```
-
-### GPU VM
-```bash
-az vm show -g Group07 --name InclusifyModel --show-details --query "{name:name,powerState:powerState,publicIp:publicIps}" -o table
-```
-
-### All resources at once
-```bash
-az containerapp list -g Group07 --query "[].{name:name,status:properties.runningStatus}" -o table && \
-az postgres flexible-server show --name inclusify-postgres -g Group07 --query "{name:name,state:state}" -o table && \
-az vm show -g Group07 --name InclusifyModel --show-details --query "{name:name,powerState:powerState}" -o table
-```
+Everything below runs **on the VM** unless noted. SSH in, then `cd ~/app`. Compose
+commands take `-f docker-compose.vm.yml`.
 
 ---
 
-## 2. Start / Stop Resources
+## 1. Check status
 
-### Start everything (in order: DB first, then apps, then VM)
 ```bash
-# 1. Start PostgreSQL (takes ~1 min)
-az postgres flexible-server start --name inclusify-postgres -g Group07
-
-# 2. Container Apps are always running (auto-scaled by Azure)
-# They reconnect to PG automatically once it's up
-
-# 3. Start GPU VM for LLM inference (takes ~2 min)
-az vm start -g Group07 --name InclusifyModel
+ssh -i ~/.ssh/group07_key deploy@sweng-group-07.eastus.cloudapp.azure.com
+cd ~/app
+docker compose -f docker-compose.vm.yml ps          # all 8 services + health
+curl -s localhost:80/health            | jq .        # via nginx (DB check)
+curl -s localhost:80/api/v1/health/model | jq .      # model (inferred from breaker)
 ```
 
-### Stop everything (saves costs — do this when not presenting/testing)
+Public check (from anywhere):
 ```bash
-# 1. Stop GPU VM first (most expensive resource)
-az vm deallocate -g Group07 --name InclusifyModel
-
-# 2. Stop PostgreSQL
-az postgres flexible-server stop --name inclusify-postgres -g Group07
-
-# Container Apps scale to zero automatically when idle (minimal cost)
+curl -sS -o /dev/null -w '%{http_code}\n' https://sweng-group-07.eastus.cloudapp.azure.com/health
 ```
 
-### Stop GPU VM only (keep backend/frontend running with rule-based fallback)
+Model reachability (cold start ~2–3 min the first time):
 ```bash
-az vm deallocate -g Group07 --name InclusifyModel
-```
-> When VM is off, analysis still works using rule-based detection only (no LLM).
-
----
-
-## 3. View Live Logs
-
-### Backend logs (FastAPI / Uvicorn)
-```bash
-az containerapp logs show --name inclusify-backend -g Group07 --follow
-```
-
-### Frontend logs (Next.js)
-```bash
-az containerapp logs show --name inclusify-frontend -g Group07 --follow
-```
-
-### Recent logs (last N lines, no streaming)
-```bash
-az containerapp logs show --name inclusify-backend -g Group07 --tail 50
-az containerapp logs show --name inclusify-frontend -g Group07 --tail 50
-```
-
-### GPU VM logs (SSH in, then check vLLM)
-```bash
-ssh azureuser@52.224.246.238
-# Once connected:
-journalctl -f                    # All system logs
-# Or check vLLM process directly:
-ps aux | grep vllm               # Check if vLLM is running
-```
-
-### PostgreSQL logs
-```bash
-az postgres flexible-server log list --server-name inclusify-postgres -g Group07
+curl -sS -L -H "Authorization: Bearer $VLLM_API_KEY" --max-time 240 \
+  https://wieder-shahaf--inclusify-vllm-serve.modal.run/v1/models | jq '.data[].id'
+# expect: "Qwen/Qwen2.5-3B-Instruct" and "inclusify"
 ```
 
 ---
 
-## 4. Deploy New Version
+## 2. Start / stop
 
-### Automatic (CI/CD)
-Push to `main` branch → GitHub Actions builds images → prints deploy commands.
+The app services (postgres, redis, azurite, backend, worker, frontend, nginx,
+caddy) run with `restart: unless-stopped`, so they survive reboots. To stop/start:
 
-### Manual deploy after CI builds
 ```bash
-# Get the image tag from the GitHub Actions output, then:
-az containerapp update --name inclusify-backend -g Group07 \
-  --image inclusifyacr.azurecr.io/inclusify-backend:<TAG>
-
-az containerapp update --name inclusify-frontend -g Group07 \
-  --image inclusifyacr.azurecr.io/inclusify-frontend:<TAG>
+docker compose -f docker-compose.vm.yml stop          # stop all (site goes down)
+docker compose -f docker-compose.vm.yml start         # bring back up
+docker compose -f docker-compose.vm.yml restart backend worker   # after an .env change
 ```
 
-### Check which image is currently running
+**The Modal GPU scales itself to zero when idle — nothing to start/stop.** The
+app-side `MODEL_SCALE_TO_ZERO=true` guardrail keeps the model-health poll from
+waking it, so it stays cheap. There is **no GPU VM to manage** for this deploy.
+
+---
+
+## 3. Logs
+
 ```bash
-az containerapp revision list --name inclusify-backend -g Group07 \
-  --query "[?properties.trafficWeight > \`0\`].{name:name,image:properties.template.containers[0].image}" -o table
-
-az containerapp revision list --name inclusify-frontend -g Group07 \
-  --query "[?properties.trafficWeight > \`0\`].{name:name,image:properties.template.containers[0].image}" -o table
-```
-
-### Build images manually (without GitHub Actions)
-```bash
-# Backend
-az acr build --registry inclusifyacr -g Group07 \
-  --image inclusify-backend:manual \
-  --file backend/Dockerfile backend/
-
-# Frontend
-az acr build --registry inclusifyacr -g Group07 \
-  --image inclusify-frontend:manual \
-  --file frontend/Dockerfile frontend/ \
-  --build-arg NEXT_PUBLIC_API_URL=https://inclusify-backend.ashyriver-56608625.eastus.azurecontainerapps.io \
-  --build-arg NEXT_PUBLIC_USE_DEMO_MODE=false
+docker compose -f docker-compose.vm.yml logs -f backend      # FastAPI
+docker compose -f docker-compose.vm.yml logs -f worker       # Arq queue worker
+docker compose -f docker-compose.vm.yml logs -f caddy        # TLS / ACME issuance
+docker compose -f docker-compose.vm.yml logs --tail 100 nginx
 ```
 
 ---
 
-## 5. Database Operations
+## 4. Deploy a new version
 
-### Connect to PostgreSQL
+### Automatic (the normal path)
+Merge a PR to `main` → GitHub Actions (`deploy.yml`) builds images to GHCR, SSHes
+into the VM, runs `docker compose pull && up -d`, and health-checks the HTTPS
+endpoint. The VM never builds. Watch it:
 ```bash
-PGPASSWORD='<password>' psql \
-  -h inclusify-postgres.postgres.database.azure.com \
-  -U inclusifyadmin \
-  -d inclusify
-```
-> DB password is stored in container app secret `db-password`. Retrieve with:
-> ```bash
-> az containerapp secret show --name inclusify-backend -g Group07 --secret-name db-password --query "value" -o tsv
-> ```
-
-### Apply schema
-```bash
-PGPASSWORD='<password>' psql \
-  -h inclusify-postgres.postgres.database.azure.com \
-  -U inclusifyadmin \
-  -d inclusify \
-  -f db/schema.sql
+gh run list --workflow "Build & Deploy" --branch main --limit 5
+gh run watch <RUN_ID> --exit-status
 ```
 
-### Apply seed data
+### Manual deploy on the VM (rare)
+Use the tag currently deployed (the VM's CI GHCR login is short-lived, so a plain
+`up` that tries to pull `:latest` fails with `denied` — pin the SHA and skip pull):
 ```bash
-PGPASSWORD='<password>' psql \
-  -h inclusify-postgres.postgres.database.azure.com \
-  -U inclusifyadmin \
-  -d inclusify \
-  -f db/seed.sql
+cd ~/app
+TAG=$(docker inspect --format '{{.Config.Image}}' \
+      $(docker compose -f docker-compose.vm.yml ps -q backend) | sed 's/.*://')
+IMAGE_TAG="$TAG" docker compose -f docker-compose.vm.yml up -d --pull never backend worker
 ```
+To pull a fresh image manually, `docker login ghcr.io` first (PAT with `read:packages`).
 
-### Quick DB queries
+### Apply an nginx.conf change
+`docker compose up -d` does **not** recreate nginx when only the mounted config
+changes — reload it explicitly:
 ```bash
-# Check users
-PGPASSWORD='<password>' psql -h inclusify-postgres.postgres.database.azure.com -U inclusifyadmin -d inclusify \
-  -c "SELECT email, role, org_id FROM users;"
-
-# Check recent analyses
-PGPASSWORD='<password>' psql -h inclusify-postgres.postgres.database.azure.com -U inclusifyadmin -d inclusify \
-  -c "SELECT d.created_at, ar.status, ar.model_version, ar.runtime_ms FROM documents d JOIN analysis_runs ar ON ar.document_id = d.document_id ORDER BY d.created_at DESC LIMIT 10;"
-
-# Check findings
-PGPASSWORD='<password>' psql -h inclusify-postgres.postgres.database.azure.com -U inclusifyadmin -d inclusify \
-  -c "SELECT category, severity, excerpt_redacted FROM findings ORDER BY created_at DESC LIMIT 10;"
-
-# Promote a user to admin
-PGPASSWORD='<password>' psql -h inclusify-postgres.postgres.database.azure.com -U inclusifyadmin -d inclusify \
-  -c "UPDATE users SET role = 'site_admin' WHERE email = 'user@example.com';"
+docker compose -f docker-compose.vm.yml exec nginx nginx -t && \
+docker compose -f docker-compose.vm.yml exec nginx nginx -s reload
 ```
 
 ---
 
-## 6. Environment Variables & Secrets
+## 5. Database
 
-### View all backend env vars
+Postgres runs as a container on the VM (not managed Azure). Schema/seed auto-apply
+on first start from `~/app/db/`.
+
 ```bash
-az containerapp show --name inclusify-backend -g Group07 \
-  --query "properties.template.containers[0].env[].{name:name,value:value,secretRef:secretRef}" -o table
+docker compose -f docker-compose.vm.yml exec postgres \
+  psql -U postgres -d inclusify -c "SELECT email, role FROM users LIMIT 20;"
+
+# recent analyses
+docker compose -f docker-compose.vm.yml exec postgres \
+  psql -U postgres -d inclusify -c \
+  "SELECT d.created_at, ar.status, ar.runtime_ms FROM documents d \
+   JOIN analysis_runs ar ON ar.document_id = d.document_id \
+   ORDER BY d.created_at DESC LIMIT 10;"
 ```
 
-### View all frontend env vars
+---
+
+## 6. Environment & secrets
+
+App config lives in `~deploy/app/.env` (mode 600, `deploy`-owned). CI never writes
+it — it's the one secret-bearing file on the box. Compose forwards the relevant
+keys to the backend/worker.
+
 ```bash
-az containerapp show --name inclusify-frontend -g Group07 \
-  --query "properties.template.containers[0].env[].{name:name,value:value}" -o table
+grep -E '^(VLLM_|LLM_PROVIDER|MODEL_SCALE|FEATURE_)' ~/app/.env   # non-secret view
+# to change a value + apply:
+sed -i 's|^LLM_PROVIDER=.*|LLM_PROVIDER=vllm|' ~/app/.env
+docker compose -f docker-compose.vm.yml up -d --pull never backend worker
 ```
 
-### Set a new env var
-```bash
-az containerapp update --name inclusify-backend -g Group07 \
-  --set-env-vars MY_VAR=my_value
-```
+Key vars: `VLLM_URL`, `VLLM_API_KEY`, `VLLM_MODEL_NAME=inclusify`, `VLLM_TIMEOUT=240`,
+`MODEL_SCALE_TO_ZERO=true`, `LLM_PROVIDER=vllm`, `JWT_SECRET`, `PGPASSWORD`,
+`GOOGLE_CLIENT_ID/SECRET`. **CI secrets/variables** (GitHub): `SSH_PRIVATE_KEY`
+secret; `SSH_HOST`, `VM_DEPLOY_ENABLED` variables.
 
-### Set a new secret + env var
-```bash
-# 1. Create the secret
-az containerapp secret set --name inclusify-backend -g Group07 \
-  --secrets my-secret=the-secret-value
-
-# 2. Link env var to secret
-az containerapp update --name inclusify-backend -g Group07 \
-  --set-env-vars MY_SECRET=secretref:my-secret
-```
-
-### Current secrets reference
-
-| Env Var | Secret Name | Description |
-|---------|-------------|-------------|
-| PGPASSWORD | db-password | PostgreSQL password |
-| JWT_SECRET | jwt-secret | JWT signing key |
-| GOOGLE_CLIENT_ID | google-client-id | Google OAuth client ID |
-| GOOGLE_CLIENT_SECRET | google-client-secret | Google OAuth client secret |
+Switch model provider: set `LLM_PROVIDER=mock` (deterministic, no GPU) or `vllm`
+(real Modal endpoint) in `.env`, then restart backend+worker.
 
 ---
 
 ## 7. Troubleshooting
 
-### Backend returns 503 "Database not available"
-PostgreSQL is stopped. Start it:
-```bash
-az postgres flexible-server start --name inclusify-postgres -g Group07
-```
-
-### Analysis returns "rules_only" mode (no LLM)
-GPU VM is off. Start it:
-```bash
-az vm start -g Group07 --name InclusifyModel
-```
-Then SSH in and verify vLLM is running:
-```bash
-ssh azureuser@52.224.246.238
-curl http://localhost:8001/v1/models
-```
-
-### Container app stuck / not responding
-Force a new revision:
-```bash
-az containerapp revision restart --name inclusify-backend -g Group07 \
-  --revision <revision-name>
-```
-Or redeploy the same image:
-```bash
-az containerapp update --name inclusify-backend -g Group07 \
-  --set-env-vars DEPLOY_TS=$(date +%s)
-```
-
-### Check GitHub Actions CI status
-```bash
-gh run list --workflow CI --branch main --limit 5
-gh run list --workflow "Build & Deploy" --branch main --limit 5
-```
-
-### View failed CI logs
-```bash
-gh run view <RUN_ID> --log-failed
-```
+| Symptom | Fix |
+|--------|-----|
+| `/health` → 503 "database not available" | `docker compose -f docker-compose.vm.yml restart postgres` (check `logs postgres`) |
+| Analysis returns 0 issues / errors after idle | Modal cold start (~2–3 min). First request through the edge needs `nginx proxy_read_timeout 300s` (already set on `/api/`). Check `logs backend`. |
+| Model shows unavailable | `curl /api/v1/health/model` — it infers from the circuit breaker; if `circuit_breaker:"open"`, the model errored repeatedly. Test the endpoint directly (§1). |
+| First deploy to a fresh VM: R7 health check 504s | Caddy is still getting its first LE cert (~1–2 min); the check uses `--retry-all-errors` to wait it out. Check `logs caddy`. |
+| TLS not valid | `docker compose -f docker-compose.vm.yml logs caddy` — look for ACME errors; ensure ports 80/443 open (NSG) and `FQDN` set in `.env`. |
+| Uptime monitor red | UptimeRobot keyword monitor on `/health` (keyword `healthy`). Confirm the site is actually up; check backend. |
+| CI status | `gh run list --workflow "Build & Deploy" --branch main --limit 5`; `gh run view <ID> --log-failed` |
 
 ---
 
-## 8. Cost Management
+## 8. Cost
 
-**Most expensive resources (stop when not in use):**
-
-| Resource | ~Cost/hr | Stop Command |
-|----------|----------|--------------|
-| GPU VM (NC4as T4 v3) | ~$0.53/hr | `az vm deallocate -g Group07 --name InclusifyModel` |
-| PostgreSQL (B1ms) | ~$0.02/hr | `az postgres flexible-server stop --name inclusify-postgres -g Group07` |
-| Container Apps | ~$0.01/hr | Auto-scales to near-zero |
-
-**Before a demo/presentation:**
-```bash
-az postgres flexible-server start --name inclusify-postgres -g Group07
-az vm start -g Group07 --name InclusifyModel
-# Wait ~2 minutes for everything to boot
-curl https://inclusify-backend.ashyriver-56608625.eastus.azurecontainerapps.io/health
-```
-
-**After a demo/presentation:**
-```bash
-az vm deallocate -g Group07 --name InclusifyModel
-az postgres flexible-server stop --name inclusify-postgres -g Group07
-```
+- **Modal vLLM** — serverless, scales the GPU to zero when idle; you pay per second
+  of inference only. Keep `MODEL_SCALE_TO_ZERO=true` so the health poll never pins
+  it warm.
+- **Course VM** — a single always-on Azure VM (provisioned by the staff). Stop it
+  from the Azure portal / `az vm deallocate` between work sessions to conserve
+  credit if desired; the stack comes back up on start (`restart: unless-stopped`).
 
 ---
 
-## Architecture Quick Reference
+## Architecture quick reference
 
 ```
-Browser → Frontend (Next.js, Container App)
-       → Backend (FastAPI, Container App)
-           → PostgreSQL (Azure Flexible Server)
-           → GPU VM (vLLM + LoRA adapter, private IP 10.0.0.4:8001)
-           → Redis (refresh tokens)
-           → Google OAuth2
+Browser ──443──▶ Caddy (Let's Encrypt TLS)
+                   └─▶ nginx edge (:80, rate limit, WS upgrade, 300s proxy for /api)
+                        ├─ /api,/auth,/users,/health ─▶ backend ×N (FastAPI)
+                        └─ everything else            ─▶ frontend (Next.js)
+   backend ─▶ postgres · redis (queue/auth/ratelimit) · azurite (blob)
+           ─▶ Modal vLLM (Qwen2.5-3B + inclusify LoRA, scale-to-zero) over HTTPS
+   worker ×M (Arq, same image as backend) ─▶ same postgres/redis/Modal
 ```
 
-All resources in VNET. Backend talks to GPU VM via private IP (10.0.0.4:8001).
-Container Apps connect to PostgreSQL via public FQDN with SSL.
+All services are containers on the one VM; only Caddy publishes ports (80/443).
+The model is the only off-box dependency (Modal, public HTTPS + Bearer auth).
