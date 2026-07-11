@@ -1,9 +1,10 @@
 'use client';
 
+import { useEffect } from 'react';
 import { useLocale } from 'next-intl';
 import { toast } from 'sonner';
 import { useUserChannel } from '@/hooks/useUserChannel';
-import { playNotificationSound } from '@/lib/notificationSound';
+import { armNotificationSound, playNotificationSound } from '@/lib/notificationSound';
 import { useNotifications, type ForumNotification } from '@/lib/api/forum';
 import { notificationText } from './NotificationBell';
 
@@ -14,6 +15,9 @@ import { notificationText } from './NotificationBell';
 export function NotificationListener() {
   const isHe = useLocale() === 'he';
   const { refresh } = useNotifications();
+
+  // Unlock the notification sound on the first user gesture (autoplay policy).
+  useEffect(() => { armNotificationSound(); }, []);
 
   useUserChannel({
     notification: (msg) => {
