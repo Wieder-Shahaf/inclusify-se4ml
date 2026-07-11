@@ -13,7 +13,7 @@ const SAMPLE_URL = '/note.mp3';
 let ctx: AudioContext | null = null;
 let armed = false;
 let sampleEl: HTMLAudioElement | null = null;
-let sampleReady = false;
+let sampleFailed = false; // true once the file 404s or play() is refused
 
 function getCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -33,13 +33,21 @@ export function armNotificationSound(): void {
   if (typeof Audio !== 'undefined') {
     sampleEl = new Audio(SAMPLE_URL);
     sampleEl.preload = 'auto';
-    sampleEl.addEventListener('canplaythrough', () => { sampleReady = true; }, { once: true });
-    // missing file → 'error' fires, sampleReady stays false, synth is used.
+    // If the file is missing (404) it errors — only then do we fall back to
+    // the synth. We do NOT gate on 'canplaythrough' (Safari fires it late/never),
+    // so the full sample plays as soon as it's requested.
+    sampleEl.addEventListener('error', () => { sampleFailed = true; });
   }
 
   const unlock = () => {
     const c = getCtx();
     if (c && c.state === 'suspended') void c.resume();
+    // Prime the media element within the gesture so a later programmatic
+    // play() is allowed (some browsers require the element to be touched once).
+    if (sampleEl && !sampleFailed) {
+      sampleEl.muted = true;
+      sampleEl.play().then(() => { sampleEl!.pause(); sampleEl!.currentTime = 0; sampleEl!.muted = false; }).catch(() => {});
+    }
     window.removeEventListener('pointerdown', unlock);
     window.removeEventListener('keydown', unlock);
   };
@@ -48,9 +56,12 @@ export function armNotificationSound(): void {
 }
 
 export function playNotificationSound(): void {
-  if (sampleReady && sampleEl) {
+  // Always prefer the real sample; only use the synth if the file 404'd or the
+  // browser refuses to play it.
+  if (sampleEl && !sampleFailed) {
     sampleEl.currentTime = 0;
-    sampleEl.play().catch(() => synthNote()); // blocked → synth fallback
+    sampleEl.muted = false;
+    sampleEl.play().catch(() => { sampleFailed = true; synthNote(); });
     return;
   }
   synthNote();
