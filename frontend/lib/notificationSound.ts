@@ -33,27 +33,46 @@ export function armNotificationSound(): void {
   window.addEventListener('keydown', unlock);
 }
 
+// One plucked marimba note: triangle fundamental + a softer octave harmonic
+// for the "wooden" timbre, with a fast attack and short percussive decay.
+function marimbaNote(c: AudioContext, freq: number, start: number): void {
+  const dur = 0.42;
+  const gain = c.createGain();
+  gain.connect(c.destination);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(0.32, start + 0.006);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+  const fundamental = c.createOscillator();
+  fundamental.type = 'triangle';
+  fundamental.frequency.value = freq;
+  fundamental.connect(gain);
+
+  const harmonic = c.createOscillator();
+  harmonic.type = 'sine';
+  harmonic.frequency.value = freq * 2;
+  const hGain = c.createGain();
+  hGain.gain.value = 0.28;
+  harmonic.connect(hGain);
+  hGain.connect(gain);
+
+  fundamental.start(start);
+  harmonic.start(start);
+  fundamental.stop(start + dur);
+  harmonic.stop(start + dur);
+}
+
+// The iconic iPhone "Tri-tone" text tone — three quick marimba notes.
+// (Synthesized evocation; not Apple's copyrighted sample.)
 export function playNotificationSound(): void {
   const c = getCtx();
   if (!c) return;
   try {
     if (c.state === 'suspended') void c.resume(); // best effort if already unlocked
-
-    const now = c.currentTime;
-    const osc = c.createOscillator();
-    const gain = c.createGain();
-    osc.connect(gain);
-    gain.connect(c.destination);
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, now);            // A5
-    osc.frequency.setValueAtTime(1174.66, now + 0.09); // D6
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.25, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
-
-    osc.start(now);
-    osc.stop(now + 0.34);
+    const t0 = c.currentTime + 0.01;
+    marimbaNote(c, 1108.73, t0);         // C#6
+    marimbaNote(c, 1479.98, t0 + 0.17);  // F#6
+    marimbaNote(c, 1108.73, t0 + 0.34);  // C#6
   } catch {
     /* audio unavailable — silent, non-fatal */
   }
