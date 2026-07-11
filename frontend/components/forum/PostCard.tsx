@@ -58,8 +58,9 @@ export function PostCard({
         </div>
       )}
 
-      <div className="mt-3 flex items-center gap-4 border-t border-slate-200 pt-3 dark:border-slate-700">
+      <div className="mt-3 flex items-center gap-1 border-t border-slate-200 pt-1 dark:border-slate-700">
         <ReactionButtons
+          variant="spread"
           targetType="post"
           targetId={post.post_id}
           likes={post.likes}
@@ -72,12 +73,12 @@ export function PostCard({
           type="button"
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          className={`inline-flex items-center gap-1 text-xs transition-colors ${
-            expanded ? 'text-pride-purple font-semibold' : 'text-slate-500 dark:text-slate-400 hover:text-pride-purple'
+          className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-sm font-medium transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 ${
+            expanded ? 'text-pride-purple font-semibold' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <MessageSquare className="w-3.5 h-3.5" />
-          {post.comment_count} {isHe ? 'תגובות' : 'comments'}
+          <MessageSquare className="h-4 w-4" />
+          {isHe ? 'תגובה' : 'Comment'}{post.comment_count > 0 ? ` · ${post.comment_count}` : ''}
         </button>
       </div>
 

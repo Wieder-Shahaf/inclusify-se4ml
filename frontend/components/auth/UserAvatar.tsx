@@ -16,10 +16,22 @@ const AVATAR_COLORS = [
   'bg-violet-500', 'bg-purple-500', 'bg-fuchsia-500', 'bg-pink-500',
 ];
 
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+// photo_url is a relative serve path (/api/v1/users/avatar/…); resolve against
+// the API host. Callers can pass the raw user.photo_url via `photoUrl`.
+function resolvePhoto(src?: string, photoUrl?: string | null): string | undefined {
+  if (src) return src;
+  if (!photoUrl) return undefined;
+  return photoUrl.startsWith('http') ? photoUrl : `${API_BASE_URL}${photoUrl}`;
+}
+
 interface UserAvatarProps {
   email: string;
-  /** Optional photo URL — when present, renders a circular image avatar. */
+  /** Already-resolved absolute photo URL. */
   src?: string;
+  /** Raw users.photo_url (relative or absolute); resolved against the API host. */
+  photoUrl?: string | null;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }
@@ -30,12 +42,13 @@ const SIZE_CLASSES = {
   lg: 'w-10 h-10 text-base',
 };
 
-export function UserAvatar({ email, src, size = 'md', className = '' }: UserAvatarProps) {
-  if (src) {
+export function UserAvatar({ email, src, photoUrl, size = 'md', className = '' }: UserAvatarProps) {
+  const resolved = resolvePhoto(src, photoUrl);
+  if (resolved) {
     return (
       <div
         className={`${SIZE_CLASSES[size]} rounded-full bg-cover bg-center flex-none ${className}`}
-        style={{ backgroundImage: `url(${src})` }}
+        style={{ backgroundImage: `url(${resolved})` }}
         aria-label={`Avatar for ${email}`}
       />
     );

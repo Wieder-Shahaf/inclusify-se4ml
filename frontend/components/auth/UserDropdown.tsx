@@ -86,7 +86,7 @@ export function UserDropdown() {
             className="relative flex items-center gap-2 rounded-full focus:outline-none focus:ring-2 focus:ring-pride-purple focus:ring-offset-2"
             aria-label="User menu"
           >
-            <UserAvatar email={user.email} size="lg" />
+            <UserAvatar email={user.email} photoUrl={user.photo_url} size="lg" />
             {profileIncomplete && (
               <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full border-2 border-white dark:border-slate-900 animate-pulse" aria-hidden="true" />
             )}
