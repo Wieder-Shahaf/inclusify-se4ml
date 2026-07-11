@@ -60,6 +60,9 @@ services:
       - ALLOWED_ORIGINS=https://${FQDN}
       - VLLM_URL=${VLLM_URL:-}
       - VLLM_API_KEY=${VLLM_API_KEY:-}
+      - VLLM_MODEL_NAME=${VLLM_MODEL_NAME:-inclusify}
+      - VLLM_TIMEOUT=${VLLM_TIMEOUT:-120}
+      - MODEL_SCALE_TO_ZERO=${MODEL_SCALE_TO_ZERO:-false}
       - LLM_PROVIDER=${LLM_PROVIDER:-vllm}
       - AZURE_STORAGE_CONNECTION_STRING=${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}
       - FEATURE_FORUM=${FEATURE_FORUM:-true}

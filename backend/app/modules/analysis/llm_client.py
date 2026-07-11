@@ -442,7 +442,8 @@ class VLLMClient:
                     f'Provide ONLY an inclusive, corrected rephrasing of this sentence. '
                     f'No explanation. No JSON. Just the rephrased sentence.'
                 )
-                async with httpx.AsyncClient(timeout=self.timeout) as client:
+                # follow_redirects: same Modal 303 cold-start handling as _make_request.
+                async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
                     response = await client.post(
                         f"{self.base_url}/v1/chat/completions",
                         headers=self._auth_headers(),
@@ -480,7 +481,10 @@ class VLLMClient:
         logger.debug("vLLM request started: url=%s sentence_chars=%d", self.base_url, len(sentence))
         t0 = time.monotonic()
 
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
+        # follow_redirects: a serverless vLLM (Modal) returns 303 → a polling URL
+        # while the GPU cold-starts. Without this the first call after idle raises
+        # on the redirect and the whole analysis silently returns 0 results.
+        async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
             response = await client.post(
                 f"{self.base_url}/v1/chat/completions",
                 headers=self._auth_headers(),

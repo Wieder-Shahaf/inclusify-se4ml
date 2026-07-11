@@ -133,6 +133,24 @@ async def model_health_check():
             status_code=503,
         )
 
+    # Scale-to-zero guardrail: a serverless GPU (Modal) bills only while warm, so
+    # an on-timer /v1/models poll would cold-start and then pin it running 24/7
+    # (~$430/mo). When enabled, infer availability from the circuit breaker
+    # (closed/half-open ⇒ healthy) instead of touching the endpoint — the analyze
+    # path's breaker trips to "open" within VLLM_CIRCUIT_FAIL_MAX failures if the
+    # model is actually down, and the "open" case is already handled above.
+    if settings.MODEL_SCALE_TO_ZERO:
+        return JSONResponse(
+            content={
+                "status": "available",
+                "model": settings.VLLM_MODEL_NAME,
+                "response_time_ms": None,
+                "circuit_breaker": cb_state,
+                "note": "inferred from circuit breaker (scale-to-zero; endpoint not polled)",
+            },
+            status_code=200,
+        )
+
     # Ping vLLM /v1/models with a tight timeout
     start = datetime.now()
     available = False
@@ -143,7 +161,7 @@ async def model_health_check():
         auth_headers = (
             {"Authorization": f"Bearer {settings.VLLM_API_KEY}"} if settings.VLLM_API_KEY else {}
         )
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
             resp = await client.get(f"{settings.VLLM_URL}/v1/models", headers=auth_headers)
             resp.raise_for_status()
             models = resp.json().get("data", [])

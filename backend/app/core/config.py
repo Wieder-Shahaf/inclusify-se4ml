@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     VLLM_MAX_CONCURRENT: int = 16
     # When True, vLLM errors return a simulated response instead of None (for load testing only).
     VLLM_LOAD_TEST_MODE: bool = False
+    # Modal serverless vLLM scales the GPU to zero when idle. When True, the
+    # model-health endpoint infers availability from the circuit breaker instead
+    # of pinging /v1/models — an on-timer poll would cold-start and then pin the
+    # GPU warm 24/7 (~$430/mo). Leave False for an always-on vLLM (e.g. the T4 VM).
+    MODEL_SCALE_TO_ZERO: bool = False
 
     # Analysis provider seam (CONTRACT-AGENT). "vllm" (default) = HybridDetector → vLLM;
     # "mock" = deterministic MockLLM (no GPU/keys) for local dev + concurrency tests.
