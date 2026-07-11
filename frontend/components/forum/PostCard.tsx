@@ -1,0 +1,83 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { MessageSquare, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { AuthorLine } from '@/components/forum/AuthorLine';
+import { ForumMedia } from '@/components/forum/ForumMedia';
+import { PostComments } from '@/components/forum/PostComments';
+import { ReactionButtons } from '@/components/forum/ReactionButtons';
+import type { ForumPost } from '@/lib/api/forum';
+
+function formatDate(iso: string, locale: string): string {
+  return new Date(iso).toLocaleString(locale === 'he' ? 'he-IL' : 'en-US', {
+    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+export function PostCard({
+  post,
+  locale,
+  onCommentAdded,
+}: {
+  post: ForumPost;
+  locale: string;
+  onCommentAdded?: () => void;
+}) {
+  const isHe = locale === 'he';
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="glass rounded-xl p-5">
+      <AuthorLine userId={post.user_id} author={post.author} timestamp={formatDate(post.created_at, locale)} />
+      <Link href={`/${locale}/forum/${post.post_id}`} className="block mt-2">
+        <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 hover:text-pride-purple transition-colors">
+          {post.title}
+        </h2>
+      </Link>
+      <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 whitespace-pre-wrap line-clamp-4">{post.body}</p>
+      <ForumMedia mediaRef={post.media_ref} mediaType={post.media_type} />
+
+      {/* aggregate reaction summary row (kit 08:215-220) */}
+      {(post.likes > 0 || post.dislikes > 0) && (
+        <div className="mt-3 flex items-center gap-4 text-xs text-slate-400 dark:text-slate-500">
+          {post.likes > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <ThumbsUp className="h-3 w-3 text-pride-purple" />
+              {post.likes}
+            </span>
+          )}
+          {post.dislikes > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <ThumbsDown className="h-3 w-3" />
+              {post.dislikes}
+            </span>
+          )}
+        </div>
+      )}
+
+      <div className="mt-3 flex items-center gap-4 border-t border-slate-200 pt-3 dark:border-slate-700">
+        <ReactionButtons
+          targetType="post"
+          targetId={post.post_id}
+          likes={post.likes}
+          dislikes={post.dislikes}
+          myReaction={post.my_reaction}
+          isHe={isHe}
+        />
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          className={`inline-flex items-center gap-1 text-xs transition-colors ${
+            expanded ? 'text-pride-purple font-semibold' : 'text-slate-500 dark:text-slate-400 hover:text-pride-purple'
+          }`}
+        >
+          <MessageSquare className="w-3.5 h-3.5" />
+          {post.comment_count} {isHe ? 'תגובות' : 'comments'}
+        </button>
+      </div>
+
+      {expanded && <PostComments postId={post.post_id} locale={locale} onCommentAdded={onCommentAdded} />}
+    </div>
+  );
+}

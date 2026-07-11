@@ -1,11 +1,26 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import useSWR, { mutate } from 'swr';
 import { toast } from 'sonner';
-import { Loader2, Paperclip, Search, Send, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  CheckCheck,
+  Image as ImageIcon,
+  Loader2,
+  MessageCircle,
+  Paperclip,
+  Search,
+  Send,
+  Smile,
+  X,
+} from 'lucide-react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { UserAvatar } from '@/components/auth/UserAvatar';
+import { ModerationStatus } from '@/components/forum/ModerationStatus';
+import { useOpenUserCard } from '@/components/forum/UserCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserChannel } from '@/hooks/useUserChannel';
 import { fetchWithAuth } from '@/lib/api/client';
@@ -13,6 +28,7 @@ import {
   DmError,
   getConversations,
   getThread,
+  markThreadRead,
   searchUsers,
   sendDm,
   type Conversation,
@@ -20,6 +36,9 @@ import {
   type DmMessage,
   type ThreadResponse,
 } from '@/lib/api/dm';
+
+// Emoji quick-picker set (kit 09) — includes the pride flag.
+const EMOJI_SET = ['😀','😂','😍','🥰','😎','🤔','😢','😮','🙌','👍','👋','🙏','💪','🎉','🔥','✨','❤️','🏳️‍🌈','🌈','🌟','📚','🎯','✅','💡'];
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -29,8 +48,15 @@ const threadKey = (userId: string) => `dm-thread:${userId}`;
 // ── helpers ──────────────────────────────────────────────────────────────
 
 function appendMessage(current: ThreadResponse | undefined, message: DmMessage): ThreadResponse {
-  if (!current) return { messages: [message], limit: 50, offset: 0 };
+  if (!current) return { messages: [message], limit: 50, offset: 0, other_online: false };
   return { ...current, messages: [...current.messages, message] };
+}
+
+// Read receipt ticks on the current user's own bubbles (kit 09): a single
+// check when sent, a brand-colored double check once the recipient has read.
+function ReadTicks({ status }: { status: DmMessage['status'] }) {
+  if (status === 'read') return <CheckCheck className="h-3.5 w-3.5 text-sky-300" />;
+  return <Check className="h-3.5 w-3.5 text-white/70" />;
 }
 
 function formatTime(iso: string | null, locale: string): string {
@@ -38,6 +64,15 @@ function formatTime(iso: string | null, locale: string): string {
   return new Date(iso).toLocaleTimeString(locale === 'he' ? 'he-IL' : 'en-US', {
     hour: '2-digit',
     minute: '2-digit',
+  });
+}
+
+function dayLabel(iso: string | null, locale: string): string {
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString(locale === 'he' ? 'he-IL' : 'en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
   });
 }
 
@@ -89,9 +124,14 @@ function MessageBubble({ message, mine, locale }: { message: DmMessage; mine: bo
         {message.media_ref && message.media_type === 'video' && mediaUrl && (
           <video src={mediaUrl} controls className="mt-2 max-h-64 rounded-lg" />
         )}
-        <p className={`mt-1 text-[10px] ${mine ? 'text-white/70' : 'text-slate-400 dark:text-slate-500'}`}>
-          {formatTime(message.created_at, locale)}
-        </p>
+        <div
+          className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
+            mine ? 'text-white/70' : 'text-slate-400 dark:text-slate-500'
+          }`}
+        >
+          <span>{formatTime(message.created_at, locale)}</span>
+          {mine && <ReadTicks status={message.status ?? 'sent'} />}
+        </div>
       </div>
     </div>
   );
@@ -106,18 +146,45 @@ function ConversationRow({
   active: boolean;
   onClick: () => void;
 }) {
+  const unread = conversation.unread_count > 0;
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`w-full rounded-lg px-3 py-2.5 text-start transition-colors ${
+      className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-start transition-colors ${
         active ? 'bg-pride-purple/10' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
       }`}
     >
-      <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
-        {conversation.counterpart_name}
-      </p>
-      <p className="truncate text-xs text-slate-500 dark:text-slate-400">{conversation.last_message}</p>
+      <span className="relative shrink-0">
+        <UserAvatar email={conversation.counterpart_name} size="md" />
+        {conversation.online && (
+          <span className="absolute -end-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-white bg-green-500 dark:border-slate-900" />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          className={`block truncate text-sm text-slate-800 dark:text-slate-100 ${
+            unread ? 'font-bold' : 'font-medium'
+          }`}
+        >
+          {conversation.counterpart_name}
+        </span>
+        <span
+          className={`block truncate text-xs ${
+            unread ? 'font-semibold text-slate-700 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          {conversation.last_message}
+        </span>
+      </span>
+      {unread && (
+        <span className="ms-auto flex shrink-0 items-center gap-1.5">
+          <span className="min-w-[18px] rounded-full bg-pride-purple px-1.5 py-0.5 text-center text-[10px] font-bold text-white">
+            {conversation.unread_count}
+          </span>
+          <span className="h-2 w-2 rounded-full bg-pride-purple" />
+        </span>
+      )}
     </button>
   );
 }
@@ -129,14 +196,24 @@ function MessagesContent() {
   const locale = (params?.locale as string) ?? 'en';
   const isHe = locale === 'he';
   const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const openUserCard = useOpenUserCard();
 
-  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-  const [selectedUserName, setSelectedUserName] = useState<string>('');
+  // Deep-linked from a UserCard's "Send message" (?to=<user_id>&name=<name>).
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(() => searchParams.get('to'));
+  const [selectedUserName, setSelectedUserName] = useState<string>(() => searchParams.get('name') ?? '');
   const [searchQuery, setSearchQuery] = useState('');
   const [messageBody, setMessageBody] = useState('');
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
+  const [blockedReason, setBlockedReason] = useState<string | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const draftInputRef = useRef<HTMLTextAreaElement>(null);
+  const mediaInputRef = useRef<HTMLInputElement>(null);
+  const markedRef = useRef<Set<string>>(new Set());
 
   const { data: conversations } = useSWR<Conversation[]>(CONVERSATIONS_KEY, getConversations);
   const { data: thread, isLoading: threadLoading } = useSWR<ThreadResponse>(
@@ -152,8 +229,19 @@ function MessagesContent() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [thread?.messages.length]);
 
+  // Mark inbound messages read once per thread open (kit 09): clears the
+  // unread badge and triggers the backend `dm_read` push to the sender.
+  useEffect(() => {
+    if (!selectedUserId || markedRef.current.has(selectedUserId)) return;
+    markedRef.current.add(selectedUserId);
+    markThreadRead(selectedUserId)
+      .then(() => mutate(CONVERSATIONS_KEY))
+      .catch(() => markedRef.current.delete(selectedUserId));
+  }, [selectedUserId]);
+
   // Real-time delivery (AC-C2): append when the active thread matches,
   // otherwise surface a toast and refresh the conversation preview.
+  // dm_read (NEW): the recipient read my messages — flip my ticks to read.
   useUserChannel({
     dm: (msg) => {
       const message: DmMessage | undefined = msg?.message;
@@ -169,6 +257,23 @@ function MessagesContent() {
         );
       }
       mutate(CONVERSATIONS_KEY);
+    },
+    dm_read: (msg) => {
+      const readerId: string | undefined = msg?.reader_id;
+      if (!readerId) return;
+      mutate<ThreadResponse>(
+        threadKey(readerId),
+        (current) =>
+          current
+            ? {
+                ...current,
+                messages: current.messages.map((m) =>
+                  m.sender_id === user?.id ? { ...m, status: 'read' as const } : m
+                ),
+              }
+            : current,
+        { revalidate: false }
+      );
     },
   });
 
@@ -201,6 +306,7 @@ function MessagesContent() {
 
     const bodyToSend = trimmed || (isHe ? 'קובץ מצורף' : 'Attachment');
     setSending(true);
+    setBlockedReason(null);
     try {
       const created = await sendDm(selectedUserId, bodyToSend, attachedFile);
       mutate<ThreadResponse>(threadKey(selectedUserId), (current) => appendMessage(current, created), {
@@ -211,7 +317,7 @@ function MessagesContent() {
       setAttachedFile(null);
     } catch (err) {
       if (err instanceof DmError && err.status === 422) {
-        toast.error(err.reason || (isHe ? 'ההודעה נחסמה על ידי המערכת' : 'Message was blocked'));
+        setBlockedReason(err.reason || (isHe ? 'ההודעה נחסמה על ידי המערכת' : 'Message was blocked by content review'));
       } else if (err instanceof DmError && err.status === 429) {
         toast.error(isHe ? 'שולחים יותר מדי הודעות, נסו שוב בעוד רגע' : 'Sending too fast — try again in a moment.');
       } else {
@@ -222,6 +328,18 @@ function MessagesContent() {
     }
   }
 
+  function addEmoji(emoji: string) {
+    setMessageBody((d) => d + emoji);
+    setEmojiOpen(false);
+    draftInputRef.current?.focus();
+  }
+
+  // Rich empty state (kit 09) — only when nothing is selected, so the
+  // UserCard→DM deep-link still opens a fresh composable thread.
+  if (conversations && conversations.length === 0 && !selectedUserId) {
+    return <EmptyMessages isHe={isHe} onGoToForum={() => router.push(`/${locale}/forum`)} />;
+  }
+
   return (
     <div className="container-px mx-auto flex h-[calc(100vh-5rem)] max-w-5xl flex-col py-6" dir={isHe ? 'rtl' : 'ltr'}>
       <h1 className="mb-4 shrink-0 text-2xl font-bold text-slate-800 dark:text-slate-100">
@@ -229,8 +347,12 @@ function MessagesContent() {
       </h1>
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden sm:grid-cols-[280px_1fr]">
-        {/* conversation list pane */}
-        <div className="flex min-h-0 flex-col rounded-xl border border-slate-200 dark:border-slate-700">
+        {/* conversation list pane — hidden on mobile once a thread is open */}
+        <div
+          className={`min-h-0 flex-col rounded-xl border border-slate-200 dark:border-slate-700 ${
+            selectedUserId ? 'hidden sm:flex' : 'flex'
+          }`}
+        >
           <div className="relative shrink-0 border-b border-slate-200 p-2 dark:border-slate-700">
             <Search className="absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -276,16 +398,48 @@ function MessagesContent() {
           </div>
         </div>
 
-        {/* active thread pane */}
-        <div className="flex min-h-0 flex-col rounded-xl border border-slate-200 dark:border-slate-700">
+        {/* active thread pane — the only pane shown on mobile once a thread is open */}
+        <div
+          className={`min-h-0 flex-col rounded-xl border border-slate-200 dark:border-slate-700 ${
+            selectedUserId ? 'flex' : 'hidden sm:flex'
+          }`}
+        >
           {!selectedUserId ? (
             <div className="flex flex-1 items-center justify-center text-sm text-slate-400">
               {isHe ? 'בחרו שיחה כדי להתחיל' : 'Select a conversation to get started'}
             </div>
           ) : (
             <>
-              <div className="shrink-0 border-b border-slate-200 px-4 py-3 font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100">
-                {selectedUserName}
+              <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setSelectedUserId(null)}
+                  className="btn-ghost -ms-2 p-1.5 sm:hidden"
+                  aria-label={isHe ? 'חזרה לרשימת השיחות' : 'Back to conversations'}
+                >
+                  <ArrowLeft className={`h-4 w-4 ${isHe ? 'rotate-180' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectedUserId && openUserCard({ userId: selectedUserId, name: selectedUserName })}
+                  className="flex items-center gap-2 text-start text-slate-800 hover:text-pride-purple dark:text-slate-100"
+                >
+                  <span className="relative">
+                    <UserAvatar email={selectedUserName} size="sm" />
+                    {thread?.other_online && (
+                      <span className="absolute -end-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-green-500 dark:border-slate-900" />
+                    )}
+                  </span>
+                  <span className="leading-tight">
+                    <span className="block font-semibold">{selectedUserName}</span>
+                    {thread?.other_online && (
+                      <span className="flex items-center gap-1 text-[10px] font-normal text-green-600 dark:text-green-400">
+                        <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
+                        {isHe ? 'מחובר/ת עכשיו' : 'Active now'}
+                      </span>
+                    )}
+                  </span>
+                </button>
               </div>
 
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
@@ -294,28 +448,94 @@ function MessagesContent() {
                     <Loader2 className="h-5 w-5 animate-spin text-pride-purple" />
                   </div>
                 ) : (
-                  (thread?.messages ?? []).map((m) => (
-                    <MessageBubble key={m.message_id} message={m} mine={m.sender_id === user?.id} locale={locale} />
-                  ))
+                  (thread?.messages ?? []).map((m, i, arr) => {
+                    const label = dayLabel(m.created_at, locale);
+                    const prevLabel = i > 0 ? dayLabel(arr[i - 1].created_at, locale) : null;
+                    return (
+                      <Fragment key={m.message_id}>
+                        {label !== prevLabel && (
+                          <div className="flex justify-center">
+                            <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                              {label}
+                            </span>
+                          </div>
+                        )}
+                        <MessageBubble message={m} mine={m.sender_id === user?.id} locale={locale} />
+                      </Fragment>
+                    );
+                  })
                 )}
                 <div ref={messagesEndRef} />
               </div>
 
-              <div className="shrink-0 border-t border-slate-200 p-3 dark:border-slate-700">
+              <div className="shrink-0 space-y-2 border-t border-slate-200 p-3 dark:border-slate-700">
+                <ModerationStatus checking={sending} blockedReason={blockedReason} isHe={isHe} />
                 {attachedFile && (
-                  <div className="mb-2 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                     <span className="truncate">{attachedFile.name}</span>
                     <button type="button" onClick={() => setAttachedFile(null)} aria-label={isHe ? 'הסר קובץ' : 'Remove file'}>
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 )}
+                <input ref={mediaInputRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleFileChange} />
                 <div className="flex items-end gap-2">
-                  <label className="btn-ghost cursor-pointer p-2" aria-label={isHe ? 'צרף קובץ' : 'Attach file'}>
-                    <Paperclip className="h-4 w-4" />
-                    <input type="file" accept="image/*,video/*" className="hidden" onChange={handleFileChange} />
-                  </label>
+                  {/* attach menu (kit 09) — paperclip opens Photo/video */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => { setAttachOpen((o) => !o); setEmojiOpen(false); }}
+                      className="btn-ghost p-2"
+                      aria-label={isHe ? 'צרף קובץ' : 'Attach'}
+                    >
+                      <Paperclip className="h-4 w-4" />
+                    </button>
+                    {attachOpen && (
+                      <>
+                        <div className="fixed inset-0 z-10" onClick={() => setAttachOpen(false)} />
+                        <div className="absolute bottom-full z-20 mb-2 min-w-[190px] rounded-lg border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-900 ltr:start-0 rtl:end-0">
+                          <button
+                            type="button"
+                            onClick={() => { setAttachOpen(false); mediaInputRef.current?.click(); }}
+                            className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-start text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                          >
+                            <ImageIcon className="h-4 w-4 text-pride-purple" />
+                            {isHe ? 'תמונה או וידאו' : 'Photo or video'}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  {/* emoji picker (kit 09) */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => { setEmojiOpen((o) => !o); setAttachOpen(false); }}
+                      className="btn-ghost p-2"
+                      aria-label={isHe ? 'אימוג׳י' : 'Emoji'}
+                    >
+                      <Smile className="h-4 w-4" />
+                    </button>
+                    {emojiOpen && (
+                      <>
+                        <div className="fixed inset-0 z-10" onClick={() => setEmojiOpen(false)} />
+                        <div className="absolute bottom-full z-20 mb-2 grid w-[216px] grid-cols-6 gap-1 rounded-lg border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900 ltr:start-0 rtl:end-0">
+                          {EMOJI_SET.map((em) => (
+                            <button
+                              key={em}
+                              type="button"
+                              onClick={() => addEmoji(em)}
+                              className="rounded-md p-1 text-xl leading-none hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                              {em}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
                   <textarea
+                    ref={draftInputRef}
                     value={messageBody}
                     onChange={(e) => setMessageBody(e.target.value)}
                     onKeyDown={(e) => {
@@ -342,6 +562,49 @@ function MessagesContent() {
               </div>
             </>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Rich empty inbox (kit 09): a friendly panel with a short walkthrough of how
+// to start a conversation + a "Go to Forum" CTA. New copy — no i18n keys yet.
+function EmptyMessages({ isHe, onGoToForum }: { isHe: boolean; onGoToForum: () => void }) {
+  const steps = isHe
+    ? ['פתחו את הפורום ומצאו דיון מעניין', 'לחצו על שם של חוקר/ת כדי לראות את הכרטיס שלו', 'בחרו "שליחת הודעה" כדי להתחיל שיחה']
+    : ['Open the Forum and find a discussion', "Click any researcher's name to see their card", 'Choose "Send message" to start a chat'];
+
+  return (
+    <div className="container-px mx-auto flex h-[calc(100vh-5rem)] max-w-5xl flex-col py-6" dir={isHe ? 'rtl' : 'ltr'}>
+      <h1 className="mb-4 shrink-0 text-2xl font-bold text-slate-800 dark:text-slate-100">
+        {isHe ? 'הודעות' : 'Messages'}
+      </h1>
+      <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700">
+        <div className="max-w-sm px-6 py-10 text-center">
+          <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-pride-purple/10">
+            <MessageCircle className="h-7 w-7 text-pride-purple" />
+          </span>
+          <h2 className="mb-1 text-lg font-bold text-slate-900 dark:text-slate-100">
+            {isHe ? 'אין הודעות עדיין' : 'No messages yet'}
+          </h2>
+          <p className="mb-5 text-sm text-slate-500 dark:text-slate-400">
+            {isHe ? 'כך מתחילים שיחה עם חוקר/ת אחר/ת:' : "Here's how to start chatting with another researcher:"}
+          </p>
+          <ol className="mb-6 space-y-2 text-start">
+            {steps.map((step, i) => (
+              <li key={i} className="flex items-start gap-2.5 text-sm text-slate-600 dark:text-slate-300">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-pride-purple text-[11px] font-bold text-white">
+                  {i + 1}
+                </span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+          <button type="button" onClick={onGoToForum} className="btn-primary mx-auto inline-flex items-center gap-2">
+            <MessageCircle className="h-4 w-4" />
+            {isHe ? 'למעבר לפורום' : 'Go to Forum'}
+          </button>
         </div>
       </div>
     </div>

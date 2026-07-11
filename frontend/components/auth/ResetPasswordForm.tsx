@@ -9,6 +9,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { resetPassword } from '@/lib/api/auth';
+import { Button, Card } from '@/components/ids';
+import { TextField } from './TextField';
+import { authTitleStyle, authFooterStyle, authLinkStyle } from './authStyles';
 
 const resetPasswordSchema = z.object({
   password: z.string().min(8, 'passwordMin'),
@@ -34,23 +37,30 @@ export function ResetPasswordForm({ locale }: { locale: string }) {
 
   if (!token) {
     return (
-      <div className="w-full max-w-md mx-auto">
-        <div className="glass p-8 rounded-2xl text-center">
-          <div className="w-12 h-12 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
-            <svg className="w-6 h-6 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <div style={{ width: '100%', maxWidth: 420 }}>
+        <Card variant="glass" padding="lg" style={{ textAlign: 'center' }}>
+          <div
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 999,
+              background: 'var(--status-danger-bg)',
+              color: 'var(--status-danger)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 16px',
+            }}
+          >
+            <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" />
             </svg>
           </div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-2">
-            {t('invalidResetToken')}
-          </h2>
-          <Link
-            href={`/${locale}/forgot-password`}
-            className="text-pride-purple hover:underline font-medium"
-          >
+          <h2 style={{ ...authTitleStyle, fontSize: 'var(--text-xl)', margin: '0 0 16px' }}>{t('invalidResetToken')}</h2>
+          <Link href={`/${locale}/forgot-password`} style={{ ...authLinkStyle, fontSize: 'var(--text-base)' }}>
             {t('sendResetLink')}
           </Link>
-        </div>
+        </Card>
       </div>
     );
   }
@@ -69,64 +79,40 @@ export function ResetPasswordForm({ locale }: { locale: string }) {
   };
 
   return (
-    <div className="w-full max-w-md mx-auto">
-      <div className="glass p-8 rounded-2xl">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-6 text-center">
-          {t('resetPasswordTitle')}
-        </h1>
+    <div style={{ width: '100%', maxWidth: 420 }}>
+      <Card variant="glass" padding="lg">
+        <h1 style={authTitleStyle}>{t('resetPasswordTitle')}</h1>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {t('newPassword')}
-            </label>
-            <input
-              {...register('password')}
-              type="password"
-              id="password"
-              autoComplete="new-password"
-              className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg
-                         bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100
-                         focus:ring-2 focus:ring-pride-purple focus:border-transparent"
-            />
-            {errors.password && (
-              <p className="mt-1 text-sm text-red-500">{tv(errors.password.message as string)}</p>
-            )}
-          </div>
+        <form onSubmit={handleSubmit(onSubmit)} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <TextField
+            label={t('newPassword')}
+            id="password"
+            type="password"
+            autoComplete="new-password"
+            error={errors.password && tv(errors.password.message as string)}
+            {...register('password')}
+          />
 
-          <div>
-            <label htmlFor="confirmPassword" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-              {t('confirmNewPassword')}
-            </label>
-            <input
-              {...register('confirmPassword')}
-              type="password"
-              id="confirmPassword"
-              autoComplete="new-password"
-              className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg
-                         bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100
-                         focus:ring-2 focus:ring-pride-purple focus:border-transparent"
-            />
-            {errors.confirmPassword && (
-              <p className="mt-1 text-sm text-red-500">{tv(errors.confirmPassword.message as string)}</p>
-            )}
-          </div>
+          <TextField
+            label={t('confirmNewPassword')}
+            id="confirmPassword"
+            type="password"
+            autoComplete="new-password"
+            error={errors.confirmPassword && tv(errors.confirmPassword.message as string)}
+            {...register('confirmPassword')}
+          />
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="btn-primary w-full py-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
+          <Button type="submit" block disabled={isSubmitting}>
             {isSubmitting ? '...' : t('resetPassword')}
-          </button>
+          </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-600 dark:text-slate-400">
-          <Link href={`/${locale}/login`} className="text-pride-purple hover:underline font-medium">
+        <p style={authFooterStyle}>
+          <Link href={`/${locale}/login`} style={authLinkStyle}>
             {t('backToLogin')}
           </Link>
         </p>
-      </div>
+      </Card>
     </div>
   );
 }

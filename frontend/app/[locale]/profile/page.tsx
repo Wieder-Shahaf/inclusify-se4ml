@@ -1,16 +1,26 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useTranslations, useLocale } from 'next-intl';
 import { toast } from 'sonner';
+import { Camera } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { updateProfile } from '@/lib/api/auth';
+import { updateProfile, uploadAvatar } from '@/lib/api/auth';
+import { UserAvatar } from '@/components/auth/UserAvatar';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 import { useConfig } from '@/hooks/useConfig';
 import ForumStatsCard from '@/components/forum/ForumStatsCard';
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+// photo_url is a relative path (/api/v1/users/avatar/…); resolve against the API host.
+function avatarSrc(photoUrl?: string | null): string | undefined {
+  if (!photoUrl) return undefined;
+  return photoUrl.startsWith('http') ? photoUrl : `${API_BASE_URL}${photoUrl}`;
+}
 
 const profileSchema = z.object({
   full_name: z.string().max(200).optional().or(z.literal('')),
@@ -25,7 +35,27 @@ function ProfileForm() {
   const locale = useLocale();
   const { user, getToken, refreshProfile } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const config = useConfig();
+
+  const onAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-picking the same file
+    if (!file) return;
+    const token = getToken();
+    if (!token) return;
+    setUploadingAvatar(true);
+    try {
+      await uploadAvatar(token, file);
+      await refreshProfile();
+      toast.success(t('saveSuccess'));
+    } catch {
+      toast.error(t('saveError'));
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   const { register, handleSubmit, reset, formState: { errors, isDirty } } = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
@@ -66,10 +96,27 @@ function ProfileForm() {
       <div className="w-full max-w-md">
         {config.forum && <ForumStatsCard locale={locale} />}
         <div className="glass p-8 rounded-2xl">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">
-            {t('title')}
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mb-8">{user?.email}</p>
+          <div className="flex items-center gap-4 mb-8">
+            <div className="relative shrink-0">
+              <UserAvatar email={user?.email ?? ''} src={avatarSrc(user?.photo_url)} size="lg" className="!w-16 !h-16 !text-xl" />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingAvatar}
+                aria-label={locale === 'he' ? 'שינוי תמונת פרופיל' : 'Change profile picture'}
+                className="absolute -end-1 -bottom-1 grid h-7 w-7 place-items-center rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm disabled:opacity-50"
+              >
+                <Camera className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
+              </button>
+              <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={onAvatarChange} />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+                {t('title')}
+              </h1>
+              <p className="text-sm text-slate-500 dark:text-slate-400">{user?.email}</p>
+            </div>
+          </div>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <div>

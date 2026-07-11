@@ -88,6 +88,9 @@ export interface UserProfile {
   full_name: string | null;
   profession: string | null;
   institution: string | null;
+  // Relative path like /api/v1/users/avatar/<sha>.png — prefix with the API
+  // base URL before using as an <img>/background src.
+  photo_url?: string | null;
 }
 
 export async function getProfile(token: string): Promise<UserProfile> {
@@ -105,5 +108,18 @@ export async function updateProfile(token: string, data: Partial<UserProfile>): 
     body: JSON.stringify(data),
   });
   if (!response.ok) throw new Error('Failed to update profile');
+  return response.json();
+}
+
+// Multipart avatar upload. Returns the profile with the new photo_url.
+export async function uploadAvatar(token: string, file: File): Promise<UserProfile> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetch(`${API_BASE_URL}/api/v1/users/me/avatar`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData,
+  });
+  if (!response.ok) throw new Error('Failed to upload avatar');
   return response.json();
 }

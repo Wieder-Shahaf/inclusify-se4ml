@@ -11,6 +11,8 @@ export interface DmMessage {
   media_ref: string | null;
   media_type: 'image' | 'video' | null;
   created_at: string | null;
+  status: 'sent' | 'read';
+  read_at: string | null;
 }
 
 export interface Conversation {
@@ -20,6 +22,8 @@ export interface Conversation {
   last_media_type: 'image' | 'video' | null;
   last_sender_id: string;
   created_at: string | null;
+  unread_count: number;
+  online: boolean;
 }
 
 export interface DirectoryUser {
@@ -32,6 +36,7 @@ export interface ThreadResponse {
   messages: DmMessage[];
   limit: number;
   offset: number;
+  other_online: boolean;
 }
 
 /** Thrown by sendDm on 422 (moderation) / 429 (rate limit) / other failures. */
@@ -91,6 +96,16 @@ export async function getThread(
     `${API_BASE_URL}/api/v1/forum/dm/${otherUserId}?limit=${limit}&offset=${offset}`
   );
   if (!response.ok) throw new Error(`Failed to load thread: ${response.status}`);
+  return response.json();
+}
+
+// Marks inbound messages from `otherUserId` as read; the backend pushes a
+// `dm_read` WS event to the original sender so their ticks flip live.
+export async function markThreadRead(otherUserId: string): Promise<{ ok: boolean; read_count: number }> {
+  const response = await fetchWithAuth(`${API_BASE_URL}/api/v1/forum/dm/${otherUserId}/read`, {
+    method: 'POST',
+  });
+  if (!response.ok) throw new Error(`Failed to mark thread read: ${response.status}`);
   return response.json();
 }
 

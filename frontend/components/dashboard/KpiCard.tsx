@@ -11,6 +11,7 @@ export default function KpiCard({
   value,
   icon,
   change,
+  sub,
   accent = 'indigo',
   bgColor,
   compact = false,
@@ -19,6 +20,7 @@ export default function KpiCard({
   value: string;
   icon?: ReactNode;
   change?: Change;
+  sub?: string;
   accent?: 'indigo' | 'purple' | 'green' | 'amber' | 'rose' | 'sky';
   bgColor?: string;
   compact?: boolean;
@@ -49,6 +51,11 @@ export default function KpiCard({
           <p className={cn('font-black tracking-tight', compact ? 'mt-1 text-xl' : 'mt-2 text-3xl')}>
             {value}
           </p>
+          {sub && (
+            <p className={cn('text-slate-500 dark:text-slate-400', compact ? 'mt-0.5 text-[11px]' : 'mt-1 text-xs')}>
+              {sub}
+            </p>
+          )}
         </div>
         {icon ? (
           <div className={cn('grid place-items-center rounded-lg', accentBg, compact ? 'h-8 w-8' : 'h-11 w-11 rounded-xl')}>

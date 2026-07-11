@@ -1,9 +1,14 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { usePathname } from 'next/navigation';
 
 export default function Footer() {
   const t = useTranslations('app');
+  const pathname = usePathname();
+
+  // Design hides the footer on the forum DM screen (full-height chat layout).
+  if (pathname.includes('/forum/messages')) return null;
 
   return (
     <footer className="container-px mt-auto py-4">

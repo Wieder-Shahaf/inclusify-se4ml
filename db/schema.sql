@@ -22,6 +22,7 @@ CREATE TABLE users (
   full_name TEXT,
   profession TEXT,
   institution TEXT,
+  photo_url TEXT,
 
   locale TEXT DEFAULT 'he',
   consent_store_text BOOLEAN NOT NULL DEFAULT FALSE,
@@ -106,7 +107,7 @@ CREATE TABLE analysis_jobs (
   doc_length    INT NOT NULL CHECK (doc_length >= 0),
   urgent        BOOLEAN NOT NULL DEFAULT FALSE,
   status        TEXT NOT NULL DEFAULT 'queued'
-                  CHECK (status IN ('queued','running','done','failed')),
+                  CHECK (status IN ('queued','running','done','failed','cancelled')),
   run_id        UUID REFERENCES analysis_runs(run_id) ON DELETE SET NULL,
   error_message TEXT,
   submitted_at  TIMESTAMP NOT NULL DEFAULT NOW(),
@@ -375,7 +376,8 @@ CREATE TABLE direct_messages (
   media_ref  TEXT,
   media_type TEXT CHECK (media_type IN ('image','video')),
 
-  created_at TIMESTAMP NOT NULL DEFAULT NOW()
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  read_at    TIMESTAMP
 );
 CREATE INDEX idx_dm_conversation ON direct_messages(sender_id, recipient_id, created_at);
 CREATE INDEX idx_dm_recipient    ON direct_messages(recipient_id, created_at);

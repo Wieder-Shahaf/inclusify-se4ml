@@ -79,7 +79,7 @@ export function NotificationBell() {
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
+      <DropdownMenuContent align="end" className="w-[300px]">
         <DropdownMenuLabel>{isHe ? 'התראות' : 'Notifications'}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {notifications.length === 0 ? (

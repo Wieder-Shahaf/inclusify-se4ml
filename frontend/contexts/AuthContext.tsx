@@ -11,6 +11,7 @@ interface User {
   full_name: string | null;
   profession: string | null;
   institution: string | null;
+  photo_url?: string | null;
 }
 
 interface AuthContextType {
@@ -37,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const [userData, profile] = await Promise.all([
         authApi.getCurrentUser(token),
-        authApi.getProfile(token).catch(() => ({ full_name: null, profession: null, institution: null })),
+        authApi.getProfile(token).catch(() => ({ full_name: null, profession: null, institution: null, photo_url: null })),
       ]);
       setUser({
         id: userData.id,
@@ -46,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         full_name: profile.full_name,
         profession: profile.profession,
         institution: profile.institution,
+        photo_url: profile.photo_url ?? null,
       });
     } catch {
       localStorage.removeItem('auth_token');

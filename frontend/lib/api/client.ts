@@ -386,6 +386,51 @@ export async function uploadFile(
   };
 }
 
+// Multi-document intake (Epic B queue). Uploads N files to the existing
+// batch endpoint, which extracts each synchronously and enqueues one analysis
+// job per document. Returns the created jobs; progress is tracked in My Analyses.
+export interface BatchJob {
+  job_id: string;
+  document_id: string;
+  filename: string;
+  doc_length: number;
+  urgent: boolean;
+}
+
+export interface BatchUploadResult {
+  count: number;
+  jobs: BatchJob[];
+}
+
+export async function uploadBatch(
+  files: File[],
+  signal?: AbortSignal,
+): Promise<BatchUploadResult> {
+  const formData = new FormData();
+  for (const file of files) formData.append('files', file);
+
+  let response: Response;
+  try {
+    response = await fetchWithAuth(`${API_BASE_URL}/api/v1/ingestion/upload/batch`, {
+      method: 'POST',
+      body: formData,
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new AnalysisCancelledError();
+    }
+    throw err;
+  }
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Batch upload failed: ${response.status} - ${errorText}`);
+  }
+
+  return response.json();
+}
+
 export interface HistoryEntry {
   run_id: string;
   document_id: string;
@@ -497,6 +542,32 @@ export async function getMyDocuments(): Promise<MyDocumentsResponse> {
   if (!response.ok) {
     throw new Error(`Failed to load documents: ${response.status}`);
   }
+  return response.json();
+}
+
+// Queue actions (Epic B, queue-gated). Re-queue a failed document, or cancel
+// the active job of a queued/running one.
+export interface QueueJobResult {
+  document_id: string;
+  job_id: string;
+  status: string;
+}
+
+export async function reanalyzeDocument(documentId: string): Promise<QueueJobResult> {
+  const response = await fetchWithAuth(
+    `${API_BASE_URL}/api/v1/documents/${documentId}/reanalyze`,
+    { method: 'POST' }
+  );
+  if (!response.ok) throw new Error(`Failed to re-analyze document: ${response.status}`);
+  return response.json();
+}
+
+export async function cancelDocument(documentId: string): Promise<QueueJobResult> {
+  const response = await fetchWithAuth(
+    `${API_BASE_URL}/api/v1/documents/${documentId}/cancel`,
+    { method: 'POST' }
+  );
+  if (!response.ok) throw new Error(`Failed to cancel document: ${response.status}`);
   return response.json();
 }
 

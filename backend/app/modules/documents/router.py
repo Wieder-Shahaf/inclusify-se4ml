@@ -2,10 +2,17 @@
 
 No feature flag: this is core Epic A product, not a P2-gated feature.
 """
+import time
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.auth.users import current_active_user
+from app.core import blob_storage
+from app.core.deps import require_feature
+from app.db import repository as repo
 from app.db.models import User
+from app.modules.queue.scheduling_index import client_queue_key, enqueue_job
 
 from . import queries
 
@@ -68,3 +75,67 @@ async def list_my_documents(
         ],
         "total": len(docs),
     }
+
+
+@router.post("/{document_id}/reanalyze", dependencies=[Depends(require_feature("queue"))])
+async def reanalyze_document(
+    document_id: uuid.UUID,
+    request: Request,
+    user: User = Depends(current_active_user),
+):
+    """Re-queue a document for analysis (merged My Analyses "Re-analyze" action).
+
+    Reuses the already-stored extracted text — no re-upload/re-extraction. Creates
+    a fresh queued analysis_jobs row (client_id = owner id for fair-share) and
+    enqueues it, mirroring the batch intake path.
+    """
+    pool = _pool(request)
+    redis_client = getattr(getattr(request.app.state, "redis", None), "client", None)
+    async with pool.acquire() as conn:
+        doc = await repo.get_document(conn, document_id)
+        if doc is None or doc["user_id"] != user.id or doc["deleted_at"] is not None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+        text_ref = doc["text_storage_ref"]
+        if not text_ref:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot re-analyze: original text was not stored.")
+        text = await blob_storage.download_text(text_ref)
+        if not text:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot re-analyze: stored text unavailable.")
+        client_id = str(user.id)
+        job_id = await repo.create_job(
+            conn=conn, client_id=client_id, document_id=document_id,
+            doc_length=len(text), urgent=False,
+        )
+    await enqueue_job(redis_client, job_id, client_id, time.time(), urgent=False)
+    return {"job_id": str(job_id), "document_id": str(document_id), "status": "queued"}
+
+
+@router.post("/{document_id}/cancel", dependencies=[Depends(require_feature("queue"))])
+async def cancel_document(
+    document_id: uuid.UUID,
+    request: Request,
+    user: User = Depends(current_active_user),
+):
+    """Cancel a document's active (queued/running) job (merged My Analyses "Cancel").
+
+    Marks the job cancelled and removes it from the Redis scheduling index so the
+    dispatcher never picks it up; an already-dispatched job bails at the worker's
+    terminal-status guard.
+    """
+    pool = _pool(request)
+    redis_client = getattr(getattr(request.app.state, "redis", None), "client", None)
+    async with pool.acquire() as conn:
+        doc = await repo.get_document(conn, document_id)
+        if doc is None or doc["user_id"] != user.id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+        job = await repo.get_active_job_for_document(conn, document_id)
+        if job is None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No active job to cancel.")
+        await repo.set_job_status(conn, job["job_id"], "cancelled", error_message="cancelled by user")
+        client_id = job["client_id"]
+    if redis_client is not None:
+        try:
+            await redis_client.zrem(client_queue_key(client_id), str(job["job_id"]))
+        except Exception:
+            pass
+    return {"document_id": str(document_id), "job_id": str(job["job_id"]), "status": "cancelled"}

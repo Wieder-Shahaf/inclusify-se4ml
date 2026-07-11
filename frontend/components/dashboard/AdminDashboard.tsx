@@ -4,6 +4,7 @@ import { useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { BarChart3 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { SegmentedControl } from '@/components/ids';
 import ModelPerformanceTab from './ModelPerformanceTab';
 import OverviewTab from './OverviewTab';
 import UsersTab from './UsersTab';
@@ -139,17 +140,13 @@ function AdminDashboardContent({ translations }: AdminDashboardProps) {
             {translations.subtitle}
           </p>
         </div>
-        <select
-          value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
-          className="px-3 py-2 rounded-lg border bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-pride-purple/50"
-        >
-          {timeRangeOptions.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+        <SegmentedControl
+          size="sm"
+          ariaLabel="Time range"
+          value={String(days)}
+          onChange={(v) => setDays(Number(v))}
+          options={timeRangeOptions.map((opt) => ({ value: String(opt.value), label: opt.label }))}
+        />
       </div>
 
       {/* Tab Navigation */}

@@ -104,6 +104,12 @@ class AdminWSManager:
             if not socks:
                 self.user_connections.pop(user_id, None)
 
+    def is_online(self, user_id: str) -> bool:
+        """Presence ('Active now'): does this user have a live per-user socket
+        on this replica? ponytail: single-replica truth — swap for a Redis
+        presence set if the deploy ever fans out across replicas."""
+        return bool(self.user_connections.get(user_id))
+
     async def _deliver_local(self, user_id: str, message: dict):
         dead = []
         for ws in list(self.user_connections.get(user_id, ())):

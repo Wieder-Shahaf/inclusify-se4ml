@@ -18,11 +18,29 @@ const AVATAR_COLORS = [
 
 interface UserAvatarProps {
   email: string;
+  /** Optional photo URL — when present, renders a circular image avatar. */
+  src?: string;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }
 
-export function UserAvatar({ email, size = 'md', className = '' }: UserAvatarProps) {
+const SIZE_CLASSES = {
+  sm: 'w-6 h-6 text-xs',
+  md: 'w-8 h-8 text-sm',
+  lg: 'w-10 h-10 text-base',
+};
+
+export function UserAvatar({ email, src, size = 'md', className = '' }: UserAvatarProps) {
+  if (src) {
+    return (
+      <div
+        className={`${SIZE_CLASSES[size]} rounded-full bg-cover bg-center flex-none ${className}`}
+        style={{ backgroundImage: `url(${src})` }}
+        aria-label={`Avatar for ${email}`}
+      />
+    );
+  }
+
   // Get first two characters (handles single-char emails)
   const initials = email.slice(0, 2).toUpperCase();
 
@@ -30,15 +48,9 @@ export function UserAvatar({ email, size = 'md', className = '' }: UserAvatarPro
   const colorIndex = Math.abs(hashCode(email)) % AVATAR_COLORS.length;
   const bgColor = AVATAR_COLORS[colorIndex];
 
-  const sizeClasses = {
-    sm: 'w-6 h-6 text-xs',
-    md: 'w-8 h-8 text-sm',
-    lg: 'w-10 h-10 text-base',
-  };
-
   return (
     <div
-      className={`${sizeClasses[size]} ${bgColor} rounded-full flex items-center justify-center text-white font-medium ${className}`}
+      className={`${SIZE_CLASSES[size]} ${bgColor} rounded-full flex items-center justify-center text-white font-medium ${className}`}
       aria-label={`Avatar for ${email}`}
     >
       {initials}
