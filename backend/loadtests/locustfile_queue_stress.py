@@ -121,9 +121,11 @@ class Scenario:
     light_job_ids: list[str]
     urgent_sibling_job_ids: list[str]
     urgent_job_id: str
-    # Redis-server clock (see submit_scenario) taken right before the urgent
-    # job was submitted — same clock domain as the dispatcher's enqueue_time,
-    # so it doubles as the earliest instant urgent could have been dispatched.
+    # Redis-server clock (see submit_scenario) taken right AFTER the urgent
+    # submit returns — same clock domain as the dispatcher's enqueue_time, and
+    # a safe upper bound on the instant urgent entered the scheduling index.
+    # Siblings the dispatcher enqueued at/before this are excluded from AC-B1:
+    # urgent wasn't reliably in the index yet, so losing to them isn't a miss.
     urgent_ready_at: datetime
     filler_job_ids: list[str] = field(default_factory=list)
 
@@ -154,10 +156,11 @@ async def submit_scenario(
     even exists — not a fairness bug, just an ordering fact of life. Two
     mitigations: (1) chain siblings->urgent as its own task instead of
     waiting on the slower heavy/filler batches first, keeping the exposure
-    window to a single small round-trip; (2) record `urgent_ready_at` (this
-    task's own dispatch-clock cutoff) so the assertion in main() can tell a
-    genuine urgent-tier miss apart from a sibling that was dispatched before
-    urgent could possibly have existed.
+    window to a single small round-trip; (2) record `urgent_ready_at` right
+    AFTER the urgent submit returns (i.e. once urgent is actually in the
+    scheduling index) so the assertion in main() can tell a genuine urgent-tier
+    miss apart from a sibling that was dispatched before urgent existed to
+    outrank it.
     """
     # Unique per-run client ids so a rerun (or an aborted previous run's
     # leftover queued jobs) can't contaminate this run's dispatch order.
@@ -173,17 +176,25 @@ async def submit_scenario(
         siblings = await submit_batch(
             session, host, f"urgent-test-client-{nonce}", cfg.urgent_sibling_docs, False
         )
-        # Redis TIME (server clock — the same clock the dispatcher's
-        # enqueue_time is stamped from) right before urgent goes out, not
-        # the host's own clock (this process runs on the host per the module
-        # docstring; comparing host wall-clock to a Docker container's clock
-        # is exactly the kind of skew that would make this fragile).
-        secs, micros = await arq_redis.time()
-        ready_at = datetime.fromtimestamp(secs + micros / 1_000_000, tz=timezone.utc)
         # Same client, second request — urgent=True. Submitted AFTER its 8
         # queued siblings, so beating them is purely the scheduler's urgent
         # tier at work.
         urgent_ids = await submit_batch(session, host, f"urgent-test-client-{nonce}", 1, True)
+        # Redis TIME (server clock — the same clock the dispatcher's enqueue_time
+        # is stamped from; NOT the host's, which would skew against a container
+        # clock) captured AFTER the urgent submit returns, so the cutoff marks
+        # the instant urgent is actually in the scheduling index (enqueue_job's
+        # ZADD has run server-side by the time the response is back). Capturing
+        # it *before* the request — as this once did — put the cutoff on the
+        # wrong side of an async boundary: the background dispatcher polls every
+        # 0.5s independently, so a round firing in the [before-request,
+        # urgent-in-index] gap would pop a sibling whose enqueue_time is past the
+        # cutoff yet before urgent even existed to outrank it — a false AC-B1
+        # miss (1/N flake). This cutoff excludes exactly that window; a genuine
+        # urgent-tier miss (sibling dispatched after urgent is in the index) is
+        # still caught. See the AC-B1 check in main().
+        secs, micros = await arq_redis.time()
+        ready_at = datetime.fromtimestamp(secs + micros / 1_000_000, tz=timezone.utc)
         return siblings, urgent_ids[0], ready_at
 
     heavy_ids, light_ids, (sibling_ids, urgent_id, ready_at), filler_id_lists = await asyncio.gather(
