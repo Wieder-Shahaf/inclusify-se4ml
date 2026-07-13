@@ -10,6 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
+from app.core.telemetry.forum_metrics import record_forum_action
 from app.modules.forum.deps import current_user, db_pool
 from app.modules.forum.notifications import notify
 
@@ -83,6 +84,7 @@ async def set_reaction(
             await conn.execute(_DELETE_SQL, user_id, target_type, target_id)
         else:
             await conn.execute(_UPSERT_SQL, user_id, target_type, target_id, body.reaction)
+            record_forum_action("reaction")
             owner_id = str(target["user_id"])
             if owner_id != user_id:
                 await notify(conn, owner_id, "reaction", {

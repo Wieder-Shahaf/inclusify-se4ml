@@ -123,6 +123,21 @@ docker compose --profile dev up --scale backend=3 --scale worker=4
 docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile dev up
 ```
 
+**Live-load demo (Grafana → "Live Demo" dashboard, :3001).** For a split-screen "flood
+the forum" demo, run the observability stack with the analysis LLM mocked and the backend
+scaled so the per-replica panels show load spreading:
+
+```bash
+LLM_PROVIDER=mock MOCK_LLM_DELAY_MS=250 \
+  docker compose -f docker-compose.yml -f docker-compose.observability.yml \
+  --profile dev up --scale backend=3
+```
+
+Mock keeps forum moderation off the external vLLM while still exercising the shared
+model-call semaphore, so every panel moves under load *without* stressing the model.
+The dashboard auto-refreshes every 5s: HTTP RED metrics per replica, forum writes/sec by
+action (post/comment/DM/reaction), semaphore saturation, and rate-limit rejections.
+
 DB schema + seed (`db/schema.sql`, `db/seed.sql`) auto-apply on first Postgres start. The canonical schema is `db/schema.sql`; incremental changes live in `db/migrations/`.
 
 ### Tests & CI

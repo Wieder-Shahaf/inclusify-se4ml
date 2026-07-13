@@ -17,6 +17,7 @@ from app.core import blob_storage
 from app.modules.admin.router import ws_manager
 from app.modules.forum.antispam import check_forum_limits
 from app.modules.forum.deps import current_user, db_pool
+from app.core.telemetry.forum_metrics import record_forum_action
 from app.modules.forum.moderation import moderate_or_raise
 from app.modules.forum.notifications import notify
 
@@ -175,6 +176,7 @@ async def send_dm(
 
         row = await conn.fetchrow(_INSERT_DM_SQL, sender_id, recipient_user_id, body, media_ref, media_type)
 
+    record_forum_action("dm")
     message = _row_to_message(row)
 
     try:

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 
 from app.modules.forum.antispam import check_forum_limits
 from app.modules.forum.deps import current_user, db_pool
+from app.core.telemetry.forum_metrics import record_forum_action
 from app.modules.forum.moderation import moderate_or_raise
 from app.modules.forum.posts import AUTHOR_SQL, store_media
 from app.modules.forum.schemas import CommentOut
@@ -46,4 +47,5 @@ async def create_comment(
             """,
             post_id, user_id, body, media_ref, media_type,
         )
+    record_forum_action("comment")
     return dict(row)
