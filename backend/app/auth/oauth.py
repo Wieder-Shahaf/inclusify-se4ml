@@ -164,6 +164,20 @@ async def google_callback(
                     status_code=HTTP_302_FOUND,
                 )
 
+            # Stamp last_login_at (the password path does this via the user
+            # manager's on_after_login, which this OAuth flow bypasses). Feeds
+            # the admin panel + the live-demo 'connected users' dashboard;
+            # best-effort so a stamp failure never blocks a valid login.
+            try:
+                from sqlalchemy import text
+                await session.execute(
+                    text("UPDATE users SET last_login_at = now() WHERE user_id = :uid"),
+                    {"uid": user.id},
+                )
+                await session.commit()
+            except Exception:
+                logger.debug("OAuth last_login_at update failed", exc_info=True)
+
         # Generate JWT using same strategy as password login
         jwt_strategy = get_jwt_strategy()
         access_token = await jwt_strategy.write_token(user)
