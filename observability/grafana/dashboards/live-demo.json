@@ -92,6 +92,10 @@
       "fieldConfig": {
         "defaults": {
           "unit": "reqps", "decimals": 2,
+          "mappings": [
+            { "type": "special", "options": { "match": "null", "result": { "text": "No Errors" } } },
+            { "type": "value", "options": { "0": { "text": "No Errors" } } }
+          ],
           "thresholds": { "mode": "absolute", "steps": [
             { "color": "green", "value": null },
             { "color": "red", "value": 0.001 }
@@ -109,7 +113,7 @@
         {
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(http_server_duration_milliseconds_count{http_status_code=~\"5..\"}[$__rate_interval]))"
+          "expr": "sum(rate(http_server_duration_milliseconds_count{http_status_code=~\"5..\"}[$__rate_interval])) or vector(0)"
         }
       ]
     },
