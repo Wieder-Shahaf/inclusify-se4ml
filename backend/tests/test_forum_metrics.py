@@ -39,6 +39,8 @@ def metrics_reader(monkeypatch):
         "inclusify_ratelimit_rejected_total"))
     monkeypatch.setattr(forum_metrics, "_upload_rejected_oversize_total", meter.create_counter(
         "inclusify_upload_rejected_oversize_total"))
+    monkeypatch.setattr(forum_metrics, "_forum_actions_total", meter.create_counter(
+        "inclusify_forum_actions_total"))
     return reader
 
 
@@ -168,3 +170,18 @@ async def test_oversize_media_records_oversize_counter(metrics_reader):
 
     points = _points(metrics_reader, "inclusify_upload_rejected_oversize_total")
     assert any(p.attributes.get("scope") == "post" and p.value == 1 for p in points), points
+
+
+# ---------------------------------------------------------------------------
+# Forum activity (live-demo engagement counter, T-F3.1)
+# ---------------------------------------------------------------------------
+
+
+def test_forum_action_counts_by_action(metrics_reader):
+    forum_metrics.record_forum_action("post")
+    forum_metrics.record_forum_action("post")
+    forum_metrics.record_forum_action("reaction")
+
+    points = _points(metrics_reader, "inclusify_forum_actions_total")
+    assert any(p.attributes.get("action") == "post" and p.value == 2 for p in points), points
+    assert any(p.attributes.get("action") == "reaction" and p.value == 1 for p in points), points

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from app.core import blob_storage
 from app.modules.forum.antispam import check_forum_limits
 from app.modules.forum.deps import current_user, db_pool
+from app.core.telemetry.forum_metrics import record_forum_action
 from app.modules.forum.moderation import moderate_or_raise
 from app.modules.forum.schemas import PostDetailResponse, PostOut, PostsListResponse
 
@@ -70,6 +71,7 @@ async def create_post(
             """,
             user_id, title, body, media_ref, media_type,
         )
+    record_forum_action("post")
     return dict(row)
 
 

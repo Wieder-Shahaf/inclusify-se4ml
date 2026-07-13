@@ -32,6 +32,10 @@ _upload_rejected_oversize_total = _meter.create_counter(
     "inclusify_upload_rejected_oversize_total",
     description="Forum media rejected for exceeding the size cap, by scope",
 )
+_forum_actions_total = _meter.create_counter(
+    "inclusify_forum_actions_total",
+    description="Successful forum writes by action (post|comment|dm|reaction) — live engagement rate.",
+)
 
 
 def record_moderation_latency(seconds: float, outcome: str) -> None:
@@ -52,3 +56,9 @@ def record_ratelimit_rejected(scope: str) -> None:
 
 def record_upload_rejected_oversize(scope: str) -> None:
     _upload_rejected_oversize_total.add(1, {"scope": scope})
+
+
+def record_forum_action(action: str) -> None:
+    """Count one successfully persisted forum write. Call after the INSERT
+    commits (past moderation + rate limits) so the rate reflects real activity."""
+    _forum_actions_total.add(1, {"action": action})
