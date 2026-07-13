@@ -13,3 +13,18 @@ datasources:
     access: proxy
     url: http://tempo:3200
     uid: tempo
+  # App DB (read live for the live-demo "connected users" table/count).
+  # Creds come from the grafana container env (compose forwards PG* with dev
+  # defaults; the VM .env supplies the real password).
+  - name: Postgres
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    uid: postgres
+    user: $PGUSER
+    database: $PGDATABASE
+    secureJsonData:
+      password: $PGPASSWORD
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1600

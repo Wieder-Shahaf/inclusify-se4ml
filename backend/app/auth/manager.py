@@ -35,8 +35,19 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         request: Optional[Request] = None,
         response=None,
     ) -> None:
-        """Called after successful login."""
+        """Called after successful login. Stamps last_login_at (read by the
+        admin panel + the live-demo 'connected users' dashboard). The OAuth
+        callback stamps it separately — it doesn't route through here."""
         logger.info(f"User {user.id} logged in")
+        pool = getattr(getattr(request, "app", None), "state", None)
+        pool = getattr(pool, "db_pool", None) if pool else None
+        if pool is not None:
+            try:
+                await pool.execute(
+                    "UPDATE users SET last_login_at = now() WHERE user_id = $1", user.id
+                )
+            except Exception:
+                logger.debug("last_login_at update failed", exc_info=True)
 
     async def on_after_forgot_password(
         self, user: User, token: str, request: Optional[Request] = None

@@ -65,6 +65,11 @@ services:
       # deployment (no TLS/auth complexity locally).
       - GF_AUTH_ANONYMOUS_ENABLED=true
       - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      # App-DB creds for the Postgres datasource (live-demo connected-users
+      # table). Compose resolves these with dev defaults; the VM .env overrides.
+      - PGUSER=${PGUSER:-postgres}
+      - PGDATABASE=${PGDATABASE:-inclusify}
+      - PGPASSWORD=${PGPASSWORD:-devpassword}
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
