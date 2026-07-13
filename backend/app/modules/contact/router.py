@@ -1,9 +1,11 @@
-"""Contact form router - sends email to site admins via smtplib.
+"""Contact form router — emails a fixed, predetermined recipient via SMTP.
 
 No auth required: both authenticated and guest users may contact.
-SMTP config via env vars: SMTP_HOST (default smtp.gmail.com),
-SMTP_PORT (default 587, STARTTLS), SMTP_USER, SMTP_PASSWORD.
-Gmail requires 2FA + App Password (not the account password).
+Recipient: CONTACT_RECIPIENT (a predetermined Gmail/address), or the SMTP
+account itself if unset — never derived from user input. SMTP config via env:
+SMTP_HOST (default smtp.gmail.com), SMTP_PORT (default 587, STARTTLS),
+SMTP_USER, SMTP_PASSWORD. Gmail requires 2FA + an App Password (not the
+account password).
 """
 import logging
 import os
@@ -13,7 +15,7 @@ from email.mime.text import MIMEText
 from email.mime.base import MIMEBase
 from email import encoders
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -21,18 +23,8 @@ logger = logging.getLogger(__name__)
 MAX_PDF_BYTES = 5 * 1024 * 1024  # 5 MB DoS mitigation
 
 
-def _pool(request: Request):
-    if not getattr(request.app.state, "db_pool", None):
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Database not available",
-        )
-    return request.app.state.db_pool
-
-
 @router.post("", status_code=200)
 async def send_contact(
-    request: Request,
     subject: str = Form(..., min_length=1, max_length=300),
     message: str = Form(..., min_length=1, max_length=5000),
     sender_name: str = Form(default=""),
@@ -49,18 +41,6 @@ async def send_contact(
                 detail=f"PDF attachment exceeds {MAX_PDF_BYTES} bytes",
             )
 
-    pool = _pool(request)
-    async with pool.acquire() as conn:
-        rows = await conn.fetch(
-            "SELECT email FROM users WHERE role = 'site_admin'"
-        )
-    admin_emails = [r["email"] for r in rows if r["email"]]
-    if not admin_emails:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="No admin recipients configured",
-        )
-
     smtp_user = os.getenv("SMTP_USER")
     smtp_password = os.getenv("SMTP_PASSWORD")
     smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
@@ -71,9 +51,17 @@ async def send_contact(
             detail="SMTP credentials not configured",
         )
 
+    # Fixed recipient: the predetermined CONTACT_RECIPIENT, else the SMTP account
+    # itself (the message lands in that inbox). Never taken from user input, so a
+    # form submitter cannot redirect where the mail goes.
+    recipient = os.getenv("CONTACT_RECIPIENT") or smtp_user
+
     msg = MIMEMultipart()
     msg["From"] = smtp_user
-    msg["To"] = ", ".join(admin_emails)
+    msg["To"] = recipient
+    # Reply goes to whoever filled the form, not the sending mailbox.
+    if sender_email:
+        msg["Reply-To"] = sender_email
     msg["Subject"] = f"[Inclusify Contact] {subject}"
     body_text = (
         f"From: {sender_name or '(guest)'} <{sender_email or '(no email)'}>\n"
@@ -96,7 +84,7 @@ async def send_contact(
         with smtplib.SMTP(smtp_host, smtp_port) as server:
             server.starttls()
             server.login(smtp_user, smtp_password)
-            server.sendmail(smtp_user, admin_emails, msg.as_string())
+            server.sendmail(smtp_user, [recipient], msg.as_string())
     except Exception as exc:
         logger.error("SMTP send failed: %s", exc)
         raise HTTPException(
