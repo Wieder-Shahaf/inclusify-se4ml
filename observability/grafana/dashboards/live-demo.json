@@ -1,5 +1,17 @@
 {
-  "annotations": { "list": [] },
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -153,7 +165,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "wps",
-          "custom": { "drawStyle": "bars", "lineWidth": 1, "fillOpacity": 70, "stacking": { "mode": "normal", "group": "A" } }
+          "custom": { "drawStyle": "line", "lineInterpolation": "smooth", "lineWidth": 2, "fillOpacity": 25, "stacking": { "mode": "normal", "group": "A" } }
         },
         "overrides": []
       },
@@ -217,8 +229,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "reqps",
-          "custom": { "drawStyle": "bars", "lineWidth": 1, "fillOpacity": 70, "stacking": { "mode": "normal", "group": "A" } },
-          "color": { "mode": "fixed", "fixedColor": "orange" }
+          "custom": { "drawStyle": "line", "lineInterpolation": "smooth", "lineWidth": 2, "fillOpacity": 25, "stacking": { "mode": "normal", "group": "A" } }
         },
         "overrides": []
       },
@@ -232,6 +243,96 @@
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "sum(rate(inclusify_ratelimit_rejected_total[$__rate_interval])) by (scope)",
           "legendFormat": "{{scope}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Most liked posts",
+      "type": "table",
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "gridPos": { "x": 0, "y": 22, "w": 8, "h": 8 },
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left" } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Likes" },
+            "properties": [
+              { "id": "custom.width", "value": 90 },
+              { "id": "custom.cellOptions", "value": { "type": "gauge", "mode": "gradient" } },
+              { "id": "color", "value": { "mode": "continuous-BlPu" } }
+            ]
+          }
+        ]
+      },
+      "options": { "showHeader": true, "cellHeight": "md" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "postgres", "uid": "postgres" },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT p.title AS \"Post\", count(*) AS \"Likes\" FROM forum_reactions r JOIN forum_posts p ON p.post_id = r.target_id WHERE r.target_type = 'post' AND r.reaction = 'like' GROUP BY p.post_id, p.title ORDER BY count(*) DESC LIMIT 10"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Most commented posts",
+      "type": "table",
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "gridPos": { "x": 8, "y": 22, "w": 8, "h": 8 },
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left" } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Comments" },
+            "properties": [
+              { "id": "custom.width", "value": 110 },
+              { "id": "custom.cellOptions", "value": { "type": "gauge", "mode": "gradient" } },
+              { "id": "color", "value": { "mode": "continuous-GrYlRd" } }
+            ]
+          }
+        ]
+      },
+      "options": { "showHeader": true, "cellHeight": "md" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "postgres", "uid": "postgres" },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT p.title AS \"Post\", count(c.comment_id) AS \"Comments\" FROM forum_posts p JOIN forum_comments c ON c.post_id = p.post_id GROUP BY p.post_id, p.title ORDER BY count(c.comment_id) DESC LIMIT 10"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "Top contributors",
+      "type": "table",
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "gridPos": { "x": 16, "y": 22, "w": 8, "h": 8 },
+      "fieldConfig": {
+        "defaults": { "custom": { "align": "left" } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Actions" },
+            "properties": [
+              { "id": "custom.width", "value": 100 },
+              { "id": "custom.cellOptions", "value": { "type": "gauge", "mode": "gradient" } },
+              { "id": "color", "value": { "mode": "continuous-BlYlRd" } }
+            ]
+          }
+        ]
+      },
+      "options": { "showHeader": true, "cellHeight": "md" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "postgres", "uid": "postgres" },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT u.email AS \"Member\", count(*) AS \"Actions\" FROM (SELECT user_id FROM forum_posts UNION ALL SELECT user_id FROM forum_comments UNION ALL SELECT user_id FROM forum_reactions UNION ALL SELECT sender_id FROM direct_messages) a JOIN users u ON u.user_id = a.user_id GROUP BY u.email ORDER BY count(*) DESC LIMIT 10"
         }
       ]
     }
