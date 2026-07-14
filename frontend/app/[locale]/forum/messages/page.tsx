@@ -347,7 +347,7 @@ function MessagesContent() {
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden sm:grid-cols-[280px_1fr]">
         {/* conversation list pane — hidden on mobile once a thread is open */}
         <div
-          className={`min-h-0 flex-col rounded-xl border border-slate-200 dark:border-slate-700 ${
+          className={`glass min-h-0 flex-col rounded-xl ${
             selectedUserId ? 'hidden sm:flex' : 'flex'
           }`}
         >
@@ -398,7 +398,7 @@ function MessagesContent() {
 
         {/* active thread pane — the only pane shown on mobile once a thread is open */}
         <div
-          className={`min-h-0 flex-col rounded-xl border border-slate-200 dark:border-slate-700 ${
+          className={`glass min-h-0 flex-col rounded-xl ${
             selectedUserId ? 'flex' : 'hidden sm:flex'
           }`}
         >
@@ -578,7 +578,7 @@ function EmptyMessages({ isHe, onGoToForum }: { isHe: boolean; onGoToForum: () =
       <h1 className="mb-4 shrink-0 text-2xl font-bold text-slate-800 dark:text-slate-100">
         {isHe ? 'הודעות' : 'Messages'}
       </h1>
-      <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700">
+      <div className="glass flex min-h-0 flex-1 items-center justify-center rounded-xl">
         <div className="max-w-sm px-6 py-10 text-center">
           <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-pride-purple/10">
             <MessageCircle className="h-7 w-7 text-pride-purple" />

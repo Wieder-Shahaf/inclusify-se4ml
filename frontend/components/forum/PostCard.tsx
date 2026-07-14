@@ -51,11 +51,11 @@ export function PostCard({
           type="button"
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-sm font-medium transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 ${
+          className={`flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg py-2 text-sm font-medium transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 ${
             expanded ? 'text-pride-purple font-semibold' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <MessageSquare className="h-4 w-4" />
+          <MessageSquare className="h-4 w-4 shrink-0" />
           {isHe ? 'תגובה' : 'Comment'}{post.comment_count > 0 ? ` · ${post.comment_count}` : ''}
         </button>
       </div>

@@ -10,6 +10,7 @@ import {
   Home,
   BookOpen,
   Users,
+  MessageCircle,
   LayoutDashboard,
   User,
   History,
@@ -170,7 +171,7 @@ export default function Navbar() {
               <SheetTrigger asChild>
                 <button
                   type="button"
-                  className="btn-ghost inline-flex h-9 w-9 items-center justify-center rounded-full md:hidden"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-700 transition-colors hover:bg-slate-900/5 md:hidden dark:text-slate-300 dark:hover:bg-white/5"
                   aria-label="Menu"
                 >
                   <Menu className="h-5 w-5" />
@@ -202,6 +203,19 @@ export default function Navbar() {
                       >
                         <Users className="h-[17px] w-[17px]" />
                         {t('forum')}
+                      </Link>
+                    </SheetClose>
+                  )}
+                  {config.forum && user && (
+                    <SheetClose asChild>
+                      <Link
+                        href={`/${locale}/forum/messages`}
+                        className={drawerItem(
+                          pathname === `/${locale}/forum/messages`,
+                        )}
+                      >
+                        <MessageCircle className="h-[17px] w-[17px]" />
+                        {locale === 'he' ? 'הודעות' : 'Messages'}
                       </Link>
                     </SheetClose>
                   )}
