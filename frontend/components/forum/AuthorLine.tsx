@@ -1,6 +1,5 @@
 'use client';
 
-import { Clock } from 'lucide-react';
 import { UserAvatar } from '@/components/auth/UserAvatar';
 import { useOpenUserCard } from '@/components/forum/UserCard';
 
@@ -26,7 +25,6 @@ export function AuthorLine({
         <span>{author}</span>
       </button>
       <span>&middot;</span>
-      <Clock className="w-3 h-3" />
       <span>{timestamp}</span>
     </div>
   );

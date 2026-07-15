@@ -117,3 +117,12 @@ export async function searchUsers(q: string): Promise<DirectoryUser[]> {
   const data = await response.json();
   return data.users;
 }
+
+export async function deleteConversation(otherUserId: string): Promise<{ ok: boolean; deleted: number }> {
+  const response = await fetchWithAuth(
+    `${API_BASE_URL}/api/v1/forum/dm/${otherUserId}/conversation`,
+    { method: 'DELETE' }
+  );
+  if (!response.ok) throw new Error(`Failed to delete conversation: ${response.status}`);
+  return response.json();
+}

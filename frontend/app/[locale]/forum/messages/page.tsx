@@ -15,6 +15,7 @@ import {
   Search,
   Send,
   Smile,
+  Trash2,
   X,
 } from 'lucide-react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
@@ -26,6 +27,7 @@ import { useUserChannel } from '@/hooks/useUserChannel';
 import { fetchWithAuth } from '@/lib/api/client';
 import {
   DmError,
+  deleteConversation,
   getConversations,
   getThread,
   markThreadRead,
@@ -141,51 +143,65 @@ function ConversationRow({
   conversation,
   active,
   onClick,
+  onDelete,
 }: {
   conversation: Conversation;
   active: boolean;
   onClick: () => void;
+  onDelete: () => void;
 }) {
   const unread = conversation.unread_count > 0;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-start transition-colors ${
-        active ? 'bg-pride-purple/10' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
-      }`}
-    >
-      <span className="relative shrink-0">
-        <UserAvatar email={conversation.counterpart_name} size="md" />
-        {conversation.online && (
-          <span className="absolute -end-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-white bg-green-500 dark:border-slate-900" />
-        )}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span
-          className={`block truncate text-sm text-slate-800 dark:text-slate-100 ${
-            unread ? 'font-bold' : 'font-medium'
-          }`}
-        >
-          {conversation.counterpart_name}
+    <div className="group relative">
+      <button
+        type="button"
+        onClick={onClick}
+        className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 pe-10 text-start transition-colors ${
+          active ? 'bg-pride-purple/10' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+        }`}
+      >
+        <span className="relative shrink-0">
+          <UserAvatar email={conversation.counterpart_name} size="md" />
+          {conversation.online && (
+            <span className="absolute -end-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-white bg-green-500 dark:border-slate-900" />
+          )}
         </span>
-        <span
-          className={`block truncate text-xs ${
-            unread ? 'font-semibold text-slate-700 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'
-          }`}
-        >
-          {conversation.last_message}
-        </span>
-      </span>
-      {unread && (
-        <span className="ms-auto flex shrink-0 items-center gap-1.5">
-          <span className="min-w-[18px] rounded-full bg-pride-purple px-1.5 py-0.5 text-center text-[10px] font-bold text-white">
-            {conversation.unread_count}
+        <span className="min-w-0 flex-1">
+          <span
+            className={`block truncate text-sm text-slate-800 dark:text-slate-100 ${
+              unread ? 'font-bold' : 'font-medium'
+            }`}
+          >
+            {conversation.counterpart_name}
           </span>
-          <span className="h-2 w-2 rounded-full bg-pride-purple" />
+          <span
+            className={`block truncate text-xs ${
+              unread ? 'font-semibold text-slate-700 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            {conversation.last_message}
+          </span>
         </span>
-      )}
-    </button>
+        {unread && (
+          <span className="ms-auto flex shrink-0 items-center gap-1.5">
+            <span className="min-w-[18px] rounded-full bg-pride-purple px-1.5 py-0.5 text-center text-[10px] font-bold text-white">
+              {conversation.unread_count}
+            </span>
+            <span className="h-2 w-2 rounded-full bg-pride-purple" />
+          </span>
+        )}
+      </button>
+      {/* delete button — visible on hover */}
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); onDelete(); }}
+        title="Delete conversation"
+        className="absolute end-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 opacity-0 transition-opacity hover:text-red-500 group-hover:opacity-100 focus:opacity-100"
+        aria-label="Delete conversation"
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </button>
+    </div>
   );
 }
 
@@ -332,6 +348,24 @@ function MessagesContent() {
     draftInputRef.current?.focus();
   }
 
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  async function handleDeleteConversation(counterpartId: string, counterpartName: string) {
+    if (!window.confirm(`Delete your conversation with ${counterpartName}? This cannot be undone.`)) return;
+    setDeletingId(counterpartId);
+    try {
+      await deleteConversation(counterpartId);
+      // Optimistically remove from list and deselect if it was open
+      await mutate(CONVERSATIONS_KEY);
+      if (selectedUserId === counterpartId) setSelectedUserId(null);
+      toast.success(isHe ? 'השיחה נמחקה' : 'Conversation deleted');
+    } catch {
+      toast.error(isHe ? 'מחיקת השיחה נכשלה' : 'Failed to delete conversation');
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   // Rich empty state (kit 09) — only when nothing is selected, so the
   // UserCard→DM deep-link still opens a fresh composable thread.
   if (conversations && conversations.length === 0 && !selectedUserId) {
@@ -357,7 +391,7 @@ function MessagesContent() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={isHe ? 'חיפוש משתמש לצ׳אט חדש' : 'Search a user to start a chat'}
-              className="w-full rounded-lg border border-slate-200 bg-transparent py-1.5 ps-9 pe-2 text-sm outline-none focus:border-pride-purple dark:border-slate-700"
+              className="w-full rounded-lg border border-slate-200 bg-transparent py-1.5 ps-9 pe-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-pride-purple dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
             {searchQuery.trim() && (
               <div className="absolute inset-x-2 top-full z-10 mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
@@ -390,6 +424,7 @@ function MessagesContent() {
                   conversation={c}
                   active={c.counterpart_id === selectedUserId}
                   onClick={() => openConversation(c.counterpart_id, c.counterpart_name)}
+                  onDelete={() => handleDeleteConversation(c.counterpart_id, c.counterpart_name)}
                 />
               ))
             )}
@@ -566,8 +601,9 @@ function MessagesContent() {
   );
 }
 
-// Rich empty inbox (kit 09): a friendly panel with a short walkthrough of how
-// to start a conversation + a "Go to Forum" CTA. New copy — no i18n keys yet.
+// Rich empty inbox matching the design reference: two greyed-out skeleton panes
+// (contact list on the left, ghost chat bubbles on the right) with a centred
+// walkthrough card overlaid on top.
 function EmptyMessages({ isHe, onGoToForum }: { isHe: boolean; onGoToForum: () => void }) {
   const steps = isHe
     ? ['פתחו את הפורום ומצאו דיון מעניין', 'לחצו על שם של חוקר/ת כדי לראות את הכרטיס שלו', 'בחרו "שליחת הודעה" כדי להתחיל שיחה']
@@ -578,36 +614,71 @@ function EmptyMessages({ isHe, onGoToForum }: { isHe: boolean; onGoToForum: () =
       <h1 className="mb-4 shrink-0 text-2xl font-bold text-slate-800 dark:text-slate-100">
         {isHe ? 'הודעות' : 'Messages'}
       </h1>
-      <div className="glass flex min-h-0 flex-1 items-center justify-center rounded-xl">
-        <div className="max-w-sm px-6 py-10 text-center">
-          <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-pride-purple/10">
-            <MessageCircle className="h-7 w-7 text-pride-purple" />
-          </span>
-          <h2 className="mb-1 text-lg font-bold text-slate-900 dark:text-slate-100">
-            {isHe ? 'אין הודעות עדיין' : 'No messages yet'}
-          </h2>
-          <p className="mb-5 text-sm text-slate-500 dark:text-slate-400">
-            {isHe ? 'כך מתחילים שיחה עם חוקר/ת אחר/ת:' : "Here's how to start chatting with another researcher:"}
-          </p>
-          <ol className="mb-6 space-y-2 text-start">
-            {steps.map((step, i) => (
-              <li key={i} className="flex items-start gap-2.5 text-sm text-slate-600 dark:text-slate-300">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-pride-purple text-[11px] font-bold text-white">
-                  {i + 1}
-                </span>
-                <span>{step}</span>
-              </li>
+
+      {/* two-pane skeleton + overlay — mirrors the design reference */}
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl">
+
+        {/* skeleton background — greyed out, non-interactive */}
+        <div className="pointer-events-none absolute inset-0 grid grid-cols-[280px_1fr] opacity-40 grayscale select-none sm:grid-cols-[280px_1fr]">
+          {/* skeleton contact list */}
+          <div className="glass flex flex-col gap-1 border-e border-slate-200 p-3 dark:border-slate-700">
+            {[72, 90, 56].map((w, i) => (
+              <div key={i} className="flex items-center gap-3 rounded-lg px-2 py-2.5">
+                <span className="h-11 w-11 shrink-0 rounded-full bg-slate-200 dark:bg-slate-700" />
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <span className="block h-2.5 w-24 rounded-full bg-slate-200 dark:bg-slate-700" />
+                  <span className="block h-2 rounded-full bg-slate-200 dark:bg-slate-700" style={{ width: w }} />
+                </div>
+              </div>
             ))}
-          </ol>
-          <button type="button" onClick={onGoToForum} className="btn-primary mx-auto inline-flex items-center gap-2">
-            <MessageCircle className="h-4 w-4" />
-            {isHe ? 'למעבר לפורום' : 'Go to Forum'}
-          </button>
+          </div>
+          {/* skeleton chat thread */}
+          <div className="glass flex flex-col">
+            <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
+              <span className="h-9 w-9 shrink-0 rounded-full bg-slate-200 dark:bg-slate-700" />
+              <span className="h-2.5 w-28 rounded-full bg-slate-200 dark:bg-slate-700" />
+            </div>
+            <div className="flex flex-1 flex-col gap-3 p-4">
+              <span className="h-8 w-44 self-start rounded-2xl bg-slate-200 dark:bg-slate-700" />
+              <span className="h-8 w-36 self-end rounded-2xl bg-slate-200 dark:bg-slate-700" />
+              <span className="h-8 w-52 self-start rounded-2xl bg-slate-200 dark:bg-slate-700" />
+            </div>
+          </div>
+        </div>
+
+        {/* centred overlay card */}
+        <div className="absolute inset-0 flex items-center justify-center p-6">
+          <div className="glass w-full max-w-sm rounded-2xl px-6 py-10 text-center shadow-lg">
+            <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-pride-purple/10">
+              <MessageCircle className="h-7 w-7 text-pride-purple" />
+            </span>
+            <h2 className="mb-1 text-lg font-bold text-slate-900 dark:text-slate-100">
+              {isHe ? 'אין הודעות עדיין' : 'No messages yet'}
+            </h2>
+            <p className="mb-5 text-sm text-slate-500 dark:text-slate-400">
+              {isHe ? 'כך מתחילים שיחה עם חוקר/ת אחר/ת:' : "Here's how to start chatting with another researcher:"}
+            </p>
+            <ol className="mb-6 space-y-2 text-start">
+              {steps.map((step, i) => (
+                <li key={i} className="flex items-start gap-2.5 text-sm text-slate-600 dark:text-slate-300">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-pride-purple text-[11px] font-bold text-white">
+                    {i + 1}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+            <button type="button" onClick={onGoToForum} className="btn-primary mx-auto inline-flex items-center gap-2">
+              <MessageCircle className="h-4 w-4" />
+              {isHe ? 'למעבר לפורום' : 'Go to Forum'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
   );
 }
+
 
 export default function MessagesPage() {
   return (
