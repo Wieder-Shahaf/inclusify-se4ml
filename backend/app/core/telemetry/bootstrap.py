@@ -19,6 +19,7 @@ process down, matching the rest of the app's degraded-start philosophy
 """
 import logging
 import os
+import socket
 
 from app.core.config import settings
 
@@ -78,6 +79,10 @@ def _install_providers(service_name: str, endpoint: str) -> None:
     resource = Resource.create({
         "service.name": service_name,
         "service.version": os.environ.get("GIT_COMMIT") or "unknown",
+        # Per-replica identity so `docker compose up --scale backend=N` shows N
+        # distinct series in Grafana instead of collapsing into one. In Docker
+        # HOSTNAME is the container id; falls back to the OS hostname.
+        "service.instance.id": os.environ.get("HOSTNAME") or socket.gethostname(),
     })
 
     tracer_provider = TracerProvider(resource=resource)

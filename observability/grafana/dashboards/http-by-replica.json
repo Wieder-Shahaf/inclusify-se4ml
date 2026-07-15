@@ -36,8 +36,8 @@
         {
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(http_server_duration_milliseconds_count[$__rate_interval])) by (exported_job)",
-          "legendFormat": "{{exported_job}}"
+          "expr": "sum(rate(http_server_duration_milliseconds_count[$__rate_interval])) by (exported_instance)",
+          "legendFormat": "{{exported_instance}}"
         }
       ]
     },
@@ -59,8 +59,8 @@
         {
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "histogram_quantile(0.95, sum(rate(http_server_duration_milliseconds_bucket[$__rate_interval])) by (le, exported_job))",
-          "legendFormat": "{{exported_job}}"
+          "expr": "histogram_quantile(0.95, sum(rate(http_server_duration_milliseconds_bucket[$__rate_interval])) by (le, exported_instance))",
+          "legendFormat": "{{exported_instance}}"
         }
       ]
     },
@@ -82,8 +82,8 @@
         {
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(http_server_duration_milliseconds_count{http_status_code=~\"5..\"}[$__rate_interval])) by (exported_job) / sum(rate(http_server_duration_milliseconds_count[$__rate_interval])) by (exported_job)",
-          "legendFormat": "{{exported_job}}"
+          "expr": "sum(rate(http_server_duration_milliseconds_count{http_status_code=~\"5..\"}[$__rate_interval])) by (exported_instance) / sum(rate(http_server_duration_milliseconds_count[$__rate_interval])) by (exported_instance)",
+          "legendFormat": "{{exported_instance}}"
         }
       ]
     },
@@ -109,8 +109,8 @@
         {
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(http_server_active_requests) by (exported_job)",
-          "legendFormat": "{{exported_job}}"
+          "expr": "sum(http_server_active_requests) by (exported_instance)",
+          "legendFormat": "{{exported_instance}}"
         }
       ]
     }
