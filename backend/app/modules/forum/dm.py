@@ -277,3 +277,27 @@ async def mark_thread_read(
         except Exception:
             logger.warning("DM read-receipt WS push to %s failed", other_user_id, exc_info=True)
     return {"ok": True, "read_count": read_count}
+
+
+@router.delete("/dm/{other_user_id}/conversation", status_code=status.HTTP_200_OK)
+async def delete_conversation(
+    other_user_id: str,
+    user: dict = Depends(current_user),
+    pool=Depends(db_pool),
+):
+    """Delete all messages between the caller and other_user_id (caller-scoped).
+    Both sides of the thread are removed so neither party can see the history.
+    """
+    if not _is_uuid(other_user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    caller_id = user["sub"]
+    async with pool.acquire() as conn:
+        result = await conn.execute(
+            "DELETE FROM direct_messages "
+            "WHERE (sender_id = $1 AND recipient_id = $2) "
+            "   OR (sender_id = $2 AND recipient_id = $1)",
+            caller_id, other_user_id,
+        )
+    deleted = int(result.split()[-1]) if result.startswith("DELETE") else 0
+    return {"ok": True, "deleted": deleted}
+

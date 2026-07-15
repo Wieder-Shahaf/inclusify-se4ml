@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { ImagePlus, Loader2 } from 'lucide-react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { UserAvatar } from '@/components/auth/UserAvatar';
 import { useAuth } from '@/contexts/AuthContext';
 import { PostCard } from '@/components/forum/PostCard';
 import { ModerationStatus } from '@/components/forum/ModerationStatus';
@@ -64,27 +65,34 @@ function CreatePostForm({ locale, onCreated }: { locale: string; onCreated: () =
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 space-y-3">
+    <form onSubmit={handleSubmit} className="glass rounded-xl p-5 shadow-sm space-y-3">
       <p className="text-xs text-slate-500 dark:text-slate-400">
         {isHe ? `מפרסם/ת בתור ${user?.full_name || user?.email || ''}` : `Posting as ${user?.full_name || user?.email || ''}`}
       </p>
-      <input
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        maxLength={200}
-        placeholder={isHe ? 'כותרת' : 'Title'}
-        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-pride-purple"
-      />
-      <textarea
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        maxLength={10000}
-        rows={3}
-        placeholder={isHe ? 'מה תרצו לשתף?' : "What's on your mind?"}
-        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-pride-purple resize-y"
-      />
+      <div className="flex gap-3">
+        <div className="shrink-0 pt-0.5">
+          <UserAvatar email={user?.email ?? ''} size="md" />
+        </div>
+        <div className="flex flex-1 flex-col gap-2">
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={200}
+            placeholder={isHe ? 'כותרת' : 'Title'}
+            className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-pride-purple"
+          />
+          <textarea
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            maxLength={10000}
+            rows={3}
+            placeholder={isHe ? 'מה תרצו לשתף?' : "What's on your mind?"}
+            className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-pride-purple resize-y"
+          />
+        </div>
+      </div>
       <ModerationStatus checking={submitting} blockedReason={blockedReason} isHe={isHe} />
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-700 pt-3">
         <label className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 cursor-pointer">
           <ImagePlus className="w-4 h-4" />
           <span>{file ? file.name : isHe ? 'הוסף תמונה/וידאו (רשות)' : 'Add image/video (optional)'}</span>

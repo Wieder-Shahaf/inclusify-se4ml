@@ -56,6 +56,10 @@ export default function Navbar() {
     { href: `/${locale}/glossary`, label: t('glossary') },
     // Forum is capability-gated (NFR-X9): absent unless the backend enables it
     ...(config.forum ? [{ href: `/${locale}/forum`, label: t('forum') }] : []),
+    // Messages link — only for logged-in users when forum is enabled
+    ...(config.forum && user
+      ? [{ href: `/${locale}/forum/messages`, label: locale === 'he' ? 'הודעות' : 'Messages' }]
+      : []),
     // Dashboard link only for site_admin
     ...(user?.role === 'site_admin'
       ? [{ href: `/${locale}/admin`, label: t('admin') }]

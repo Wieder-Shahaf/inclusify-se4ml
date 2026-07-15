@@ -15,12 +15,14 @@ interface ReactionButtonsProps {
   // 'spread': full-width Facebook-style Like/Dislike labels (no count) — the
   // count lives in a separate summary row above. Used by the forum feed card.
   variant?: 'inline' | 'spread';
+  // Called after each successful reaction so parent can sync its own display.
+  onCountChange?: (likes: number, dislikes: number) => void;
 }
 
 // Self-contained like/dislike widget (T-C1.3): owns its own counts after the
 // first PUT response, so feed cards / post detail / comments can drop it in
 // with just their initial server-rendered counts — no parent state wiring.
-export function ReactionButtons({ targetType, targetId, likes, dislikes, myReaction, isHe, variant = 'inline' }: ReactionButtonsProps) {
+export function ReactionButtons({ targetType, targetId, likes, dislikes, myReaction, isHe, variant = 'inline', onCountChange }: ReactionButtonsProps) {
   const [counts, setCounts] = useState({ likes, dislikes, myReaction });
   const [pending, setPending] = useState(false);
 
@@ -31,6 +33,7 @@ export function ReactionButtons({ targetType, targetId, likes, dislikes, myReact
     try {
       const result = await setReaction(targetType, targetId, next);
       setCounts({ likes: result.likes, dislikes: result.dislikes, myReaction: result.my_reaction });
+      onCountChange?.(result.likes, result.dislikes);
     } catch {
       // ponytail: best-effort UI action — counts simply stay as they were on failure
     } finally {
@@ -57,7 +60,6 @@ export function ReactionButtons({ targetType, targetId, likes, dislikes, myReact
         >
           <ThumbsUp className="h-4 w-4" />
           {isHe ? 'לייק' : 'Like'}
-          <span className="tabular-nums">{counts.likes}</span>
         </button>
         <button
           type="button"
@@ -73,7 +75,6 @@ export function ReactionButtons({ targetType, targetId, likes, dislikes, myReact
         >
           <ThumbsDown className="h-4 w-4" />
           {isHe ? 'דיסלייק' : 'Dislike'}
-          <span className="tabular-nums">{counts.dislikes}</span>
         </button>
       </>
     );
