@@ -107,6 +107,21 @@ async def _migrate_dm_read_receipts(pool) -> None:
         logger.warning("direct_messages.read_at migration skipped: %s", e)
 
 
+async def _migrate_dm_soft_delete(pool) -> None:
+    """Idempotent: ensure direct_messages.deleted_by exists ("delete for me")."""
+    if pool is None:
+        return
+    try:
+        async with pool.acquire(timeout=5.0) as conn:
+            await conn.execute(
+                "ALTER TABLE direct_messages "
+                "ADD COLUMN IF NOT EXISTS deleted_by UUID[] NOT NULL DEFAULT '{}'"
+            )
+        logger.info("direct_messages.deleted_by migration applied (idempotent)")
+    except Exception as e:
+        logger.warning("direct_messages.deleted_by migration skipped: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage application lifespan - pool creation and cleanup."""
@@ -130,6 +145,7 @@ async def lifespan(app: FastAPI):
     await _migrate_job_cancel_status(app.state.db_pool)
     await _migrate_user_photo(app.state.db_pool)
     await _migrate_dm_read_receipts(app.state.db_pool)
+    await _migrate_dm_soft_delete(app.state.db_pool)
 
     # Startup: create SQLAlchemy tables (for FastAPI Users)
     try:

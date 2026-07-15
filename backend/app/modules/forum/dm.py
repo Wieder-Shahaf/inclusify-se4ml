@@ -40,7 +40,8 @@ _INSERT_DM_SQL = """
 _THREAD_SQL = """
     SELECT message_id, sender_id, recipient_id, body, media_ref, media_type, created_at, read_at
     FROM direct_messages
-    WHERE (sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1)
+    WHERE ((sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1))
+      AND NOT ($1 = ANY(deleted_by))
     ORDER BY created_at DESC
     LIMIT $3 OFFSET $4
 """
@@ -52,7 +53,13 @@ _CONVERSATIONS_SQL = """
            t.body, t.media_type, t.created_at, t.sender_id,
            (SELECT COUNT(*) FROM direct_messages dm2
             WHERE dm2.recipient_id = $1 AND dm2.sender_id = t.counterpart_id
-              AND dm2.read_at IS NULL) AS unread_count
+              AND dm2.read_at IS NULL
+              AND NOT ($1 = ANY(dm2.deleted_by))) AS unread_count,
+           -- Has the counterpart read anything the caller sent? Gates the
+           -- "delete for everyone" option in the UI (see delete_conversation).
+           EXISTS (SELECT 1 FROM direct_messages dm3
+                   WHERE dm3.sender_id = $1 AND dm3.recipient_id = t.counterpart_id
+                     AND dm3.read_at IS NOT NULL) AS other_seen
     FROM (
         SELECT DISTINCT ON (counterpart_id)
             counterpart_id, body, media_type, created_at, sender_id
@@ -61,7 +68,8 @@ _CONVERSATIONS_SQL = """
                 CASE WHEN sender_id = $1 THEN recipient_id ELSE sender_id END AS counterpart_id,
                 body, media_type, created_at, sender_id
             FROM direct_messages
-            WHERE sender_id = $1 OR recipient_id = $1
+            WHERE (sender_id = $1 OR recipient_id = $1)
+              AND NOT ($1 = ANY(deleted_by))
         ) x
         ORDER BY counterpart_id, created_at DESC
     ) t
@@ -122,6 +130,7 @@ def _row_to_conversation(row) -> dict:
         "last_sender_id": str(d["sender_id"]),
         "created_at": created_at.isoformat() if created_at else None,
         "unread_count": int(d.get("unread_count") or 0),
+        "other_seen": bool(d.get("other_seen")),
     }
 
 
@@ -282,22 +291,60 @@ async def mark_thread_read(
 @router.delete("/dm/{other_user_id}/conversation", status_code=status.HTTP_200_OK)
 async def delete_conversation(
     other_user_id: str,
+    scope: str = Query("me", pattern="^(me|both)$"),
     user: dict = Depends(current_user),
     pool=Depends(db_pool),
 ):
-    """Delete all messages between the caller and other_user_id (caller-scoped).
-    Both sides of the thread are removed so neither party can see the history.
+    """Delete a conversation.
+
+    ``scope=me`` (default) hides the thread from the caller only — a soft delete
+    that appends the caller to ``deleted_by`` so the other party keeps their copy.
+
+    ``scope=both`` hard-deletes the thread for everyone, but is refused (409) once
+    the counterpart has read any message the caller sent. The read check is
+    enforced here — the UI flag (``other_seen``) is a hint, not the boundary.
     """
     if not _is_uuid(other_user_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     caller_id = user["sub"]
+
     async with pool.acquire() as conn:
-        result = await conn.execute(
-            "DELETE FROM direct_messages "
-            "WHERE (sender_id = $1 AND recipient_id = $2) "
-            "   OR (sender_id = $2 AND recipient_id = $1)",
-            caller_id, other_user_id,
-        )
-    deleted = int(result.split()[-1]) if result.startswith("DELETE") else 0
-    return {"ok": True, "deleted": deleted}
+        if scope == "both":
+            seen = await conn.fetchval(
+                "SELECT EXISTS (SELECT 1 FROM direct_messages "
+                "WHERE sender_id = $1 AND recipient_id = $2 AND read_at IS NOT NULL)",
+                caller_id, other_user_id,
+            )
+            if seen:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Cannot delete for everyone — the other person has already seen your messages.",
+                )
+            result = await conn.execute(
+                "DELETE FROM direct_messages "
+                "WHERE (sender_id = $1 AND recipient_id = $2) "
+                "   OR (sender_id = $2 AND recipient_id = $1)",
+                caller_id, other_user_id,
+            )
+            deleted = int(result.split()[-1]) if result.startswith("DELETE") else 0
+        else:
+            # Soft delete: append caller to deleted_by where not already present.
+            result = await conn.execute(
+                "UPDATE direct_messages "
+                "SET deleted_by = array_append(deleted_by, $1::uuid) "
+                "WHERE ((sender_id = $1 AND recipient_id = $2) "
+                "    OR (sender_id = $2 AND recipient_id = $1)) "
+                "  AND NOT ($1 = ANY(deleted_by))",
+                caller_id, other_user_id,
+            )
+            deleted = int(result.split()[-1]) if result.startswith("UPDATE") else 0
+
+    # Only a hard delete affects the counterpart — nudge their client to refresh.
+    if scope == "both" and deleted:
+        try:
+            await ws_manager.send_to_user(other_user_id, {"event": "dm_deleted", "other_user_id": caller_id})
+        except Exception:
+            logger.warning("DM delete WS push to %s failed", other_user_id, exc_info=True)
+
+    return {"ok": True, "deleted": deleted, "scope": scope}
 
