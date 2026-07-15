@@ -165,3 +165,85 @@ async def test_thread_query_scoped_to_caller(test_client, mock_pool, monkeypatch
     params = conn.fetch.await_args.args
     assert SENDER_ID in params
     assert RECIPIENT_ID in params
+
+
+# ── delete conversation (WhatsApp-style scopes) ───────────────────────────────
+
+@pytest.mark.asyncio
+async def test_delete_for_me_soft_deletes_no_ws(test_client, mock_pool, monkeypatch):
+    """scope=me (default) hides the thread from the caller only — an UPDATE that
+    appends to deleted_by — and never notifies the other party."""
+    p1, p2 = _auth_ctx(monkeypatch)
+    conn = mock_pool.acquire.return_value.__aenter__.return_value
+    conn.execute = AsyncMock(return_value="UPDATE 3")
+
+    with p1, p2, patch("app.modules.forum.dm.ws_manager.send_to_user", AsyncMock()) as send_mock:
+        resp = await test_client.request(
+            "DELETE", f"/api/v1/forum/dm/{RECIPIENT_ID}/conversation", headers=_auth_headers()
+        )
+
+    assert resp.status_code == 200
+    assert resp.json() == {"ok": True, "deleted": 3, "scope": "me"}
+    assert "UPDATE" in conn.execute.await_args.args[0]
+    send_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_delete_for_everyone_when_unseen_hard_deletes_and_pushes_ws(test_client, mock_pool, monkeypatch):
+    """scope=both hard-deletes when the counterpart hasn't read the caller's
+    messages, and pushes a dm_deleted event so their client refreshes."""
+    p1, p2 = _auth_ctx(monkeypatch)
+    conn = mock_pool.acquire.return_value.__aenter__.return_value
+    conn.fetchval = AsyncMock(return_value=False)  # not seen
+    conn.execute = AsyncMock(return_value="DELETE 4")
+
+    with p1, p2, patch("app.modules.forum.dm.ws_manager.send_to_user", AsyncMock()) as send_mock:
+        resp = await test_client.request(
+            "DELETE", f"/api/v1/forum/dm/{RECIPIENT_ID}/conversation?scope=both", headers=_auth_headers()
+        )
+
+    assert resp.status_code == 200
+    assert resp.json() == {"ok": True, "deleted": 4, "scope": "both"}
+    assert "DELETE" in conn.execute.await_args.args[0]
+    send_mock.assert_awaited_once()
+    assert send_mock.await_args.args[0] == RECIPIENT_ID
+    assert send_mock.await_args.args[1]["event"] == "dm_deleted"
+
+
+@pytest.mark.asyncio
+async def test_delete_for_everyone_blocked_when_seen_409(test_client, mock_pool, monkeypatch):
+    """scope=both is refused once the counterpart has seen the messages — no
+    DELETE runs and no WS fires. Enforced server-side, not just in the UI."""
+    p1, p2 = _auth_ctx(monkeypatch)
+    conn = mock_pool.acquire.return_value.__aenter__.return_value
+    conn.fetchval = AsyncMock(return_value=True)  # already seen
+    conn.execute = AsyncMock()
+
+    with p1, p2, patch("app.modules.forum.dm.ws_manager.send_to_user", AsyncMock()) as send_mock:
+        resp = await test_client.request(
+            "DELETE", f"/api/v1/forum/dm/{RECIPIENT_ID}/conversation?scope=both", headers=_auth_headers()
+        )
+
+    assert resp.status_code == 409
+    conn.execute.assert_not_awaited()
+    send_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_delete_conversation_invalid_scope_422(test_client, mock_pool, monkeypatch):
+    p1, p2 = _auth_ctx(monkeypatch)
+    with p1, p2:
+        resp = await test_client.request(
+            "DELETE", f"/api/v1/forum/dm/{RECIPIENT_ID}/conversation?scope=bogus", headers=_auth_headers()
+        )
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_delete_conversation_bad_uuid_404(test_client, mock_pool, monkeypatch):
+    p1, p2 = _auth_ctx(monkeypatch)
+    with p1, p2:
+        resp = await test_client.request(
+            "DELETE", "/api/v1/forum/dm/not-a-uuid/conversation", headers=_auth_headers()
+        )
+    assert resp.status_code == 404

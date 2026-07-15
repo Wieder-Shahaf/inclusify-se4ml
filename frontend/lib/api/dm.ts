@@ -24,6 +24,9 @@ export interface Conversation {
   created_at: string | null;
   unread_count: number;
   online: boolean;
+  /** True once the counterpart has read a message the caller sent. When true,
+   *  "delete for everyone" is no longer offered (only "delete for me"). */
+  other_seen: boolean;
 }
 
 export interface DirectoryUser {
@@ -118,11 +121,19 @@ export async function searchUsers(q: string): Promise<DirectoryUser[]> {
   return data.users;
 }
 
-export async function deleteConversation(otherUserId: string): Promise<{ ok: boolean; deleted: number }> {
+/** Thrown when "delete for everyone" is refused because the counterpart already
+ *  read the caller's messages (HTTP 409). */
+export class DmDeleteSeenError extends Error {}
+
+export async function deleteConversation(
+  otherUserId: string,
+  scope: 'me' | 'both' = 'me',
+): Promise<{ ok: boolean; deleted: number; scope: string }> {
   const response = await fetchWithAuth(
-    `${API_BASE_URL}/api/v1/forum/dm/${otherUserId}/conversation`,
+    `${API_BASE_URL}/api/v1/forum/dm/${otherUserId}/conversation?scope=${scope}`,
     { method: 'DELETE' }
   );
+  if (response.status === 409) throw new DmDeleteSeenError('already seen');
   if (!response.ok) throw new Error(`Failed to delete conversation: ${response.status}`);
   return response.json();
 }

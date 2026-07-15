@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 import { UserAvatar } from '@/components/auth/UserAvatar';
+import DeleteConversationDialog from '@/components/forum/DeleteConversationDialog';
 import { ModerationStatus } from '@/components/forum/ModerationStatus';
 import { useOpenUserCard } from '@/components/forum/UserCard';
 import { useAuth } from '@/contexts/AuthContext';
@@ -27,6 +28,7 @@ import { useUserChannel } from '@/hooks/useUserChannel';
 import { fetchWithAuth } from '@/lib/api/client';
 import {
   DmError,
+  DmDeleteSeenError,
   deleteConversation,
   getConversations,
   getThread,
@@ -142,17 +144,19 @@ function MessageBubble({ message, mine, locale }: { message: DmMessage; mine: bo
 function ConversationRow({
   conversation,
   active,
+  deleting,
   onClick,
   onDelete,
 }: {
   conversation: Conversation;
   active: boolean;
+  deleting: boolean;
   onClick: () => void;
   onDelete: () => void;
 }) {
   const unread = conversation.unread_count > 0;
   return (
-    <div className="group relative">
+    <div className={`group relative ${deleting ? 'pointer-events-none opacity-50' : ''}`}>
       <button
         type="button"
         onClick={onClick}
@@ -195,11 +199,12 @@ function ConversationRow({
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); onDelete(); }}
+        disabled={deleting}
         title="Delete conversation"
         className="absolute end-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 opacity-0 transition-opacity hover:text-red-500 group-hover:opacity-100 focus:opacity-100"
         aria-label="Delete conversation"
       >
-        <Trash2 className="h-3.5 w-3.5" />
+        {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
       </button>
     </div>
   );
@@ -289,6 +294,16 @@ function MessagesContent() {
         { revalidate: false }
       );
     },
+    // The other party deleted the whole thread for everyone — drop it from our
+    // list and close it if we had it open.
+    dm_deleted: (msg) => {
+      const otherId: string | undefined = msg?.other_user_id;
+      mutate(CONVERSATIONS_KEY);
+      if (otherId && selectedUserId === otherId) {
+        setSelectedUserId(null);
+        mutate(threadKey(otherId));
+      }
+    },
   });
 
   function openConversation(userId: string, name: string) {
@@ -349,18 +364,31 @@ function MessagesContent() {
   }
 
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // The conversation the delete dialog is currently open for (null = closed).
+  const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
 
-  async function handleDeleteConversation(counterpartId: string, counterpartName: string) {
-    if (!window.confirm(`Delete your conversation with ${counterpartName}? This cannot be undone.`)) return;
-    setDeletingId(counterpartId);
+  async function performDelete(scope: 'me' | 'both') {
+    if (!deleteTarget) return;
+    const { counterpart_id: id, counterpart_name: name } = deleteTarget;
+    setDeletingId(id);
     try {
-      await deleteConversation(counterpartId);
-      // Optimistically remove from list and deselect if it was open
+      await deleteConversation(id, scope);
       await mutate(CONVERSATIONS_KEY);
-      if (selectedUserId === counterpartId) setSelectedUserId(null);
+      if (selectedUserId === id) setSelectedUserId(null);
+      setDeleteTarget(null);
       toast.success(isHe ? 'השיחה נמחקה' : 'Conversation deleted');
-    } catch {
-      toast.error(isHe ? 'מחיקת השיחה נכשלה' : 'Failed to delete conversation');
+    } catch (e) {
+      if (e instanceof DmDeleteSeenError) {
+        // Race: the other side read it after the dialog opened. Refresh so the
+        // "delete for everyone" option disappears, and tell the user why.
+        await mutate(CONVERSATIONS_KEY);
+        setDeleteTarget(null);
+        toast.error(isHe
+          ? `לא ניתן למחוק עבור כולם — ${name} כבר צפה בהודעות`
+          : `Can't delete for everyone — ${name} has already seen the messages`);
+      } else {
+        toast.error(isHe ? 'מחיקת השיחה נכשלה' : 'Failed to delete conversation');
+      }
     } finally {
       setDeletingId(null);
     }
@@ -423,8 +451,9 @@ function MessagesContent() {
                   key={c.counterpart_id}
                   conversation={c}
                   active={c.counterpart_id === selectedUserId}
+                  deleting={deletingId === c.counterpart_id}
                   onClick={() => openConversation(c.counterpart_id, c.counterpart_name)}
-                  onDelete={() => handleDeleteConversation(c.counterpart_id, c.counterpart_name)}
+                  onDelete={() => setDeleteTarget(c)}
                 />
               ))
             )}
@@ -597,6 +626,17 @@ function MessagesContent() {
           )}
         </div>
       </div>
+
+      <DeleteConversationDialog
+        open={deleteTarget !== null}
+        counterpartName={deleteTarget?.counterpart_name ?? ''}
+        canDeleteForEveryone={deleteTarget ? !deleteTarget.other_seen : false}
+        busy={deletingId !== null}
+        isHe={isHe}
+        onDeleteForMe={() => performDelete('me')}
+        onDeleteForEveryone={() => performDelete('both')}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

@@ -377,7 +377,12 @@ CREATE TABLE direct_messages (
   media_type TEXT CHECK (media_type IN ('image','video')),
 
   created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-  read_at    TIMESTAMP
+  read_at    TIMESTAMP,
+
+  -- "Delete for me": user ids that have hidden this message from their own view.
+  -- The row survives so the other party still sees it. "Delete for everyone" is a
+  -- hard DELETE instead, and is only allowed while the recipient hasn't read it.
+  deleted_by UUID[] NOT NULL DEFAULT '{}'
 );
 CREATE INDEX idx_dm_conversation ON direct_messages(sender_id, recipient_id, created_at);
 CREATE INDEX idx_dm_recipient    ON direct_messages(recipient_id, created_at);
