@@ -13,6 +13,7 @@
 services:
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.110.0
+    restart: unless-stopped
     profiles: [dev, prod]
     volumes:
       - ./observability/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
@@ -28,6 +29,7 @@ services:
 
   tempo:
     image: grafana/tempo:2.6.1
+    restart: unless-stopped
     profiles: [dev, prod]
     command: ["-config.file=/etc/tempo.yaml"]
     volumes:
@@ -43,6 +45,7 @@ services:
 
   prometheus:
     image: prom/prometheus:v2.55.1
+    restart: unless-stopped
     profiles: [dev, prod]
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
@@ -59,6 +62,7 @@ services:
 
   grafana:
     image: grafana/grafana:11.3.1
+    restart: unless-stopped
     profiles: [dev, prod]
     environment:
       # ponytail: anonymous admin is a local-dev-only shortcut, never for a real
