@@ -77,7 +77,7 @@ export default function GlossaryClient({ terms, translations }: GlossaryClientPr
   ];
 
   return (
-    <div style={{ maxWidth: 900, margin: '0 auto', padding: '32px 24px 56px' }}>
+    <div style={{ width: '100%', maxWidth: 900, minWidth: 0, margin: '0 auto', padding: '32px 24px 56px' }}>
       {/* Header */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: 'center', marginBottom: 32 }}>
         <div style={{ marginBottom: 14 }}>
@@ -115,9 +115,10 @@ export default function GlossaryClient({ terms, translations }: GlossaryClientPr
         />
       </div>
 
-      {/* Category filter */}
-      <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 28 }}>
-        <SegmentedControl size="sm" value={selectedCategory} onChange={setSelectedCategory} options={categories} ariaLabel="Filter by category" />
+      {/* Category filter — scrolls horizontally on mobile (5 chips overflow a
+          phone width), centered from sm up. */}
+      <div className="mb-7 flex justify-start overflow-x-auto pb-1 sm:justify-center [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <SegmentedControl className="shrink-0" size="sm" value={selectedCategory} onChange={setSelectedCategory} options={categories} ariaLabel="Filter by category" />
       </div>
 
       {/* Terms grid */}
