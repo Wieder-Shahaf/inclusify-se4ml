@@ -526,10 +526,12 @@ class VLLMClient:
         """
         if vllm_breaker.current_state == "open":
             return "ok"
-        async with self._get_semaphore():
-            try:
+
+        async def _call() -> str:
+            async with self._get_semaphore():
+                timeout = settings.MODERATION_TIMEOUT_S
                 # follow_redirects: same Modal 303 cold-start handling as analyze.
-                async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+                async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
                     response = await client.post(
                         f"{self.base_url}/v1/chat/completions",
                         headers=self._auth_headers(),
@@ -547,9 +549,15 @@ class VLLMClient:
                     response.raise_for_status()
                 content = response.json()["choices"][0]["message"]["content"]
                 return parse_moderation_verdict(content)
-            except Exception as exc:
-                logger.warning("Moderation classify failed (fail-open → ok): %s", exc)
-                return "ok"
+
+        try:
+            # Hard wall-clock bound over the WHOLE call (semaphore wait + all
+            # cold-start redirects), so moderation can never hold the submit
+            # request for minutes. Timeout/error → fail open (lexicon still applied).
+            return await asyncio.wait_for(_call(), timeout=settings.MODERATION_TIMEOUT_S)
+        except Exception as exc:
+            logger.warning("Moderation classify failed/timed out (fail-open → ok): %s", exc)
+            return "ok"
 
     @vllm_breaker
     async def _make_request(self, sentence: str) -> Optional[dict]:
