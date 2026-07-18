@@ -146,3 +146,33 @@ async def cancel_document(
         except Exception:
             pass
     return {"document_id": str(document_id), "job_id": str(job["job_id"]), "status": "cancelled"}
+
+
+@router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_document(
+    document_id: uuid.UUID,
+    request: Request,
+    user: User = Depends(current_active_user),
+):
+    """Hard-delete one of the caller's documents NOW — DB rows (cascade:
+    jobs/runs/findings) + its orphaned blobs. Used for cancelled docs the 24h
+    purge cron hasn't reclaimed yet: deleting immediately leaves the cron nothing
+    to do for this file. Also drops any still-active job from the Redis scheduling
+    index so the dispatcher never picks it up.
+    """
+    pool = _pool(request)
+    redis_client = getattr(getattr(request.app.state, "redis", None), "client", None)
+    async with pool.acquire() as conn:
+        doc = await repo.get_document(conn, document_id)
+        if doc is None or doc["user_id"] != user.id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+        job = await repo.get_active_job_for_document(conn, document_id)
+        orphan_refs = await repo.delete_document(conn, document_id)
+    if job is not None and redis_client is not None:
+        try:
+            await redis_client.zrem(client_queue_key(job["client_id"]), str(job["job_id"]))
+        except Exception:
+            pass
+    for ref in orphan_refs:
+        await blob_storage.delete(ref)
+    return None

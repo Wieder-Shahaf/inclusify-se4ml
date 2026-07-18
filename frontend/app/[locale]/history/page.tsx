@@ -8,6 +8,7 @@ import {
   getMyDocuments,
   getAnalysisDetail,
   deleteAnalysis,
+  deleteDocument,
   reanalyzeDocument,
   cancelDocument,
   type HistoryEntry,
@@ -351,6 +352,14 @@ export default function MyAnalysesPage() {
     refresh();
   }, [refresh]);
 
+  // Hard-delete a whole document now (cancelled docs have no run to soft-delete).
+  const handleDeleteDoc = useCallback(async (documentId: string) => {
+    try {
+      await deleteDocument(documentId);
+    } catch { /* silent — refresh restores truth */ }
+    refresh();
+  }, [refresh]);
+
   const handleReanalyze = useCallback(async (documentId: string) => {
     try {
       await reanalyzeDocument(documentId);
@@ -444,6 +453,7 @@ export default function MyAnalysesPage() {
         variant="danger"
         onConfirm={() => {
           if (pendingDelete?.runId) handleDelete(pendingDelete.runId);
+          else if (pendingDelete) handleDeleteDoc(pendingDelete.doc.document_id);
           setPendingDelete(null);
         }}
         onCancel={() => setPendingDelete(null)}
@@ -549,7 +559,7 @@ export default function MyAnalysesPage() {
                             <X size={12} /> {isHe ? 'בטל' : 'Cancel'}
                           </button>
                         )}
-                        {completedRow && r.runId && (
+                        {((completedRow && r.runId) || r.status === 'cancelled') && (
                           <button onClick={() => setPendingDelete(r)} title={isHe ? 'מחק' : 'Delete'} aria-label={isHe ? 'מחק' : 'Delete'}
                             style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', display: 'flex' }}>
                             <Trash2 size={15} />
