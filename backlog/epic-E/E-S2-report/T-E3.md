@@ -26,3 +26,13 @@ Assemble the **final report**: service map (Azure Container Apps / T4 vLLM VM / 
 
 ### Out of scope
 Authoring the per-epic source sections (T-B2.6, T-C2.4, T-A1.5 write them; this assembles + adds security/agent notes).
+
+## Status — ✅ done (2026-07-18)
+`report/final-report.md`: assembles the three delivered sections (service map,
+queue justification, moderation/anti-spam — AC-E3 ✓) and adds the T-E3-owned
+chapters: Security & CORS (ch. 5) and the provider-seam + P3 agent note (ch. 6).
+The service map's cloud column is reconciled to the topology actually shipped
+2026-07-11 (course VM + Caddy + serverless Modal vLLM — the PRD-era Container
+Apps / T4 VM wording was superseded by the staff assignment; see
+STAFF-CI-RECONCILIATION.md). Source files under `report/` remain the per-task
+artifacts; the final report is the submission document.
