@@ -81,7 +81,7 @@ function scoreRingColor(score: number): string {
 }
 
 // The joined lifecycle status a row displays.
-type RowStatus = 'completed' | 'failed' | 'running' | 'queued';
+type RowStatus = 'completed' | 'failed' | 'running' | 'queued' | 'cancelled';
 
 interface Row {
   doc: MyDocument;
@@ -119,14 +119,17 @@ function ScoreRing({ score, size = 56 }: { score: number; size?: number }) {
 function StatusGlyph({ status, size = 56 }: { status: RowStatus; size?: number }) {
   const failed = status === 'failed';
   const running = status === 'running';
+  const cancelled = status === 'cancelled';
   return (
     <span className="shrink-0 grid place-items-center rounded-full"
       style={{
         width: size, height: size,
-        background: failed ? 'var(--status-danger-bg)' : 'var(--surface-sunken)',
+        background: failed ? 'var(--status-danger-bg)' : cancelled ? 'var(--status-warning-bg)' : 'var(--surface-sunken)',
       }}>
       {failed
         ? <X size={size * 0.4} style={{ color: 'var(--status-danger)' }} />
+        : cancelled
+        ? <X size={size * 0.4} style={{ color: 'var(--status-warning)' }} />
         : <Clock size={size * 0.4} className={running ? 'animate-pulse' : ''} style={{ color: 'var(--text-muted)' }} />}
     </span>
   );
@@ -137,6 +140,7 @@ const STATUS_PILL: Record<RowStatus, { en: string; he: string; bg: string; fg: s
   failed: { en: 'Failed', he: 'נכשל', bg: 'var(--status-danger-bg)', fg: 'var(--status-danger)' },
   running: { en: 'Running', he: 'בעיבוד', bg: 'rgb(14 165 233 / 0.12)', fg: '#0284c7' },
   queued: { en: 'In Queue', he: 'בתור', bg: 'var(--surface-sunken)', fg: 'var(--text-muted)' },
+  cancelled: { en: 'Cancelled', he: 'בוטל', bg: 'var(--status-warning-bg)', fg: 'var(--status-warning)' },
 };
 
 function StatusPill({ status, locale }: { status: RowStatus; locale: string }) {
@@ -333,6 +337,7 @@ export default function MyAnalysesPage() {
 
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Row | null>(null);
+  const [pendingCancel, setPendingCancel] = useState<Row | null>(null);
 
   const refresh = useCallback(() => {
     docsSwr.mutate();
@@ -394,6 +399,7 @@ export default function MyAnalysesPage() {
     if (s === 'failed') return 'failed';
     if (s === 'running') return 'running';
     if (s === 'queued') return 'queued';
+    if (s === 'cancelled') return 'cancelled';
     if (s === 'succeeded' || s === 'done') return 'completed';
     return historyByDoc.has(doc.document_id) ? 'completed' : 'queued';
   };
@@ -441,6 +447,22 @@ export default function MyAnalysesPage() {
           setPendingDelete(null);
         }}
         onCancel={() => setPendingDelete(null)}
+      />
+
+      <ConfirmDialog
+        open={pendingCancel !== null}
+        title={isHe ? 'לבטל את הניתוח?' : 'Cancel this analysis?'}
+        description={isHe
+          ? 'הניתוח יבוטל אך יישמר ל-24 שעות — תוכלו לחדש אותו בזמן הזה. לאחר מכן הוא יימחק לצמיתות.'
+          : 'The analysis will be cancelled but kept for 24 hours — you can resume it during that time. After that it is permanently removed.'}
+        confirmLabel={isHe ? 'בטל את הניתוח' : 'Cancel analysis'}
+        cancelLabel={isHe ? 'המשך בניתוח' : 'Keep analyzing'}
+        variant="danger"
+        onConfirm={() => {
+          if (pendingCancel) handleCancel(pendingCancel.doc.document_id);
+          setPendingCancel(null);
+        }}
+        onCancel={() => setPendingCancel(null)}
       />
 
       <div className="flex-1 w-full" style={{ maxWidth: 1200, margin: '0 auto', padding: '28px 16px 56px' }} dir={isHe ? 'rtl' : 'ltr'}>
@@ -515,14 +537,14 @@ export default function MyAnalysesPage() {
                         {docLabel(r.doc, locale)}
                       </p>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }} onClick={(e) => e.stopPropagation()}>
-                        {r.status === 'failed' && config.queue && (
+                        {(r.status === 'failed' || r.status === 'cancelled') && config.queue && (
                           <button onClick={() => handleReanalyze(r.doc.document_id)}
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--brand)', background: 'var(--brand-soft)', border: 'none', borderRadius: 999, padding: '4px 10px', cursor: 'pointer' }}>
-                            <RotateCcw size={12} /> {isHe ? 'נתח מחדש' : 'Re-analyze'}
+                            <RotateCcw size={12} /> {r.status === 'cancelled' ? (isHe ? 'חדש ניתוח' : 'Resume') : (isHe ? 'נתח מחדש' : 'Re-analyze')}
                           </button>
                         )}
                         {(r.status === 'queued' || r.status === 'running') && config.queue && (
-                          <button onClick={() => handleCancel(r.doc.document_id)}
+                          <button onClick={() => setPendingCancel(r)}
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--text-faint)', background: 'none', border: '1px solid var(--border-subtle)', borderRadius: 999, padding: '4px 10px', cursor: 'pointer' }}>
                             <X size={12} /> {isHe ? 'בטל' : 'Cancel'}
                           </button>

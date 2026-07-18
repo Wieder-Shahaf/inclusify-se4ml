@@ -18,7 +18,7 @@ import contextlib
 import logging
 from typing import Optional
 
-from arq import create_pool
+from arq import create_pool, cron
 from arq.connections import RedisSettings
 
 from app.core.config import settings
@@ -73,6 +73,18 @@ async def process_job(ctx, job_id, otel: Optional[dict] = None) -> str:
                 await repo.set_job_status(conn, job_id, "failed", error_message=str(e))
                 logger.error("process_job: job %s failed: %s", job_id, e)
                 raise
+
+
+async def purge_cancelled_jobs(ctx) -> int:
+    """Cron: hard-delete documents cancelled >24h ago and not resumed (the grace
+    window from the cancel-confirm dialog). Runs hourly; idempotent no-op when
+    nothing is due. Returns the number of documents reclaimed."""
+    pool = ctx["db_pool"]
+    async with pool.acquire() as conn:
+        deleted = await repo.purge_cancelled(conn)
+    if deleted:
+        logger.info("purge_cancelled_jobs: reclaimed %d cancelled document(s) past 24h", deleted)
+    return deleted
 
 
 async def enqueue_for_processing(arq_redis, job_id, otel: Optional[dict] = None) -> None:
@@ -148,6 +160,8 @@ async def _shutdown(ctx):
 
 class WorkerSettings:
     functions = [process_job]
+    # Hourly reclaim of documents cancelled >24h ago and not resumed.
+    cron_jobs = [cron(purge_cancelled_jobs, minute=0)]
     redis_settings = _redis_settings()
     on_startup = _startup
     on_shutdown = _shutdown

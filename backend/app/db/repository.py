@@ -156,6 +156,40 @@ async def set_job_status(conn: asyncpg.Connection, job_id, status: str, error_me
     )
 
 
+async def purge_cancelled(conn: asyncpg.Connection, older_than_hours: int = 24) -> int:
+    """Hard-delete documents whose LATEST job is 'cancelled' and was cancelled
+    more than ``older_than_hours`` ago and that were never successfully analyzed.
+
+    Cancelling keeps the document around (so the user can Resume); this reclaims
+    it once the grace window passes. ON DELETE CASCADE on documents removes the
+    doc's jobs/runs/findings/suggestions. The NOT EXISTS(succeeded) guard means
+    a document with a prior good analysis is never destroyed. Returns the count.
+    """
+    result = await conn.execute(
+        """
+        WITH latest AS (
+            SELECT DISTINCT ON (document_id) document_id, status, finished_at
+            FROM analysis_jobs
+            ORDER BY document_id, submitted_at DESC
+        )
+        DELETE FROM documents d
+        USING latest l
+        WHERE d.document_id = l.document_id
+          AND l.status = 'cancelled'
+          AND l.finished_at < NOW() - make_interval(hours => $1)
+          AND NOT EXISTS (
+              SELECT 1 FROM analysis_runs r
+              WHERE r.document_id = d.document_id AND r.status = 'succeeded'
+          )
+        """,
+        older_than_hours,
+    )
+    try:
+        return int(result.split()[-1])  # asyncpg returns e.g. "DELETE 3"
+    except (ValueError, AttributeError, IndexError):
+        return 0
+
+
 #  Added error_message parameter to handle 'failed' runs
 async def finish_run(
     conn: asyncpg.Connection, 
