@@ -201,3 +201,42 @@ async def test_cron_purge_deletes_orphaned_blobs(monkeypatch):
 
     assert deleted == 2
     assert blob_delete.await_count == 2                # both orphaned blobs removed
+
+
+@pytest.mark.asyncio
+async def test_process_job_cancelled_during_run_discards_result(monkeypatch):
+    """A cancel that lands while the job is running must win: the produced run is
+    discarded and the job stays 'cancelled', not resurrected to 'done'."""
+    # get_job: 'queued' at pickup, then 'cancelled' on the post-run re-check.
+    monkeypatch.setattr("app.db.repository.get_job",
+                        AsyncMock(side_effect=[{"status": "queued"}, {"status": "cancelled"}]))
+    set_status = AsyncMock()
+    monkeypatch.setattr("app.db.repository.set_job_status", set_status)
+    delete_run = AsyncMock()
+    monkeypatch.setattr("app.db.repository.delete_run", delete_run)
+    monkeypatch.setattr("app.modules.queue.worker.process_analysis", AsyncMock(return_value="run-9"))
+
+    result = await process_job(_ctx(), "job-1")
+
+    assert result == "cancelled"
+    delete_run.assert_awaited_once()
+    assert "run-9" in delete_run.await_args.args
+    assert "done" not in _statuses(set_status)          # never resurrected
+
+
+@pytest.mark.asyncio
+async def test_delete_document_returns_orphan_refs():
+    from app.db import repository as repo
+
+    conn = _PurgeConn([{"text_storage_ref": "texts/x", "file_storage_ref": "files/y"}])
+    orphans = await repo.delete_document(conn, "doc-1")
+    assert set(orphans) == {"texts/x", "files/y"}
+
+
+@pytest.mark.asyncio
+async def test_delete_document_keeps_shared_blob():
+    from app.db import repository as repo
+
+    conn = _PurgeConn([{"text_storage_ref": "texts/shared", "file_storage_ref": None}],
+                      still_used_refs={"texts/shared"})
+    assert await repo.delete_document(conn, "doc-1") == []

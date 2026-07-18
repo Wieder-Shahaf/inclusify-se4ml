@@ -572,6 +572,16 @@ export async function cancelDocument(documentId: string): Promise<QueueJobResult
   return response.json();
 }
 
+// Hard-delete a document now (DB + blobs) — used for cancelled docs the 24h
+// purge hasn't reclaimed yet.
+export async function deleteDocument(documentId: string): Promise<void> {
+  const response = await fetchWithAuth(
+    `${API_BASE_URL}/api/v1/documents/${documentId}`,
+    { method: 'DELETE' }
+  );
+  if (!response.ok) throw new Error(`Failed to delete document: ${response.status}`);
+}
+
 export interface FeedbackPayload {
   vote: 'up' | 'down';
   flaggedText: string;

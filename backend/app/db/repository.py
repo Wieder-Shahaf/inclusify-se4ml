@@ -238,6 +238,38 @@ async def purge_cancelled(conn: asyncpg.Connection, older_than_hours: int = 24) 
     return count, orphaned
 
 
+async def delete_run(conn: asyncpg.Connection, run_id) -> None:
+    """Hard-delete an analysis run + its findings/suggestions (ON DELETE CASCADE).
+    Used to discard the result of a job cancelled while it was already running;
+    analysis_jobs.run_id is set NULL (its own ON DELETE SET NULL)."""
+    await conn.execute("DELETE FROM analysis_runs WHERE run_id = $1", run_id)
+
+
+async def delete_document(conn: asyncpg.Connection, document_id) -> list[str]:
+    """Hard-delete a document (cascade: jobs/runs/findings/suggestions) and return
+    the blob refs no surviving document still references (blobs are
+    content-addressed, so a ref shared by another doc is kept). Caller deletes
+    those blobs. Mirrors purge_cancelled, for an immediate single-doc delete."""
+    rows = await conn.fetch(
+        "DELETE FROM documents WHERE document_id = $1 RETURNING text_storage_ref, file_storage_ref",
+        document_id,
+    )
+    candidate_refs: set[str] = set()
+    for r in rows:
+        for ref in (r["text_storage_ref"], r["file_storage_ref"]):
+            if ref:
+                candidate_refs.add(ref)
+    orphaned: list[str] = []
+    for ref in candidate_refs:
+        still_used = await conn.fetchval(
+            "SELECT 1 FROM documents WHERE text_storage_ref = $1 OR file_storage_ref = $1 LIMIT 1",
+            ref,
+        )
+        if not still_used:
+            orphaned.append(ref)
+    return orphaned
+
+
 #  Added error_message parameter to handle 'failed' runs
 async def finish_run(
     conn: asyncpg.Connection, 

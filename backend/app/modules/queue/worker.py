@@ -67,6 +67,15 @@ async def process_job(ctx, job_id, otel: Optional[dict] = None) -> str:
                 # ctx["redis"] is Arq's redis pool (a redis client) — used for the
                 # cross-replica report_ready publish.
                 run_id = await process_analysis(conn, job, redis_client=ctx.get("redis"))
+                # A cancel can land WHILE we were running (the terminal-status
+                # guard above only catches cancels before pickup). Re-check before
+                # finalizing: if cancelled meanwhile, discard the produced run and
+                # leave the job cancelled instead of resurrecting it to 'done'.
+                fresh = await repo.get_job(conn, job_id)
+                if fresh and fresh["status"] == "cancelled":
+                    await repo.delete_run(conn, run_id)
+                    logger.info("process_job: job %s cancelled during run — result discarded", job_id)
+                    return "cancelled"
                 await repo.set_job_status(conn, job_id, "done", run_id=run_id)
                 logger.info("process_job: job %s done (run %s)", job_id, run_id)
                 return "done"
