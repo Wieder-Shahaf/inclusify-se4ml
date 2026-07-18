@@ -21,6 +21,7 @@ from typing import Optional
 from arq import create_pool, cron
 from arq.connections import RedisSettings
 
+from app.core import blob_storage
 from app.core.config import settings
 from app.core.telemetry import setup_telemetry
 from app.core.telemetry.propagation import SPAN_QUEUE_JOB, extract_context, tracer
@@ -77,13 +78,21 @@ async def process_job(ctx, job_id, otel: Optional[dict] = None) -> str:
 
 async def purge_cancelled_jobs(ctx) -> int:
     """Cron: hard-delete documents cancelled >24h ago and not resumed (the grace
-    window from the cancel-confirm dialog). Runs hourly; idempotent no-op when
-    nothing is due. Returns the number of documents reclaimed."""
+    window from the cancel-confirm dialog), then remove their now-orphaned blob
+    text/files. Runs hourly; idempotent no-op when nothing is due. Returns the
+    number of documents reclaimed."""
     pool = ctx["db_pool"]
     async with pool.acquire() as conn:
-        deleted = await repo.purge_cancelled(conn)
+        deleted, orphan_refs = await repo.purge_cancelled(conn)
+    # DB rows are gone; drop the storage they exclusively referenced. blob_storage
+    # .delete is a no-op if the blob is already gone, so this is safe to re-run.
+    for ref in orphan_refs:
+        await blob_storage.delete(ref)
     if deleted:
-        logger.info("purge_cancelled_jobs: reclaimed %d cancelled document(s) past 24h", deleted)
+        logger.info(
+            "purge_cancelled_jobs: reclaimed %d cancelled document(s) + %d blob(s) past 24h",
+            deleted, len(orphan_refs),
+        )
     return deleted
 
 

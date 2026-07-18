@@ -131,49 +131,73 @@ async def test_dispatcher_task_starts_on_startup_and_stops_on_shutdown(monkeypat
 
 # ── Cancelled-job 24h reclaim (purge) ────────────────────────────────────────
 
-class _CapturingConn:
-    """Records the last execute() SQL+args and returns a fixed status tag."""
-    def __init__(self, tag="DELETE 3"):
-        self.tag = tag
-        self.sql = None
-        self.args = None
+class _PurgeConn:
+    """Stand-in conn: fetch() returns the deleted rows; fetchval() answers the
+    'is this ref still referenced?' orphan check (default: nothing survives)."""
+    def __init__(self, deleted_rows, still_used_refs=()):
+        self.deleted_rows = deleted_rows
+        self.still_used = set(still_used_refs)
+        self.fetch_sql = None
+        self.fetch_args = None
 
-    async def execute(self, sql, *args):
-        self.sql = sql
-        self.args = args
-        return self.tag
+    async def fetch(self, sql, *args):
+        self.fetch_sql = sql
+        self.fetch_args = args
+        return self.deleted_rows
+
+    async def fetchval(self, sql, *args):
+        return 1 if args[0] in self.still_used else None
 
 
 @pytest.mark.asyncio
-async def test_purge_cancelled_parses_count_and_guards():
+async def test_purge_cancelled_returns_count_refs_and_guards():
     from app.db import repository as repo
 
-    conn = _CapturingConn("DELETE 5")
-    n = await repo.purge_cancelled(conn)
+    rows = [
+        {"text_storage_ref": "texts/abc", "file_storage_ref": None},
+        {"text_storage_ref": "texts/def", "file_storage_ref": "files/x"},
+    ]
+    conn = _PurgeConn(rows)
+    count, orphans = await repo.purge_cancelled(conn)
 
-    assert n == 5
-    assert conn.args == (24,)                          # default 24h window, parameterized
-    assert "cancelled" in conn.sql
-    assert "succeeded" in conn.sql                     # never nukes a good analysis
-    assert "make_interval" in conn.sql
+    assert count == 2
+    assert set(orphans) == {"texts/abc", "texts/def", "files/x"}
+    assert conn.fetch_args == (24,)                    # default 24h window, parameterized
+    assert "cancelled" in conn.fetch_sql
+    assert "succeeded" in conn.fetch_sql               # never nukes a good analysis
+    assert "make_interval" in conn.fetch_sql
+
+
+@pytest.mark.asyncio
+async def test_purge_cancelled_keeps_blobs_still_referenced():
+    """Content-addressed blobs: a ref shared by a surviving doc is NOT orphaned."""
+    from app.db import repository as repo
+
+    rows = [{"text_storage_ref": "texts/shared", "file_storage_ref": None}]
+    conn = _PurgeConn(rows, still_used_refs={"texts/shared"})
+    count, orphans = await repo.purge_cancelled(conn)
+
+    assert count == 1
+    assert orphans == []                               # blob kept — another doc uses it
 
 
 @pytest.mark.asyncio
 async def test_purge_cancelled_handles_empty_result():
     from app.db import repository as repo
 
-    assert await repo.purge_cancelled(_CapturingConn("DELETE 0")) == 0
-    assert await repo.purge_cancelled(_CapturingConn("")) == 0     # defensive parse
+    assert await repo.purge_cancelled(_PurgeConn([])) == (0, [])
 
 
 @pytest.mark.asyncio
-async def test_cron_purge_uses_pool(monkeypatch):
-    from app.modules.queue.worker import purge_cancelled_jobs
+async def test_cron_purge_deletes_orphaned_blobs(monkeypatch):
+    from app.modules.queue import worker
 
-    purge = AsyncMock(return_value=2)
-    monkeypatch.setattr("app.db.repository.purge_cancelled", purge)
+    monkeypatch.setattr("app.db.repository.purge_cancelled",
+                        AsyncMock(return_value=(2, ["texts/a", "files/b"])))
+    blob_delete = AsyncMock(return_value=True)
+    monkeypatch.setattr(worker.blob_storage, "delete", blob_delete)
 
-    deleted = await purge_cancelled_jobs(_ctx())
+    deleted = await worker.purge_cancelled_jobs(_ctx())
 
     assert deleted == 2
-    purge.assert_awaited_once()
+    assert blob_delete.await_count == 2                # both orphaned blobs removed
