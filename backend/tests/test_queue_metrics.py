@@ -203,7 +203,7 @@ async def test_process_analysis_success_emits_wait_processing_completed(local_me
 async def test_process_analysis_failure_emits_failed_status(local_metrics, monkeypatch):
     monkeypatch.setattr(
         "app.db.repository.get_document",
-        AsyncMock(return_value={"document_id": "doc-1", "text_storage_ref": None, "language": "en"}),
+        AsyncMock(return_value={"document_id": "doc-1", "text_storage_ref": None, "file_storage_ref": None, "language": "en"}),
     )
     monkeypatch.setattr("app.modules.queue.tasks.download_text", AsyncMock(return_value=None))
 
@@ -224,7 +224,7 @@ async def test_process_analysis_without_submitted_at_skips_wait_sample(local_met
     still process cleanly — the wait sample is just skipped, not an error."""
     monkeypatch.setattr(
         "app.db.repository.get_document",
-        AsyncMock(return_value={"document_id": "doc-1", "text_storage_ref": None, "language": "en"}),
+        AsyncMock(return_value={"document_id": "doc-1", "text_storage_ref": None, "file_storage_ref": None, "language": "en"}),
     )
     monkeypatch.setattr("app.modules.queue.tasks.download_text", AsyncMock(return_value=None))
 

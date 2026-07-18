@@ -4,10 +4,12 @@ Invokes the analysis provider (CONTRACT-AGENT — MockLLM locally, vLLM/agent in
 cloud, selected by LLM_PROVIDER), persists an analysis_runs + findings, and emits
 report_ready (CONTRACT-WS) to the owner. Called by the worker (process_job).
 """
+import hashlib
 import logging
 import time
 from datetime import datetime
 
+from app.core import blob_storage
 from app.core.blob_storage import download_text
 from app.core.telemetry.propagation import SPAN_ANALYSIS_PROVIDER, tracer, ws_push_span
 from app.core.telemetry.queue_metrics import record_job_end, record_job_start
@@ -51,11 +53,30 @@ async def process_analysis(conn, job, redis_client=None) -> str:
         if doc is None:
             raise RuntimeError(f"document {document_id} not found for job {job['job_id']}")
 
-        text = await download_text(doc["text_storage_ref"])
-        if not text:
-            raise RuntimeError(f"no stored text for document {document_id}")
-
         language = doc["language"] or "auto"
+        text = await download_text(doc["text_storage_ref"]) if doc["text_storage_ref"] else None
+        if not text:
+            # Fast-intake docs carry the RAW file, not text — extract it now
+            # (worker-side, so the doc showed as `queued` immediately at upload).
+            raw = await blob_storage.get(doc["file_storage_ref"]) if doc["file_storage_ref"] else None
+            if not raw:
+                raise RuntimeError(f"no stored text or file for document {document_id}")
+            from app.modules.ingestion.service import parse_document_async  # lazy: keep Docling out of worker import
+            result = await parse_document_async(raw, doc["original_filename"] or "upload")
+            if "error" in result:
+                raise RuntimeError(f"extraction failed for {document_id}: {result['error']}")
+            text = (result.get("text") or "").strip()
+            if not text:
+                raise RuntimeError(f"no extractable text for document {document_id}")
+            language = result.get("detected_language") or language
+            # Persist so a re-analysis reuses the text instead of re-extracting.
+            text_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            text_ref = await blob_storage.upload_text(text_sha, text)
+            if text_ref:
+                await repo.set_document_text(
+                    conn, document_id, text_ref, text_sha,
+                    result.get("detected_language"), result.get("page_count"),
+                )
         started = time.monotonic()
         # Bound concurrent model calls (CONTRACT-SEM) — shared with forum moderation.
         async with model_call_slot():

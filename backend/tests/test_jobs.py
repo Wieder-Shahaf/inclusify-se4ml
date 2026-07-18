@@ -65,7 +65,7 @@ async def test_batch_upload_creates_n_jobs(test_client, monkeypatch):
         "app.modules.ingestion.router.parse_document_async",
         AsyncMock(return_value={"text": "the sexual preference of the author", "page_count": 1, "detected_language": "en"}),
     )
-    monkeypatch.setattr("app.modules.ingestion.router._blob_upload_text", AsyncMock(return_value="ref"))
+    monkeypatch.setattr("app.modules.ingestion.router._blob_upload_file", AsyncMock(return_value="ref"))
     monkeypatch.setattr("app.modules.ingestion.router.enqueue_job", AsyncMock())
     monkeypatch.setattr("app.db.repository.create_document", AsyncMock(return_value="doc-x"))
     create_job = AsyncMock(side_effect=["job-1", "job-2"])
@@ -96,7 +96,7 @@ async def test_batch_upload_associates_documents_with_authenticated_user(test_cl
         "app.modules.ingestion.router.parse_document_async",
         AsyncMock(return_value={"text": "some text", "page_count": 1, "detected_language": "en"}),
     )
-    monkeypatch.setattr("app.modules.ingestion.router._blob_upload_text", AsyncMock(return_value="ref"))
+    monkeypatch.setattr("app.modules.ingestion.router._blob_upload_file", AsyncMock(return_value="ref"))
     monkeypatch.setattr("app.modules.ingestion.router.enqueue_job", AsyncMock())
     create_document = AsyncMock(return_value="doc-x")
     monkeypatch.setattr("app.db.repository.create_document", create_document)
@@ -127,7 +127,7 @@ async def test_batch_upload_guest_stays_anonymous(test_client, monkeypatch):
         "app.modules.ingestion.router.parse_document_async",
         AsyncMock(return_value={"text": "some text", "page_count": 1, "detected_language": "en"}),
     )
-    monkeypatch.setattr("app.modules.ingestion.router._blob_upload_text", AsyncMock(return_value="ref"))
+    monkeypatch.setattr("app.modules.ingestion.router._blob_upload_file", AsyncMock(return_value="ref"))
     monkeypatch.setattr("app.modules.ingestion.router.enqueue_job", AsyncMock())
     create_document = AsyncMock(return_value="doc-x")
     monkeypatch.setattr("app.db.repository.create_document", create_document)
