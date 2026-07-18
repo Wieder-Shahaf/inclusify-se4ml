@@ -156,38 +156,60 @@ async def set_job_status(conn: asyncpg.Connection, job_id, status: str, error_me
     )
 
 
-async def purge_cancelled(conn: asyncpg.Connection, older_than_hours: int = 24) -> int:
+async def purge_cancelled(conn: asyncpg.Connection, older_than_hours: int = 24) -> tuple[int, list[str]]:
     """Hard-delete documents whose LATEST job is 'cancelled' and was cancelled
     more than ``older_than_hours`` ago and that were never successfully analyzed.
 
     Cancelling keeps the document around (so the user can Resume); this reclaims
     it once the grace window passes. ON DELETE CASCADE on documents removes the
     doc's jobs/runs/findings/suggestions. The NOT EXISTS(succeeded) guard means
-    a document with a prior good analysis is never destroyed. Returns the count.
+    a document with a prior good analysis is never destroyed.
+
+    Returns ``(num_documents_deleted, orphaned_blob_refs)``. Blobs are
+    content-addressed (identical text ⇒ shared ref), so a ref is reported for
+    deletion ONLY when no surviving document still references it — the caller
+    then removes those blobs (repo stays DB-only; storage I/O lives in the cron).
     """
-    result = await conn.execute(
+    rows = await conn.fetch(
         """
         WITH latest AS (
             SELECT DISTINCT ON (document_id) document_id, status, finished_at
             FROM analysis_jobs
             ORDER BY document_id, submitted_at DESC
+        ),
+        deleted AS (
+            DELETE FROM documents d
+            USING latest l
+            WHERE d.document_id = l.document_id
+              AND l.status = 'cancelled'
+              AND l.finished_at < NOW() - make_interval(hours => $1)
+              AND NOT EXISTS (
+                  SELECT 1 FROM analysis_runs r
+                  WHERE r.document_id = d.document_id AND r.status = 'succeeded'
+              )
+            RETURNING d.text_storage_ref, d.file_storage_ref
         )
-        DELETE FROM documents d
-        USING latest l
-        WHERE d.document_id = l.document_id
-          AND l.status = 'cancelled'
-          AND l.finished_at < NOW() - make_interval(hours => $1)
-          AND NOT EXISTS (
-              SELECT 1 FROM analysis_runs r
-              WHERE r.document_id = d.document_id AND r.status = 'succeeded'
-          )
+        SELECT text_storage_ref, file_storage_ref FROM deleted
         """,
         older_than_hours,
     )
-    try:
-        return int(result.split()[-1])  # asyncpg returns e.g. "DELETE 3"
-    except (ValueError, AttributeError, IndexError):
-        return 0
+    count = len(rows)
+
+    candidate_refs: set[str] = set()
+    for r in rows:
+        for ref in (r["text_storage_ref"], r["file_storage_ref"]):
+            if ref:
+                candidate_refs.add(ref)
+
+    orphaned: list[str] = []
+    for ref in candidate_refs:
+        still_used = await conn.fetchval(
+            "SELECT 1 FROM documents WHERE text_storage_ref = $1 OR file_storage_ref = $1 LIMIT 1",
+            ref,
+        )
+        if not still_used:
+            orphaned.append(ref)
+    return count, orphaned
 
 
 #  Added error_message parameter to handle 'failed' runs
