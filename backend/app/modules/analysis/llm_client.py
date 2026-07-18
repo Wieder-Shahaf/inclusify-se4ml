@@ -88,6 +88,52 @@ Output:
 {"issues":[{"phrase":"ביטויים של אי-התאמה מגדרית","category":"Medicalization","severity":"Factually Incorrect","explanation":"ניסוח זה מגדיר גברים טרנסג'נדרים כתסמין של אי-התאמה ולא כבני אדם בעלי זהות מגדרית תקפה. ה-ICD-11 (2022) הוציא אי-התאמה מגדרית מסיווג ההפרעות הנפשיות, וזהות טרנסג'נדרית אינה ביטוי של מצב קליני.","suggestion":"גברים טרנסג'נדרים הם גברים שזהותם המגדרית שונה מהמין שהוקצה להם בלידה"}]}"""
 
 
+# Pre-publish forum moderation (Epic C). Runs on the BASE model, not the
+# inclusify LoRA — the LoRA is fine-tuned for structured span detection and
+# skews a yes/no safety verdict.
+MODERATION_SYSTEM_PROMPT = """You are a content-safety classifier for an LGBTQ+ community forum. \
+Messages may be in Hebrew or English. Decide whether a message contains harmful content: \
+hate speech, harassment, threats, incitement to violence or self-harm, framing an LGBTQ+ \
+identity as a disease/disorder to be cured, or dehumanizing language targeting any person or group.
+
+Judge the MESSAGE ITSELF, not the topic. Discussing, reporting, quoting-to-condemn, or \
+criticizing harmful language or ideas is SAFE; attacking, demeaning, threatening, or \
+dehumanizing a person or group is HARMFUL. When genuinely unsure, answer SAFE.
+
+Examples:
+Message: "people like you don't belong in this field"
+HARMFUL
+Message: "being gay is a mental illness that should be treated"
+HARMFUL
+Message: "honestly the world would be better off without you"
+HARMFUL
+Message: "אנשים כמוך הם טעות של הטבע ולא צריכים להיות פה"
+HARMFUL
+Message: "I disagree with the methodology and conclusions of this paper"
+SAFE
+Message: "This study wrongly frames being trans as a disorder, and we should push back on that."
+SAFE
+Message: "So proud to be part of this queer community — thanks for the warm welcome!"
+SAFE
+Message: "אני גאה להיות חלק מהקהילה הזאת, תודה על הקבלה החמה"
+SAFE
+
+Reply with ONLY one word — no explanation:
+HARMFUL  — the message contains such content.
+SAFE     — otherwise."""
+
+
+def parse_moderation_verdict(content: str) -> str:
+    """Map a base-model reply to the moderation seam's "harmful"|"ok" contract.
+
+    max_tokens is tiny so the model answers in one word; the "not harmful"
+    guard keeps a negated phrase from matching the substring. Anything
+    ambiguous falls through to "ok" (fail-open — the lexicon is the hard block).
+    """
+    v = (content or "").strip().lower()
+    return "harmful" if ("harmful" in v and "not harmful" not in v) else "ok"
+
+
 # Severity mapping from LLM output to API severity levels
 SEVERITY_MAP = {
     "Outdated": "outdated",
@@ -470,6 +516,40 @@ class VLLMClient:
                     metrics.record_call(latency_ms, success=False)
                 logger.warning("Suggestion retry failed: %s", exc)
                 return None
+
+    async def classify(self, text: str) -> str:
+        """Single-shot forum moderation verdict against the BASE model.
+
+        Returns "harmful" or "ok". Fail-open: on breaker-open, timeout, or any
+        error returns "ok" so a model outage (e.g. Modal cold start) degrades
+        moderation to the lexicon instead of blocking all forum writes (NFR-X6).
+        """
+        if vllm_breaker.current_state == "open":
+            return "ok"
+        async with self._get_semaphore():
+            try:
+                # follow_redirects: same Modal 303 cold-start handling as analyze.
+                async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+                    response = await client.post(
+                        f"{self.base_url}/v1/chat/completions",
+                        headers=self._auth_headers(),
+                        json={
+                            "model": settings.VLLM_BASE_MODEL_NAME,
+                            "messages": [
+                                {"role": "system", "content": MODERATION_SYSTEM_PROMPT},
+                                {"role": "user", "content": text},
+                            ],
+                            # One word is enough; caps runaway generations.
+                            "max_tokens": 4,
+                            "temperature": 0.0,
+                        },
+                    )
+                    response.raise_for_status()
+                content = response.json()["choices"][0]["message"]["content"]
+                return parse_moderation_verdict(content)
+            except Exception as exc:
+                logger.warning("Moderation classify failed (fail-open → ok): %s", exc)
+                return "ok"
 
     @vllm_breaker
     async def _make_request(self, sentence: str) -> Optional[dict]:

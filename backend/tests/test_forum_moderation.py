@@ -68,27 +68,38 @@ async def test_provider_flagged_text_blocks_when_lexicon_is_clean(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# HybridDetector (vLLM) path — no classify method yet (Q2 pending)
+# HybridDetector (vLLM) path — classifies against the base model
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
 async def test_hybrid_provider_lexicon_still_blocks(monkeypatch):
+    # Lexicon fires before the model — no classify call needed.
     monkeypatch.setattr(settings, "LLM_PROVIDER", "vllm")
+    classify_mock = AsyncMock(return_value="ok")
+    monkeypatch.setattr(HybridDetector, "classify", classify_mock)
     with pytest.raises(ModerationRejected):
         await moderate_or_raise("kys, you don't deserve to be here")
+    classify_mock.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_hybrid_provider_benign_passes_with_no_model_call(monkeypatch):
+async def test_hybrid_provider_benign_passes_via_base_model(monkeypatch):
     monkeypatch.setattr(settings, "LLM_PROVIDER", "vllm")
-    analyze_mock = AsyncMock()
-    monkeypatch.setattr(HybridDetector, "analyze", analyze_mock)
+    classify_mock = AsyncMock(return_value="ok")
+    monkeypatch.setattr(HybridDetector, "classify", classify_mock)
 
     assert await moderate_or_raise("Looking forward to the reading group tonight.") is None
+    classify_mock.assert_awaited_once()
 
-    analyze_mock.assert_not_called()
-    assert not hasattr(HybridDetector, "classify")  # design invariant: Q2 pending
+
+@pytest.mark.asyncio
+async def test_hybrid_provider_harmful_verdict_blocks(monkeypatch):
+    # Clean of lexicon terms, but the base-model classifier flags it.
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "vllm")
+    monkeypatch.setattr(HybridDetector, "classify", AsyncMock(return_value="harmful"))
+    with pytest.raises(ModerationRejected):
+        await moderate_or_raise("people like you are ruining this field")
 
 
 # ---------------------------------------------------------------------------
@@ -137,3 +148,41 @@ async def test_moderation_and_queue_share_semaphore_without_deadlock_or_starvati
 
     assert state["peak"] <= 2, state          # never oversubscribed (CONTRACT-SEM)
     assert queue_done["count"] == 4           # queue-side calls all finished, not starved
+
+
+# ---------------------------------------------------------------------------
+# Base-model verdict parsing + fail-open (VLLMClient.classify)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "reply, expected",
+    [
+        ("HARMFUL", "harmful"),
+        ("harmful.", "harmful"),
+        ("Harmful content", "harmful"),
+        ("SAFE", "ok"),
+        ("safe", "ok"),
+        ("not harmful", "ok"),      # negation must not match the substring
+        ("This is not harmful.", "ok"),
+        ("", "ok"),                  # empty / ambiguous → fail-open
+        ("   ", "ok"),
+    ],
+)
+def test_parse_moderation_verdict(reply, expected):
+    from app.modules.analysis.llm_client import parse_moderation_verdict
+
+    assert parse_moderation_verdict(reply) == expected
+
+
+@pytest.mark.asyncio
+async def test_classify_fails_open_when_breaker_open():
+    """A model outage must not block the forum — classify returns 'ok' (NFR-X6)."""
+    from app.modules.analysis.circuit_breaker import vllm_breaker
+    from app.modules.analysis.llm_client import VLLMClient
+
+    vllm_breaker.open()
+    try:
+        assert await VLLMClient().classify("anything at all") == "ok"
+    finally:
+        vllm_breaker.close()

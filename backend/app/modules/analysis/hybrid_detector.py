@@ -386,5 +386,14 @@ class HybridDetector:
 
         return llm_issues, mode, call_metrics
 
+    async def classify(self, text: str) -> str:
+        """Forum pre-publish moderation verdict ("harmful"|"ok").
+
+        Delegates to the vLLM base model (see VLLMClient.classify). Presence of
+        this method is what makes the moderation seam use the real model instead
+        of falling back to lexicon-only (see modules/forum/moderation.py).
+        """
+        return await self.client.classify(text)
+
 
 __all__ = ["HybridDetector", "detect_language", "CallMetrics"]

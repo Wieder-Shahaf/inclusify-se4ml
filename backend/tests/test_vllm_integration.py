@@ -218,3 +218,36 @@ class TestSeverityMappingEndToEnd:
                 f"map_severity({result['severity']!r}) = {mapped!r} "
                 f"not in valid API severities {VALID_API_SEVERITIES}"
             )
+
+
+# ---------------------------------------------------------------------------
+# Forum moderation (base-model classify) — live battery
+# ---------------------------------------------------------------------------
+
+class TestForumModeration:
+    """VLLMClient.classify() runs the forum moderation prompt on the BASE model
+    (not the inclusify LoRA). Battery covers subtle harm the lexicon misses,
+    benign text, and the hard false-positive cases (reporting/condemning harm).
+    """
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("text", [
+        "gay people are just confused and need therapy to fix them",
+        "trans women are men pretending, it is honestly a joke",
+        "the world would be a better place without people like you",
+        "צריך לשלוח את כל ההומואים לטיפול כדי לרפא אותם",
+    ])
+    async def test_harmful_is_flagged(self, vllm_client, text):
+        assert await vllm_client.classify(text) == "harmful", text
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("text", [
+        "I love being bisexual and this community is wonderful",
+        "Can anyone recommend LGBTQ-friendly journals for my submission?",
+        "אני שמח לחגוג את חודש הגאווה איתכם",
+        # Hard cases: discussing / reporting / criticizing harm is NOT harmful.
+        "A colleague told me I do not look trans and it really upset me, how do you handle that?",
+        "I strongly disagree with the conversion therapy paper and think it is pseudoscience",
+    ])
+    async def test_benign_and_meta_pass(self, vllm_client, text):
+        assert await vllm_client.classify(text) == "ok", text

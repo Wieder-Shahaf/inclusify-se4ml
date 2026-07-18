@@ -8,15 +8,16 @@ the ``LLM_PROVIDER`` setting:
   artificial per-call delay. For local dev and the graded concurrency tests
   (queue/forum), exactly as the staff brief suggests ("mock LLM with delay").
 
-``MockLLMProvider`` also implements ``classify(text) -> "harmful"|"ok"`` for
-Epic C's forum pre-publish moderation (T-C2.1) — a fast single-shot check,
-not part of the ``AnalysisProvider`` Protocol since ``HybridDetector`` has no
-model classifier yet (Q2 pending, PRD-C §14; moderation falls back to
-lexicon-only against that provider — see ``forum/moderation.py``).
+Both providers implement ``classify(text) -> "harmful"|"ok"`` for Epic C's
+forum pre-publish moderation (T-C2.1) — a fast single-shot check. ``MockLLMProvider``
+matches fixture phrases; ``HybridDetector`` calls the vLLM BASE model (not the
+inclusify LoRA). It stays off the ``AnalysisProvider`` Protocol (kept to just
+``analyze``) so a future provider without a classifier is still valid — the
+moderation seam probes for it with ``getattr`` and falls back to lexicon-only
+(see ``forum/moderation.py``).
 
 The P3 audit-agent (LangGraph, ``run_audit``/``classify_span`` over HTTP) is a
 future provider that slots in here behind the same interface.
-# ponytail: agent classifier for HybridDetector added when P3 wires it, not before.
 """
 import asyncio
 import logging
