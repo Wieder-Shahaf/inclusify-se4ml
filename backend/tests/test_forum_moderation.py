@@ -186,3 +186,29 @@ async def test_classify_fails_open_when_breaker_open():
         assert await VLLMClient().classify("anything at all") == "ok"
     finally:
         vllm_breaker.close()
+
+
+@pytest.mark.asyncio
+async def test_classify_times_out_fast_and_fails_open(monkeypatch):
+    """A slow/cold model must not hold the submit request: classify is wall-clock
+    bounded and fails open, so the post is never lost to a client disconnect."""
+    import time as _time
+
+    from app.modules.analysis import llm_client
+    from app.modules.analysis.llm_client import VLLMClient
+
+    monkeypatch.setattr(settings, "MODERATION_TIMEOUT_S", 0.05)
+
+    class _HangingClient:  # stands in for a cold Modal endpoint that never answers
+        def __init__(self, *a, **k): ...
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, *a, **k):
+            await asyncio.sleep(5)
+
+    monkeypatch.setattr(llm_client.httpx, "AsyncClient", _HangingClient)
+
+    t0 = _time.monotonic()
+    verdict = await VLLMClient().classify("some subtle text the lexicon misses")
+    assert verdict == "ok"
+    assert _time.monotonic() - t0 < 2, "classify did not honor the short timeout"

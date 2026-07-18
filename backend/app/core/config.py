@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     # LoRA is fine-tuned for structured span detection and degrades a yes/no
     # moderation prompt. Confirmed live via GET /v1/models on the Modal endpoint.
     VLLM_BASE_MODEL_NAME: str = "Qwen/Qwen2.5-3B-Instruct"
+    # Forum moderation sits on the user's submit path, so its classify call gets
+    # a SHORT wall-clock bound (not the 120s analysis timeout). On exceeding it
+    # — e.g. a Modal GPU cold start — classify fails open to the lexicon so the
+    # request returns fast and the post is never lost to a client disconnect.
+    MODERATION_TIMEOUT_S: float = 8.0
     # Max concurrent GPU calls across ALL users. Must match --max-num-seqs in vllm.service.
     # Current VM: T4 + Qwen2.5-3B, max-num-seqs=16. Raise when adding GPU capacity.
     VLLM_MAX_CONCURRENT: int = 16
