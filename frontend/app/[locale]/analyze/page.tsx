@@ -109,7 +109,6 @@ export default function AnalyzePage() {
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
-  const [batchSubmitting, setBatchSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Share to forum
   const [confirmShareOpen, setConfirmShareOpen] = useState(false);
@@ -262,15 +261,23 @@ export default function AnalyzePage() {
   }, [pastedText, analysisLanguage, t, handleApiError, privateMode, announce, finishAnalysis]);
 
   // Multi-document intake: enqueue all files on the batch endpoint (Epic B).
+  // Switch to the confirmation view IMMEDIATELY — extraction of many files is
+  // synchronous and slow, so we don't make the user stare at a spinner waiting
+  // for it. The upload runs in the background; per-file failures come back as
+  // `skipped` (the batch no longer aborts on one bad file), and a total failure
+  // reverts to the upload view with an error.
   const handleBatchUpload = useCallback(async () => {
     setErrorMessage(null);
-    setBatchSubmitting(true);
+    setViewState('multi-processing');
     try {
-      await uploadBatch(files);
-      setBatchSubmitting(false);
-      setViewState('multi-processing');
+      const res = await uploadBatch(files);
+      if (res?.skipped?.length) {
+        toast.warning(
+          `${res.skipped.length} file(s) couldn't be processed and were skipped: ` +
+          res.skipped.map((s) => s.filename).join(', '),
+        );
+      }
     } catch (error) {
-      setBatchSubmitting(false);
       if (error instanceof AnalysisCancelledError) return;
       console.error('Batch upload failed:', error);
       handleApiError(error);
@@ -489,7 +496,7 @@ export default function AnalyzePage() {
   const hasOversized = files.some(isOversized);
   const totalMb = files.reduce((sum, f) => sum + f.size, 0) / (1024 * 1024);
   const overTotal = totalMb > MAX_TOTAL_MB;
-  const canAnalyze = files.length > 0 && !hasOversized && !overTotal && !batchSubmitting;
+  const canAnalyze = files.length > 0 && !hasOversized && !overTotal;
 
   const startUpload = () => {
     if (!canAnalyze) return;
@@ -645,7 +652,7 @@ export default function AnalyzePage() {
                         <p style={{ margin: '2px 0 0', fontSize: 'var(--text-xs)', color: 'var(--status-danger)' }}>Total size ({totalMb.toFixed(1)}MB) exceeds the {MAX_TOTAL_MB}MB limit.</p>
                       )}
                       <Button variant="primary" leadingIcon={<ScanSearch width={16} height={16} />} disabled={!canAnalyze} onClick={(e) => { e.stopPropagation(); startUpload(); }} style={{ marginTop: 4 }}>
-                        {batchSubmitting ? 'Queueing…' : files.length > 1 ? `Analyze ${files.length} Files` : t('analyzePaper')}
+                        {files.length > 1 ? `Analyze ${files.length} Files` : t('analyzePaper')}
                       </Button>
                     </div>
                   )}

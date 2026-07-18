@@ -400,6 +400,7 @@ export interface BatchJob {
 export interface BatchUploadResult {
   count: number;
   jobs: BatchJob[];
+  skipped?: { filename: string; reason: string }[];
 }
 
 export async function uploadBatch(

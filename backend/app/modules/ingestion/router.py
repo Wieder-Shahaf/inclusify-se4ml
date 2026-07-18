@@ -14,7 +14,7 @@ from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Request, D
 from app.auth.users import current_user_optional
 from app.db.models import User
 from app.modules.ingestion.service import parse_document_async
-from app.modules.ingestion.schemas import UploadResponse, BatchUploadResponse, JobCreated
+from app.modules.ingestion.schemas import UploadResponse, BatchUploadResponse, JobCreated, SkippedFile
 from app.core.blob_storage import upload_file_bytes as _blob_upload_file
 from app.core.blob_storage import upload_text as _blob_upload_text
 from app.core.deps import require_feature
@@ -162,45 +162,52 @@ async def upload_batch(
     if not files:
         raise HTTPException(status_code=400, detail="No files provided.")
 
+    # Per-file resilience: one bad file (scanned PDF, unsupported, extraction
+    # error) must NOT abort the whole batch — the rest still get queued and the
+    # client still gets its "on it" confirmation. Failures are reported in
+    # `skipped`. The DB connection is acquired PER FILE (short holds) so a slow
+    # Docling extraction never pins a pool connection for the whole batch.
     jobs: list[JobCreated] = []
-    async with pool.acquire(timeout=10.0) as conn:
-        for file in files:
-            filename = file.filename or "unknown.ext"
+    skipped: list[SkippedFile] = []
+    for file in files:
+        filename = file.filename or "unknown.ext"
+        try:
             if file.content_type not in ALLOWED_CONTENT_TYPES:
-                raise HTTPException(status_code=400, detail=f"Unsupported file format: {filename}")
+                raise ValueError("unsupported file format")
             data = await file.read()
             if len(data) > MAX_FILE_SIZE:
-                raise HTTPException(status_code=400, detail=f"File too large (50MB limit): {filename}")
+                raise ValueError("file too large (50MB limit)")
 
             async with parse_semaphore:
                 result = await parse_document_async(data, filename)
             if "error" in result:
-                raise HTTPException(status_code=400, detail=f"{filename}: {result['error']}")
+                raise ValueError(result["error"])
             text = result["text"]
             if not text.strip():
-                raise HTTPException(status_code=422, detail=f"No extractable text in {filename} (scanned PDF?).")
+                raise ValueError("no extractable text (scanned PDF?)")
 
             # Persist the extracted text so the worker can fetch it for analysis.
             text_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
             text_ref = await _blob_upload_text(text_sha, text)
 
-            doc_id = await repo.create_document(
-                conn=conn,
-                user_id=current_user.id if current_user else None,
-                input_type=_INPUT_TYPE[file.content_type],
-                language="auto",
-                private_mode=False,
-                mime_type=file.content_type,
-                original_filename=filename,
-                text_storage_ref=text_ref,
-                text_sha256=text_sha,
-                detected_language=result.get("detected_language"),
-                page_count=result.get("page_count"),
-            )
-            job_id = await repo.create_job(
-                conn=conn, client_id=client_id, document_id=doc_id,
-                doc_length=len(text), urgent=urgent,
-            )
+            async with pool.acquire(timeout=10.0) as conn:
+                doc_id = await repo.create_document(
+                    conn=conn,
+                    user_id=current_user.id if current_user else None,
+                    input_type=_INPUT_TYPE[file.content_type],
+                    language="auto",
+                    private_mode=False,
+                    mime_type=file.content_type,
+                    original_filename=filename,
+                    text_storage_ref=text_ref,
+                    text_sha256=text_sha,
+                    detected_language=result.get("detected_language"),
+                    page_count=result.get("page_count"),
+                )
+                job_id = await repo.create_job(
+                    conn=conn, client_id=client_id, document_id=doc_id,
+                    doc_length=len(text), urgent=urgent,
+                )
             # T-F1.2 / CONTRACT-OTEL: capture the request span's traceparent
             # here so the worker/dispatcher can resume the same trace instead
             # of starting an orphaned root.
@@ -211,6 +218,19 @@ async def upload_batch(
                 job_id=str(job_id), document_id=str(doc_id), filename=filename,
                 doc_length=len(text), urgent=urgent,
             ))
+        except Exception as e:
+            logger.warning("Batch upload: skipping %s: %s", filename, e)
+            skipped.append(SkippedFile(filename=filename, reason=str(e)))
 
-    logger.info("Batch upload: client=%s files=%d jobs=%d urgent=%s", client_id, len(files), len(jobs), urgent)
-    return BatchUploadResponse(count=len(jobs), jobs=jobs)
+    # Only error out if EVERY file failed — otherwise it's a partial success.
+    if not jobs and skipped:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "all_failed",
+                    "message": "None of the uploaded files could be processed.",
+                    "skipped": [s.model_dump() for s in skipped]},
+        )
+
+    logger.info("Batch upload: client=%s files=%d jobs=%d skipped=%d urgent=%s",
+                client_id, len(files), len(jobs), len(skipped), urgent)
+    return BatchUploadResponse(count=len(jobs), jobs=jobs, skipped=skipped)
