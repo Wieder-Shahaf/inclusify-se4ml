@@ -127,3 +127,53 @@ async def test_dispatcher_task_starts_on_startup_and_stops_on_shutdown(monkeypat
     await _shutdown(ctx)
 
     assert task.cancelled()
+
+
+# ── Cancelled-job 24h reclaim (purge) ────────────────────────────────────────
+
+class _CapturingConn:
+    """Records the last execute() SQL+args and returns a fixed status tag."""
+    def __init__(self, tag="DELETE 3"):
+        self.tag = tag
+        self.sql = None
+        self.args = None
+
+    async def execute(self, sql, *args):
+        self.sql = sql
+        self.args = args
+        return self.tag
+
+
+@pytest.mark.asyncio
+async def test_purge_cancelled_parses_count_and_guards():
+    from app.db import repository as repo
+
+    conn = _CapturingConn("DELETE 5")
+    n = await repo.purge_cancelled(conn)
+
+    assert n == 5
+    assert conn.args == (24,)                          # default 24h window, parameterized
+    assert "cancelled" in conn.sql
+    assert "succeeded" in conn.sql                     # never nukes a good analysis
+    assert "make_interval" in conn.sql
+
+
+@pytest.mark.asyncio
+async def test_purge_cancelled_handles_empty_result():
+    from app.db import repository as repo
+
+    assert await repo.purge_cancelled(_CapturingConn("DELETE 0")) == 0
+    assert await repo.purge_cancelled(_CapturingConn("")) == 0     # defensive parse
+
+
+@pytest.mark.asyncio
+async def test_cron_purge_uses_pool(monkeypatch):
+    from app.modules.queue.worker import purge_cancelled_jobs
+
+    purge = AsyncMock(return_value=2)
+    monkeypatch.setattr("app.db.repository.purge_cancelled", purge)
+
+    deleted = await purge_cancelled_jobs(_ctx())
+
+    assert deleted == 2
+    purge.assert_awaited_once()
