@@ -16,7 +16,6 @@ from app.db.models import User
 from app.modules.ingestion.service import parse_document_async
 from app.modules.ingestion.schemas import UploadResponse, BatchUploadResponse, JobCreated, SkippedFile
 from app.core.blob_storage import upload_file_bytes as _blob_upload_file
-from app.core.blob_storage import upload_text as _blob_upload_text
 from app.core.deps import require_feature
 from app.core.telemetry.propagation import SPAN_QUEUE_ENQUEUE, inject_traceparent, tracer
 from app.core.telemetry.queue_metrics import record_enqueue
@@ -162,11 +161,12 @@ async def upload_batch(
     if not files:
         raise HTTPException(status_code=400, detail="No files provided.")
 
-    # Per-file resilience: one bad file (scanned PDF, unsupported, extraction
-    # error) must NOT abort the whole batch — the rest still get queued and the
-    # client still gets its "on it" confirmation. Failures are reported in
-    # `skipped`. The DB connection is acquired PER FILE (short holds) so a slow
-    # Docling extraction never pins a pool connection for the whole batch.
+    # FAST intake: store the raw file + create a queued job per document WITHOUT
+    # extracting — Docling extraction is slow and is now done by the worker
+    # (process_analysis) so the documents appear in My Analyses as `queued`
+    # IMMEDIATELY. Only cheap validation (type/size) can skip a file here; a
+    # per-file failure never aborts the batch. doc_length uses the file size as
+    # the SJF proxy (text length isn't known until the worker extracts).
     jobs: list[JobCreated] = []
     skipped: list[SkippedFile] = []
     for file in files:
@@ -178,17 +178,9 @@ async def upload_batch(
             if len(data) > MAX_FILE_SIZE:
                 raise ValueError("file too large (50MB limit)")
 
-            async with parse_semaphore:
-                result = await parse_document_async(data, filename)
-            if "error" in result:
-                raise ValueError(result["error"])
-            text = result["text"]
-            if not text.strip():
-                raise ValueError("no extractable text (scanned PDF?)")
-
-            # Persist the extracted text so the worker can fetch it for analysis.
-            text_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
-            text_ref = await _blob_upload_text(text_sha, text)
+            # Persist the RAW file so the worker can extract text from it later.
+            file_sha = hashlib.sha256(data).hexdigest()
+            file_ref = await _blob_upload_file(file_sha, filename, data)
 
             async with pool.acquire(timeout=10.0) as conn:
                 doc_id = await repo.create_document(
@@ -199,14 +191,11 @@ async def upload_batch(
                     private_mode=False,
                     mime_type=file.content_type,
                     original_filename=filename,
-                    text_storage_ref=text_ref,
-                    text_sha256=text_sha,
-                    detected_language=result.get("detected_language"),
-                    page_count=result.get("page_count"),
+                    file_storage_ref=file_ref,
                 )
                 job_id = await repo.create_job(
                     conn=conn, client_id=client_id, document_id=doc_id,
-                    doc_length=len(text), urgent=urgent,
+                    doc_length=len(data), urgent=urgent,
                 )
             # T-F1.2 / CONTRACT-OTEL: capture the request span's traceparent
             # here so the worker/dispatcher can resume the same trace instead
@@ -216,7 +205,7 @@ async def upload_batch(
             record_enqueue()
             jobs.append(JobCreated(
                 job_id=str(job_id), document_id=str(doc_id), filename=filename,
-                doc_length=len(text), urgent=urgent,
+                doc_length=len(data), urgent=urgent,
             ))
         except Exception as e:
             logger.warning("Batch upload: skipping %s: %s", filename, e)

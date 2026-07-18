@@ -55,10 +55,46 @@ async def test_process_analysis_mockllm(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_process_analysis_extracts_from_file_when_no_text(monkeypatch):
+    """Fast-intake doc: no stored text, worker extracts from the raw file, then
+    persists the extracted text (set_document_text) and analyzes it."""
+    settings.LLM_PROVIDER = "mock"
+    settings.MOCK_LLM_DELAY_MS = 0
+    try:
+        monkeypatch.setattr(
+            "app.db.repository.get_document",
+            AsyncMock(return_value={
+                "document_id": "doc-2", "text_storage_ref": None,
+                "file_storage_ref": "files/abc.txt", "original_filename": "abc.txt",
+                "language": "auto",
+            }),
+        )
+        monkeypatch.setattr("app.modules.queue.tasks.blob_storage.get", AsyncMock(return_value=b"raw bytes"))
+        monkeypatch.setattr("app.modules.queue.tasks.blob_storage.upload_text", AsyncMock(return_value="texts/abc.txt"))
+        parse = AsyncMock(return_value={"text": "the sexual preference of the author", "detected_language": "en", "page_count": 1})
+        monkeypatch.setattr("app.modules.ingestion.service.parse_document_async", parse)
+        set_text = AsyncMock()
+        monkeypatch.setattr("app.db.repository.set_document_text", set_text)
+        monkeypatch.setattr("app.db.repository.create_run", AsyncMock(return_value="run-2"))
+        monkeypatch.setattr("app.db.repository.insert_finding", AsyncMock(return_value="f-2"))
+        monkeypatch.setattr("app.db.repository.insert_suggestion", AsyncMock())
+        monkeypatch.setattr("app.db.repository.finish_run", AsyncMock())
+        monkeypatch.setattr("app.modules.queue.tasks.publish_to_user", AsyncMock())
+
+        run_id = await process_analysis(_FakeConn(), {"job_id": "j-2", "document_id": "doc-2", "client_id": "bob"}, redis_client=object())
+
+        assert run_id == "run-2"
+        parse.assert_awaited_once()          # extracted from the raw file
+        set_text.assert_awaited_once()       # extracted text persisted for reuse
+    finally:
+        settings.LLM_PROVIDER = "vllm"
+
+
+@pytest.mark.asyncio
 async def test_process_analysis_raises_without_text(monkeypatch):
     monkeypatch.setattr(
         "app.db.repository.get_document",
-        AsyncMock(return_value={"document_id": "doc-1", "text_storage_ref": None, "language": "en"}),
+        AsyncMock(return_value={"document_id": "doc-1", "text_storage_ref": None, "file_storage_ref": None, "language": "en"}),
     )
     monkeypatch.setattr("app.modules.queue.tasks.download_text", AsyncMock(return_value=None))
     with pytest.raises(RuntimeError):

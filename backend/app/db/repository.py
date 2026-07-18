@@ -25,12 +25,13 @@ async def create_document(
     author: Optional[str] = None,
     page_count: Optional[int] = None,
     detected_language: Optional[str] = None,
+    file_storage_ref: Optional[str] = None,
 ):
     row = await conn.fetchrow(
         """
         INSERT INTO documents
-          (user_id, input_type, language, private_mode, original_filename, mime_type, text_storage_ref, text_sha256, title, author, page_count, detected_language)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+          (user_id, input_type, language, private_mode, original_filename, mime_type, text_storage_ref, text_sha256, title, author, page_count, detected_language, file_storage_ref)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
         RETURNING document_id;
         """,
         user_id,
@@ -45,8 +46,33 @@ async def create_document(
         author,
         page_count,
         detected_language,
+        file_storage_ref,
     )
     return row["document_id"]
+
+
+async def set_document_text(
+    conn: asyncpg.Connection,
+    document_id,
+    text_storage_ref: str,
+    text_sha256: str,
+    detected_language: Optional[str] = None,
+    page_count: Optional[int] = None,
+):
+    """Persist the text a worker extracted from a queued doc's raw file, so
+    re-analysis reuses it instead of re-extracting (COALESCE keeps existing
+    detected_language/page_count if the worker didn't determine them)."""
+    await conn.execute(
+        """
+        UPDATE documents
+        SET text_storage_ref = $2,
+            text_sha256 = $3,
+            detected_language = COALESCE($4, detected_language),
+            page_count = COALESCE($5, page_count)
+        WHERE document_id = $1
+        """,
+        document_id, text_storage_ref, text_sha256, detected_language, page_count,
+    )
 
 
 async def create_run(conn: asyncpg.Connection, document_id, model_version: str, status: str, config_snapshot: dict):

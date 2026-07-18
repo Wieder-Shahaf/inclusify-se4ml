@@ -96,15 +96,22 @@ async def reanalyze_document(
         if doc is None or doc["user_id"] != user.id or doc["deleted_at"] is not None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
         text_ref = doc["text_storage_ref"]
-        if not text_ref:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot re-analyze: original text was not stored.")
-        text = await blob_storage.download_text(text_ref)
-        if not text:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot re-analyze: stored text unavailable.")
+        file_ref = doc["file_storage_ref"]
+        if not text_ref and not file_ref:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot re-analyze: the original document is no longer stored.")
+        # doc_length feeds SJF; use the stored text length when available, else 0
+        # (a fast-intake doc's text is re-extracted from file_ref by the worker).
+        doc_length = 0
+        if text_ref:
+            text = await blob_storage.download_text(text_ref)
+            if text:
+                doc_length = len(text)
+            elif not file_ref:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot re-analyze: stored text unavailable.")
         client_id = str(user.id)
         job_id = await repo.create_job(
             conn=conn, client_id=client_id, document_id=document_id,
-            doc_length=len(text), urgent=False,
+            doc_length=doc_length, urgent=False,
         )
     await enqueue_job(redis_client, job_id, client_id, time.time(), urgent=False)
     return {"job_id": str(job_id), "document_id": str(document_id), "status": "queued"}
