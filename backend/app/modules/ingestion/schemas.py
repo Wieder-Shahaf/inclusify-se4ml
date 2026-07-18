@@ -32,6 +32,12 @@ class JobCreated(BaseModel):
     status: str = "queued"
 
 
+class SkippedFile(BaseModel):
+    filename: str
+    reason: str
+
+
 class BatchUploadResponse(BaseModel):
     count: int
     jobs: List[JobCreated]
+    skipped: List[SkippedFile] = []
