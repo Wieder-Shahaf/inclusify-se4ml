@@ -25,7 +25,7 @@ import AnalysisReport from '@/components/analyze/AnalysisReport';
 import MultiProcessing from '@/components/analyze/MultiProcessing';
 import { Button, SegmentedControl, Switch, Textarea, Tooltip } from '@/components/ids';
 import {
-  FileText, Type, Lock, Languages, UploadCloud, ScanSearch, Sparkles,
+  FileText, Type, Lock, UploadCloud, ScanSearch, Sparkles,
   BarChart3, ShieldCheck, X,
 } from 'lucide-react';
 
@@ -103,8 +103,6 @@ export default function AnalyzePage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [processingStage, setProcessingStage] = useState<'uploading' | 'parsing' | 'analyzing' | 'generating' | 'complete'>('uploading');
   const [privateMode, setPrivateMode] = useState(false);
-  // Analysis language sent to the backend — independent of the site's UI locale (#51).
-  const [analysisLanguage, setAnalysisLanguage] = useState<'auto' | 'en' | 'he'>('auto');
   // Multi-file intake (Epic B queue)
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState('');
@@ -200,7 +198,7 @@ export default function AnalyzePage() {
       setProcessingStage('analyzing');
 
       const result = await analyzeText(uploadResult.text, {
-        language: analysisLanguage,
+        language: 'auto',
         privateMode,
         useAuth: true,
         signal: controller.signal,
@@ -224,7 +222,7 @@ export default function AnalyzePage() {
       console.error('Analysis failed:', error);
       handleApiError(error);
     }
-  }, [analysisLanguage, t, handleApiError, privateMode, announce, finishAnalysis]);
+  }, [t, handleApiError, privateMode, announce, finishAnalysis]);
 
   // Direct text input: feeds the same analysis pipeline but skips upload/extraction.
   const handleAnalyzeRawText = useCallback(async () => {
@@ -245,7 +243,7 @@ export default function AnalyzePage() {
 
     try {
       const result = await analyzeText(text, {
-        language: analysisLanguage,
+        language: 'auto',
         privateMode,
         useAuth: true,
         signal: controller.signal,
@@ -258,7 +256,7 @@ export default function AnalyzePage() {
       console.error('Analysis failed:', error);
       handleApiError(error);
     }
-  }, [pastedText, analysisLanguage, t, handleApiError, privateMode, announce, finishAnalysis]);
+  }, [pastedText, t, handleApiError, privateMode, announce, finishAnalysis]);
 
   // Multi-document intake: enqueue all files on the batch endpoint (Epic B).
   // Switch to the confirmation view IMMEDIATELY — extraction of many files is
@@ -553,24 +551,6 @@ export default function AnalyzePage() {
                     <Switch checked={privateMode} onCheckedChange={setPrivateMode} aria-label={t('privateMode.label')} />
                   </span>
                 </Tooltip>
-              </div>
-
-              {/* Analysis language (independent of UI locale, #51) */}
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, marginBottom: 16 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--text-muted)' }}>
-                  <Languages width={14} height={14} /> {t('languageSelector.label')}
-                </span>
-                <SegmentedControl
-                  value={analysisLanguage}
-                  onChange={(v) => setAnalysisLanguage(v as 'auto' | 'en' | 'he')}
-                  ariaLabel={t('languageSelector.label')}
-                  size="sm"
-                  options={[
-                    { value: 'auto', label: t('languageSelector.auto') },
-                    { value: 'en', label: t('languageSelector.en') },
-                    { value: 'he', label: t('languageSelector.he') },
-                  ]}
-                />
               </div>
 
               {/* Input mode */}

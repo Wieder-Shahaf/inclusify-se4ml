@@ -543,8 +543,10 @@
   font-family: var(--font-body);
   font-size: var(--text-xs);
   line-height: 1.4;
-  white-space: nowrap;
+  white-space: normal;
+  width: max-content;
   max-width: 260px;
+  text-align: center;
   box-shadow: var(--shadow-lg);
   opacity: 0;
   visibility: hidden;
