@@ -151,3 +151,7 @@ class WorkerSettings:
     redis_settings = _redis_settings()
     on_startup = _startup
     on_shutdown = _shutdown
+    # Cap concurrent pickups so pending docs stay `queued` (visible in the
+    # personal area) instead of all flipping to `running` at once. See
+    # QUEUE_WORKER_MAX_JOBS in config.
+    max_jobs = settings.QUEUE_WORKER_MAX_JOBS

@@ -493,7 +493,10 @@ export default function AnalyzePage() {
 
   const startUpload = () => {
     if (!canAnalyze) return;
-    if (files.length > 1) { handleBatchUpload(); return; }
+    // Logged-in queue users: every upload (1 or N) goes through the queue so it
+    // lands in My Analyses immediately as queued→running→done. Guests (no queue)
+    // keep the inline single-doc path with on-page results.
+    if (canMulti) { handleBatchUpload(); return; }
     handleFileSelect(files[0]);
   };
 

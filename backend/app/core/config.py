@@ -98,6 +98,13 @@ class Settings(BaseSettings):
     # document queue and forum moderation so neither starves the model. Match the
     # GPU's --max-num-seqs; with --scale worker=N the effective bound is N×this.
     QUEUE_MAX_CONCURRENT: int = 16
+    # Max jobs a single worker pulls off Arq at once. This is the knob that makes
+    # the queue *visible*: jobs beyond it stay unpicked, so they show as `queued`
+    # in the personal area (queued→running→done) instead of everything jumping to
+    # `running` at once. Kept below QUEUE_MAX_CONCURRENT so a picked-up job always
+    # gets a model slot immediately (no job stuck "running" while waiting on the
+    # semaphore). Raise for throughput; lower to make the queue more demonstrable.
+    QUEUE_WORKER_MAX_JOBS: int = 3
 
     # Azure Blob Storage
     AZURE_STORAGE_CONNECTION_STRING: str = ""
