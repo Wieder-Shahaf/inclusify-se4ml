@@ -26,16 +26,28 @@ visible to other clients.
    passes the lexicon gets exactly one `classify(text) → harmful|ok` call on
    the analysis-provider seam (CONTRACT-AGENT). Locally/CI this is
    `MockLLMProvider.classify` — deterministic verdicts, honoring
-   `MOCK_LLM_DELAY_MS` so concurrency tests exercise real interleaving. This
-   is deliberately *not* the full per-sentence analysis pipeline: moderation
-   latency sits on the user's submit button, so the check is one call, not N.
+   `MOCK_LLM_DELAY_MS` so concurrency tests exercise real interleaving. In
+   cloud (`LLM_PROVIDER=vllm`) it is `HybridDetector.classify`, one
+   chat-completion call. This is deliberately *not* the full per-sentence
+   analysis pipeline: moderation latency sits on the user's submit button, so
+   the check is one call, not N.
 
-**Q2 posture (PRD-C §14).** Whether cloud moderation uses the full Qwen-3B or
-a lighter classifier is a pending staff decision. The design isolates that
-choice behind the provider seam: under `LLM_PROVIDER=vllm` (HybridDetector,
-which has no classifier yet) moderation is lexicon-only, with the ceiling
-documented in-code; the P3 audit agent (or a Qwen classify prompt) slots in
-behind the same `classify` seam with no changes to any write path.
+**Q2 posture (PRD-C §14) — resolved: base Qwen2.5-3B, not the LoRA.** The
+per-message check runs on the **base** `Qwen/Qwen2.5-3B-Instruct` model, not
+the fine-tuned `inclusify` LoRA. vLLM serves both from one process
+(`--enable-lora` exposes both model IDs), so `classify` selects the base model
+by name (`VLLM_BASE_MODEL_NAME`) while document analysis keeps the LoRA — no
+extra server, no second GPU. This is deliberate: the LoRA is fine-tuned for
+structured span-level detection and skews a binary safety verdict, whereas the
+base instruct model handles a yes/no moderation prompt well. The classifier is
+few-shot prompted (HE/EN examples) and fails **open** — on breaker-open,
+timeout, or any model error it returns `ok`, so a model outage (e.g. a Modal
+cold start) degrades moderation to the lexicon instead of blocking every forum
+write (NFR-X6). A live battery (17/17: subtle harm caught, benign passed, and
+report/quote/criticize-the-harm cases correctly allowed) validates the prompt;
+`test_vllm_integration.py::TestForumModeration` re-runs it against a live
+endpoint. The P3 audit agent can still replace this behind the same `classify`
+seam with no write-path changes.
 
 ## 2. Moderation shares Epic B's concurrency infrastructure (NFR-C2, AC-C5)
 

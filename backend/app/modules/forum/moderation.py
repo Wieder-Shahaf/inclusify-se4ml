@@ -81,9 +81,8 @@ async def moderate_or_raise(text: str) -> None:
             provider = get_provider()
             classify = getattr(provider, "classify", None)
             if classify is None:
-                # ponytail: HybridDetector/vLLM has no classify yet — Q2 pending
-                # (PRD-C §14: full Qwen-3B vs a lighter classifier). Lexicon-only
-                # until P3 wires a model classifier behind this same seam.
+                # Defensive: a provider without a classifier (e.g. a future P3
+                # agent) degrades to lexicon-only rather than erroring.
                 return None
 
             # model_call_slot() is the instrumented shared-slot context manager

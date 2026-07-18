@@ -119,8 +119,12 @@ async def test_classifier_block_records_blocked_and_latency_and_semaphore_wait(m
 
 @pytest.mark.asyncio
 async def test_classifier_path_skipped_when_provider_has_no_classify(metrics_reader, monkeypatch):
-    # HybridDetector (vllm) has no classify — no semaphore wait should be recorded.
+    # Defensive fallback: a provider without classify (e.g. a future P3 agent)
+    # skips the model/semaphore path entirely — no semaphore wait recorded.
+    from app.modules.analysis.hybrid_detector import HybridDetector
+
     monkeypatch.setattr(settings, "LLM_PROVIDER", "vllm")
+    monkeypatch.delattr(HybridDetector, "classify", raising=False)
     assert await moderate_or_raise("Looking forward to the reading group tonight.") is None
 
     wait = _points(metrics_reader, "inclusify_moderation_semaphore_wait_seconds")
