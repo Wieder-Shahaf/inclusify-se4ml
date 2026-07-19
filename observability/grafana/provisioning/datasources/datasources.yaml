@@ -13,6 +13,12 @@ datasources:
     access: proxy
     url: http://tempo:3200
     uid: tempo
+  # Loki — logs for the "Logs" dashboard.
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    uid: loki
   # App DB (read live for the live-demo "connected users" table/count).
   # Creds come from the grafana container env (compose forwards PG* with dev
   # defaults; the VM .env supplies the real password).

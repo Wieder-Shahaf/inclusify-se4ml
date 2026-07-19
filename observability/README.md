@@ -1,42 +1,64 @@
-# Observability stack (T-F1.1)
+# Observability stack (T-F1.1 / T-F3.1)
 
 Local-first telemetry: OTel Collector + Tempo (traces) + Prometheus (metrics) +
-Grafana (dashboards). Separate compose file — the base stack runs unchanged
-without it.
+**Loki + Promtail (logs)** + Grafana (dashboards).
 
-## Run (combined with the core stack)
+## Auto-start
+
+The base `docker-compose.yml` pulls this file in via `include:`, so the whole
+stack comes up automatically with the app:
 
 ```
-docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile dev up
+docker compose --profile dev up
 ```
 
-Combined `-f` runs share the project's default network automatically, so
-`backend`/`worker` reach the collector at `http://otel-collector:4318` with no
-extra config.
+Everything shares the default network; `backend`/`worker` reach the collector at
+`http://otel-collector:4318`, promtail ships every container's logs to Loki, and
+Grafana is served behind the edge at **http://localhost/grafana** (nginx
+`location /grafana/`). No direct :3001 anymore — the subpath route is the same
+URL locally and on Azure.
 
-## Ports
+## Dashboards (auto-provisioned)
 
-| Service       | Host port | Notes                                   |
-|---------------|-----------|------------------------------------------|
-| grafana       | 3001      | 3000 is taken by the frontend            |
-| prometheus    | 9090      | dev convenience / direct query           |
-| tempo         | 3200      | query API, used by Grafana + smoke test  |
-| otel-collector| 4318      | OTLP HTTP, published for host-side debug/smoke |
+| Folder  | Dashboard                | What it shows |
+|---------|--------------------------|---------------|
+| General | **Main — Traffic & Activity** | live req/s, latency, connected users, queue + forum activity |
+| General | **Logs**                 | all services' logs; filter by service / level / **user_id** / **run_id** / regex; colour-coded, tracebacks |
+| SE4ML   | Queue Fairness, Scalability, Moderation, HTTP by Replica | graded T-F3.1 dashboards feeding the reports |
 
-## Data flow
+## Logs — how filtering works
 
-`backend`/`worker` → `otel-collector:4318` (OTLP HTTP) → traces exported to
-`tempo:4317` (OTLP), metrics exposed on `otel-collector:8889` and scraped by
-`prometheus` every 5s → `grafana` (datasources auto-provisioned, anonymous
-admin for local dev).
+Backend/worker emit **JSON** logs (`LOG_FORMAT=json`) carrying `user_id` /
+`run_id` / `job_id` / `document_id` via a `ContextVar` (see
+`backend/app/core/logging_config.py`). Promtail ships them with low-cardinality
+labels only (`service`, `level`); the high-cardinality ids stay in the line and
+are filtered at query time in Grafana (`| json | user_id="…"`) — never as Loki
+labels. The Logs dashboard's `$user_id` / `$run_id` textboxes drive that filter.
+
+## Ports (dev convenience; VM = NSG-blocked)
+
+| Service        | Host port | Notes |
+|----------------|-----------|-------|
+| grafana        | —         | via the edge only: http://localhost/grafana |
+| loki           | 3100      | push + query (smoke test) |
+| prometheus     | 9090      | direct query |
+| tempo          | 3200      | query API |
+| otel-collector | 4318      | OTLP HTTP |
 
 ## Smoke test (AC-F1)
 
-With the combined stack up:
+With the stack up:
 
 ```
 ./observability/smoke.sh
 ```
 
-Sends one test span + metric through the collector and checks they arrive in
-Tempo and Prometheus.
+Sends a span + metric + log line through the pipeline and confirms they land in
+Tempo, Prometheus and Loki.
+
+## Azure
+
+`deploy.yml` layers `-f docker-compose.observability.yml --profile prod`, so the
+same stack runs on the VM. Grafana is reached at `https://$FQDN/grafana`
+(caddy→nginx). Lock it down in the VM `.env`: `GRAFANA_ANONYMOUS=false`,
+`GRAFANA_ADMIN_PASSWORD=…`, `GRAFANA_ROOT_URL=https://$FQDN/grafana/`.

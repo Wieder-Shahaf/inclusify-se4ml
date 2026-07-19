@@ -1,0 +1,51 @@
+# Promtail — discovers every container via the Docker socket and ships its
+# stdout to Loki. Labels stay LOW-cardinality (service, container, level); the
+# backend/worker JSON fields (user_id, run_id, ...) are parsed at QUERY time in
+# Grafana, never turned into labels.
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+  log_level: warn
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: docker
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 5s
+    relabel_configs:
+      # Drop the observability stack's OWN logs — you don't debug the app with
+      # them, and Grafana's query-logs are a self-observation feedback loop
+      # (watching the dashboard would otherwise manufacture most of its own logs).
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_service']
+        regex: '(grafana|loki|promtail|prometheus|tempo|otel-collector)'
+        action: drop
+      # /inclusify-backend-1 -> container="inclusify-backend-1"
+      - source_labels: ['__meta_docker_container_name']
+        regex: '/(.*)'
+        target_label: 'container'
+      # compose service name ("backend", "worker", "nginx", ...) — the primary
+      # filter dimension on the dashboard.
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_service']
+        target_label: 'service'
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_project']
+        target_label: 'project'
+    pipeline_stages:
+      # Only our services emit JSON — pull `level` out as a label there so the
+      # logs panel colours by severity and the $level dropdown works. Other
+      # services (postgres/redis/nginx) pass through as raw lines.
+      - match:
+          selector: '{service=~"backend|worker"}'
+          stages:
+            - json:
+                expressions:
+                  level: level
+            - labels:
+                level:
+# ponytail: scrapes ALL containers on the host, not just this compose project.
+# Fine for local/VM; to scope it, add a relabel `keep` on the `project` label.

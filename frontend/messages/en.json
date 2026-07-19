@@ -25,7 +25,23 @@
       "overview": "Overview",
       "users": "Users",
       "modelPerformance": "Model Performance",
-      "feedback": "Feedback"
+      "feedback": "Feedback",
+      "observability": "Observability"
+    },
+    "observability": {
+      "title": "Observability",
+      "subtitle": "Grafana dashboards for live traffic and full-text log search across all services — filter by user or run to trace an analysis end to end.",
+      "main": {
+        "title": "Main — Traffic & Activity",
+        "desc": "Live request rate, latency, connected users, and queue/forum activity.",
+        "open": "Open dashboard"
+      },
+      "logs": {
+        "title": "Logs",
+        "desc": "Every service's logs in one place. Filter by user ID, run ID, service and level; errors and tracebacks are colour-coded.",
+        "open": "Open logs"
+      },
+      "allDashboards": "All dashboards (Grafana)"
     },
     "modelMetrics": {
       "kpis": {

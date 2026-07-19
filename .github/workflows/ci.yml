@@ -150,6 +150,7 @@ jobs:
           BUILD_TARGET=development
           LLM_PROVIDER=mock
           MOCK_LLM_DELAY_MS=200
+          OTEL_EXPORTER_OTLP_ENDPOINT=
           EOF
 
       - name: Start stack with docker compose

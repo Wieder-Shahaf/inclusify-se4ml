@@ -4,7 +4,14 @@
 # One-time VM setup: place this file + infra/vm/Caddyfile + a filled .env
 # (JWT_SECRET, FQDN=<staff fqdn>, VLLM_URL, OAuth/Resend keys) in ~/app.
 # Deploys are then: docker compose -f docker-compose.vm.yml pull && up -d
-# (run by CI over SSH — .github/workflows/deploy.yml deploy-vm job).
+# (run by CI over SSH — .github/workflows/deploy.yml deploy-vm job, which layers
+# `-f docker-compose.observability.yml --profile prod` to bring up the telemetry
+# stack: Grafana at https://$FQDN/grafana via the caddy→nginx edge).
+#
+# Observability .env vars (Grafana is public via /grafana on the VM, so lock it):
+#   GRAFANA_ANONYMOUS=false            # require login (never anon-Admin publicly)
+#   GRAFANA_ADMIN_PASSWORD=<secret>    # the Grafana admin login
+#   GRAFANA_ROOT_URL=https://<fqdn>/grafana/
 # ponytail: standalone rather than an overlay — compose overlays can't remove
 # the dev profile's source mounts/published ports, and R6/least-exposure wants
 # no dev conveniences here.
@@ -76,7 +83,12 @@ services:
       - LLM_PROVIDER=${LLM_PROVIDER:-vllm}
       - AZURE_STORAGE_CONNECTION_STRING=${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}
       - FEATURE_FORUM=${FEATURE_FORUM:-true}
-      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      # Observability: the collector comes up with the -f docker-compose.
+      # observability.yml overlay (see deploy.yml), so default the endpoint to it
+      # and emit JSON logs for Loki / the Logs dashboard. Empty the endpoint or
+      # set LOG_FORMAT=console to opt out.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+      - LOG_FORMAT=${LOG_FORMAT:-json}
     depends_on:
       postgres:
         condition: service_healthy

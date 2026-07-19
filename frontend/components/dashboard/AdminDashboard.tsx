@@ -9,6 +9,7 @@ import ModelPerformanceTab from './ModelPerformanceTab';
 import OverviewTab from './OverviewTab';
 import UsersTab from './UsersTab';
 import FeedbackTab from './FeedbackTab';
+import ObservabilityTab, { type ObservabilityTranslations } from './ObservabilityTab';
 
 interface AdminDashboardProps {
   translations: {
@@ -19,6 +20,7 @@ interface AdminDashboardProps {
       users: string;
       modelPerformance: string;
       feedback: string;
+      observability: string;
     };
     modelMetrics: {
       kpis: {
@@ -74,10 +76,11 @@ interface AdminDashboardProps {
       falsePositive: string;
       anonymous: string;
     };
+    observability: ObservabilityTranslations & { title: string };
   };
 }
 
-type TabKey = 'overview' | 'users' | 'model-performance' | 'feedback';
+type TabKey = 'overview' | 'users' | 'model-performance' | 'feedback' | 'observability';
 
 // Skeleton loader for suspense fallback
 function DashboardSkeleton() {
@@ -118,6 +121,7 @@ function AdminDashboardContent({ translations }: AdminDashboardProps) {
     { key: 'users', label: translations.tabs.users },
     { key: 'model-performance', label: translations.tabs.modelPerformance },
     { key: 'feedback', label: translations.tabs.feedback },
+    { key: 'observability', label: translations.tabs.observability },
   ];
 
   const timeRangeOptions = [
@@ -150,7 +154,7 @@ function AdminDashboardContent({ translations }: AdminDashboardProps) {
       </div>
 
       {/* Tab Navigation */}
-      <div className="grid h-11 shrink-0 grid-cols-4 border-b border-slate-200 dark:border-slate-700">
+      <div className="grid h-11 shrink-0 grid-cols-5 border-b border-slate-200 dark:border-slate-700">
         {tabs.map((tab) => (
           <button
             key={tab.key}
@@ -190,6 +194,9 @@ function AdminDashboardContent({ translations }: AdminDashboardProps) {
         )}
         {activeTab === 'feedback' && (
           <FeedbackTab translations={translations.feedback} />
+        )}
+        {activeTab === 'observability' && (
+          <ObservabilityTab translations={translations.observability} />
         )}
       </div>
     </div>
