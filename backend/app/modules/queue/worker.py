@@ -187,3 +187,9 @@ class WorkerSettings:
     # personal area) instead of all flipping to `running` at once. See
     # QUEUE_WORKER_MAX_JOBS in config.
     max_jobs = settings.QUEUE_WORKER_MAX_JOBS
+    # arq's default job_timeout is 300s — a real PDF job is worker-side Docling
+    # extraction (~40-70s) + the analysis gather (<= ANALYSIS_TIMEOUT_S, 420s)
+    # + the per-finding suggestion tail (<= SUGGESTION_TIMEOUT_S each), which
+    # together legitimately exceed it (observed: a 12-page PDF killed at
+    # 300.01s mid-suggestion). Genuinely hung jobs still get reaped.
+    job_timeout = 900

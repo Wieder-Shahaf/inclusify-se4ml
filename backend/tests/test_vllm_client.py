@@ -333,3 +333,11 @@ class TestVLLMClient:
             result = await client.analyze_sentence("Test sentence.")
 
         assert result is None
+
+
+class TestSuggestionTimeout:
+    def test_settings_has_suggestion_timeout(self):
+        """Suggestion regeneration must not inherit the 240s cold-start budget."""
+        from app.core.config import settings
+
+        assert settings.SUGGESTION_TIMEOUT_S <= 30.0

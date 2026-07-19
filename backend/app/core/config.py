@@ -74,6 +74,19 @@ class Settings(BaseSettings):
     # — e.g. a Modal GPU cold start — classify fails open to the lexicon so the
     # request returns fast and the post is never lost to a client disconnect.
     MODERATION_TIMEOUT_S: float = 8.0
+    # Per-call cap for the optional post-analysis suggestion regeneration.
+    # These run sequentially per finding AFTER the model is already warm, so a
+    # few seconds each is normal — without this cap they inherit VLLM_TIMEOUT
+    # (240s for Modal cold starts) and one hung call stalls the job for minutes.
+    SUGGESTION_TIMEOUT_S: float = 30.0
+    # Overall cap for one document's sentence-analysis fan-out (the gather in
+    # hybrid_detector). 180s fit the old interactive-only path but a real
+    # 12-page paper is ~430 sentence calls / VLLM_MAX_CONCURRENT lanes — it
+    # sat exactly on the 180s cliff and timed out into empty results. Queue
+    # jobs dominate real usage and can afford the wait; the direct analyze
+    # path worst-case outlives nginx's 300s read timeout, which only guests
+    # pasting huge texts could hit.
+    ANALYSIS_TIMEOUT_S: float = 420.0
     # Max concurrent GPU calls across ALL users. Must match --max-num-seqs in vllm.service.
     # Current VM: T4 + Qwen2.5-3B, max-num-seqs=16. Raise when adding GPU capacity.
     VLLM_MAX_CONCURRENT: int = 16

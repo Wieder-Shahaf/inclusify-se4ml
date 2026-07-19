@@ -240,3 +240,11 @@ async def test_delete_document_keeps_shared_blob():
     conn = _PurgeConn([{"text_storage_ref": "texts/shared", "file_storage_ref": None}],
                       still_used_refs={"texts/shared"})
     assert await repo.delete_document(conn, "doc-1") == []
+
+
+def test_worker_job_timeout_covers_real_pdf_jobs():
+    """arq's 300s default killed a 12-page PDF job mid-suggestion (Docling +
+    analysis gather + suggestion tail legitimately exceed it)."""
+    from app.modules.queue.worker import WorkerSettings
+
+    assert WorkerSettings.job_timeout == 900
