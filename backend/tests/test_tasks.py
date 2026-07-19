@@ -99,3 +99,57 @@ async def test_process_analysis_raises_without_text(monkeypatch):
     monkeypatch.setattr("app.modules.queue.tasks.download_text", AsyncMock(return_value=None))
     with pytest.raises(RuntimeError):
         await process_analysis(_FakeConn(), {"job_id": "j", "document_id": "doc-1", "client_id": "a"})
+
+
+@pytest.mark.asyncio
+async def test_process_analysis_fails_when_model_unavailable(monkeypatch):
+    """A dead vLLM (all calls fail) must fail the job — never persist a
+    'succeeded, 0 findings, score 100' run the user would read as clean."""
+    from app.modules.analysis.call_metrics import CallMetrics
+
+    class _DeadProvider:
+        async def analyze(self, text, language="auto", chunks=None):
+            metrics = CallMetrics(total_sentences=3)
+            metrics.llm_calls = 3
+            metrics.llm_successes = 0
+            return [], "llm", metrics
+
+    monkeypatch.setattr("app.modules.queue.tasks.get_provider", lambda: _DeadProvider())
+    monkeypatch.setattr(
+        "app.db.repository.get_document",
+        AsyncMock(return_value={"document_id": "doc-1", "text_storage_ref": "blob://x/y.txt", "language": "en"}),
+    )
+    monkeypatch.setattr("app.modules.queue.tasks.download_text", AsyncMock(return_value="some document text"))
+    create_run = AsyncMock(return_value="run-x")
+    monkeypatch.setattr("app.db.repository.create_run", create_run)
+
+    with pytest.raises(RuntimeError, match="model unavailable"):
+        await process_analysis(_FakeConn(), {"job_id": "j", "document_id": "doc-1", "client_id": "a"})
+    create_run.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_process_analysis_fails_on_detector_unavailable_flag(monkeypatch):
+    """The gather-timeout path records ZERO calls (nothing to count, breaker
+    closed) — the detector's explicit llm_unavailable flag must still fail the
+    job instead of persisting an empty 'clean' run."""
+    from app.modules.analysis.call_metrics import CallMetrics
+
+    class _TimedOutProvider:
+        async def analyze(self, text, language="auto", chunks=None):
+            metrics = CallMetrics(total_sentences=2)  # no calls recorded at all
+            metrics.llm_unavailable = True
+            return [], "llm", metrics
+
+    monkeypatch.setattr("app.modules.queue.tasks.get_provider", lambda: _TimedOutProvider())
+    monkeypatch.setattr(
+        "app.db.repository.get_document",
+        AsyncMock(return_value={"document_id": "doc-1", "text_storage_ref": "blob://x/y.txt", "language": "en"}),
+    )
+    monkeypatch.setattr("app.modules.queue.tasks.download_text", AsyncMock(return_value="some document text"))
+    create_run = AsyncMock(return_value="run-x")
+    monkeypatch.setattr("app.db.repository.create_run", create_run)
+
+    with pytest.raises(RuntimeError, match="model unavailable"):
+        await process_analysis(_FakeConn(), {"job_id": "j", "document_id": "doc-1", "client_id": "a"})
+    create_run.assert_not_awaited()

@@ -360,7 +360,7 @@ async def analyze_text(
     # instead of a silent 200 with zero issues (a false negative the user would
     # read as "text is clean" — and that would persist as an empty run).
     # Partial success still returns partial results.
-    llm_unavailable = (
+    llm_unavailable = call_metrics.llm_unavailable or (
         isinstance(active_provider, HybridDetector)
         and call_metrics.llm_successes == 0
         and (call_metrics.llm_calls > 0 or vllm_breaker.current_state == "open")

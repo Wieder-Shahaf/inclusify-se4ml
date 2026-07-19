@@ -121,6 +121,10 @@ services:
       # (host.docker.internal reaches the tunnel on the host from inside the container)
       - VLLM_URL=${VLLM_URL:-http://host.docker.internal:8001}
       - VLLM_API_KEY=${VLLM_API_KEY:-}
+      # Serverless Modal vLLM: long timeout for cold starts, and scale-to-zero
+      # mode so the analyze-page health poll doesn't pin the GPU awake.
+      - VLLM_TIMEOUT=${VLLM_TIMEOUT:-240}
+      - MODEL_SCALE_TO_ZERO=${MODEL_SCALE_TO_ZERO:-false}
       # Analysis provider seam (CONTRACT-AGENT): 'vllm' (default) or 'mock' —
       # deterministic fixture findings, no GPU/tunnel needed. Used for the
       # page-QA sweep (#51/#52); MOCK_LLM_DELAY_MS keeps queue timing realistic.
