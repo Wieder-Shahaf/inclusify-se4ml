@@ -654,6 +654,11 @@ export default function MyAnalysesPage() {
                       <Dot />
                       <StatusPill status={r.status} locale={locale} />
                     </div>
+                    {r.status === 'failed' && r.doc.error && (
+                      <p style={{ margin: '6px 0 0', fontSize: 'var(--text-xs)', color: 'var(--status-danger)' }}>
+                        {r.doc.error}
+                      </p>
+                    )}
                     {completedRow && (
                       r.findingsCount > 0 && r.entry ? (
                         <div style={{ display: 'flex', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>

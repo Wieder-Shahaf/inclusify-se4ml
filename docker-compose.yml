@@ -136,7 +136,11 @@ services:
       # OpenTelemetry (T-F1.2) — the collector lives in a separate compose file
       # and may not be running; OTLP export fails soft either way. Empty this
       # var to run backend+worker exporter-free (matches bare uvicorn/tests).
-      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+      # Empty default: telemetry bootstrap is a no-op unless set. Defaulting to
+      # otel-collector:4318 made every local run (no observability profile)
+      # spam endless exporter retry errors. The VM/observability setups set
+      # this explicitly in their env.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       - GIT_COMMIT=${GIT_COMMIT:-}
     # No published port — the backend is reachable only via the nginx edge
     # (CONTRACT-TOPO). This is what lets `--scale backend=N` sit behind one entry.

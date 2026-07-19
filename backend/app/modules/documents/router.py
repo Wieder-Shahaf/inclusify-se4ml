@@ -77,6 +77,9 @@ async def list_my_documents(
                 "page_count": d["page_count"],
                 "created_at": _utc_iso(d["created_at"]),
                 "status": d["job_status"] or (d["reports"][0]["status"] if d["reports"] else None),
+                # Why the latest job failed (e.g. "Document exceeds 50 page
+                # limit") — surfaced in My Analyses so users don't need logs.
+                "error": d["job_error"],
                 "reports": [_serialize_report(r) for r in d["reports"]],
             }
             for d in docs

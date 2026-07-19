@@ -51,9 +51,12 @@ async def process_analysis(conn, job, redis_client=None) -> str:
     proc_started = time.monotonic()
 
     try:
+        # Raised messages become analysis_jobs.error_message, which is shown
+        # verbatim in My Analyses — keep them user-facing; ids go to the logs.
         doc = await repo.get_document(conn, document_id)
         if doc is None:
-            raise RuntimeError(f"document {document_id} not found for job {job['job_id']}")
+            logger.error("process_analysis: document %s not found for job %s", document_id, job["job_id"])
+            raise RuntimeError("The document could not be found.")
 
         language = doc["language"] or "auto"
         text = await download_text(doc["text_storage_ref"]) if doc["text_storage_ref"] else None
@@ -62,14 +65,17 @@ async def process_analysis(conn, job, redis_client=None) -> str:
             # (worker-side, so the doc showed as `queued` immediately at upload).
             raw = await blob_storage.get(doc["file_storage_ref"]) if doc["file_storage_ref"] else None
             if not raw:
-                raise RuntimeError(f"no stored text or file for document {document_id}")
+                logger.error("process_analysis: no stored text or file for document %s", document_id)
+                raise RuntimeError("The original document is no longer stored — please upload it again.")
             from app.modules.ingestion.service import parse_document_async  # lazy: keep Docling out of worker import
             result = await parse_document_async(raw, doc["original_filename"] or "upload")
             if "error" in result:
-                raise RuntimeError(f"extraction failed for {document_id}: {result['error']}")
+                logger.error("process_analysis: extraction failed for %s: %s", document_id, result["error"])
+                raise RuntimeError(result["error"])
             text = (result.get("text") or "").strip()
             if not text:
-                raise RuntimeError(f"no extractable text for document {document_id}")
+                logger.error("process_analysis: no extractable text for document %s", document_id)
+                raise RuntimeError("No text could be extracted from this document.")
             language = result.get("detected_language") or language
             # Persist so a re-analysis reuses the text instead of re-extracting.
             text_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -96,9 +102,12 @@ async def process_analysis(conn, job, redis_client=None) -> str:
             call_metrics.llm_successes == 0
             and (call_metrics.llm_calls > 0 or vllm_breaker.current_state == "open")
         ):
-            raise RuntimeError(
-                "analysis model unavailable (all LLM calls failed or circuit open)"
+            logger.error(
+                "process_analysis: model unavailable for %s (calls=%d successes=%d breaker=%s)",
+                document_id, call_metrics.llm_calls, call_metrics.llm_successes,
+                vllm_breaker.current_state,
             )
+            raise RuntimeError("The analysis model was unavailable — please re-analyze.")
 
         # Same clean-text score as the direct analyze path — queued runs must
         # not show a blank score in history.

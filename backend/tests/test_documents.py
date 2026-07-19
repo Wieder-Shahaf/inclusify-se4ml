@@ -48,10 +48,10 @@ def _run_row(document_id, status="succeeded"):
     }
 
 
-def _job_row(document_id, status="queued"):
+def _job_row(document_id, status="queued", error_message=None):
     """A row from the DISTINCT ON (document_id) analysis_jobs query — the
     document's latest queue job status (T-B1.2, CONTRACT-JOBS)."""
-    return {"document_id": document_id, "status": status}
+    return {"document_id": document_id, "status": status, "error_message": error_message}
 
 
 def _make_pool(doc_rows, run_rows, job_rows=None):
