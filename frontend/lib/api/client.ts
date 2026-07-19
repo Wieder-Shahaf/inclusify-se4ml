@@ -493,6 +493,8 @@ export interface FindingDetail {
 export interface AnalysisDetail extends HistoryEntry {
   status: string;
   findings: FindingDetail[];
+  /** Stored document text — present only when requested with includeText. */
+  text?: string | null;
 }
 
 // Store the generated report PDF server-side (blob storage) so signed-in
@@ -517,9 +519,9 @@ export async function downloadReportPdf(runId: string): Promise<Blob> {
   return response.blob();
 }
 
-export async function getAnalysisDetail(runId: string): Promise<AnalysisDetail> {
+export async function getAnalysisDetail(runId: string, opts?: { includeText?: boolean }): Promise<AnalysisDetail> {
   const response = await fetchWithAuth(
-    `${API_BASE_URL}/api/v1/users/me/history/${runId}`
+    `${API_BASE_URL}/api/v1/users/me/history/${runId}${opts?.includeText ? '?include_text=true' : ''}`
   );
   if (!response.ok) throw new Error(`Failed to load analysis: ${response.status}`);
   return response.json();

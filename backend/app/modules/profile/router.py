@@ -39,6 +39,7 @@ def _pool(request: Request):
 async def get_analysis_detail(
     run_id: uuid.UUID,
     request: Request,
+    include_text: bool = Query(default=False),
     user: dict = Depends(get_current_user_from_token),
 ):
     pool = _pool(request)
@@ -47,7 +48,13 @@ async def get_analysis_detail(
         detail = await repo.get_run_details(conn, run_id, user_id)
     if not detail:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis not found")
+    # Opt-in only (report regeneration needs it) — the detail modal doesn't,
+    # and shipping the full document text on every open would be waste.
+    text = None
+    if include_text and detail.get("text_storage_ref"):
+        text = await blob_storage.download_text(detail["text_storage_ref"])
     return {
+        "text": text,
         "run_id": str(detail["run_id"]),
         "document_id": str(detail["document_id"]),
         "title": detail["title"],

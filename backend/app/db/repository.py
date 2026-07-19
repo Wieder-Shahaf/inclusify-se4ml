@@ -451,7 +451,7 @@ async def get_run_details(conn: asyncpg.Connection, run_id, user_id) -> Optional
         """
         SELECT ar.run_id, ar.started_at, ar.finished_at, ar.runtime_ms, ar.status, ar.score,
                d.document_id, d.original_filename, d.title, d.input_type,
-               d.language, d.detected_language, d.page_count
+               d.language, d.detected_language, d.page_count, d.text_storage_ref
         FROM analysis_runs ar
         JOIN documents d ON ar.document_id = d.document_id
         WHERE ar.run_id = $1 AND d.user_id = $2 AND d.deleted_at IS NULL

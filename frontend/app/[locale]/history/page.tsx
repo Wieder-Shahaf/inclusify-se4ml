@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import useSWR from 'swr';
 import { toast } from 'sonner';
@@ -25,6 +25,9 @@ import {
   CheckCircle2, FileText, TrendingUp, AlertTriangle, RotateCcw, History, Download,
 } from 'lucide-react';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import { exportReport, dataUriToPdfBlob } from '@/lib/exportReport';
+import { uploadReportPdf } from '@/lib/api/client';
+import type { Severity } from '@/components/SeverityBadge';
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -62,6 +65,43 @@ interface Row {
 
 function docLabel(doc: MyDocument, locale: string): string {
   return doc.title || doc.filename || (locale === 'he' ? 'טקסט ללא שם' : 'Untitled text');
+}
+
+// Rebuild exportReport inputs from a stored run's detail — used to generate a
+// report for queue-processed runs, which never pass through the analyze
+// results page (so no PDF was auto-stored at analysis time).
+// findings.category holds the LLM bias pattern (Medicalization/…), not the
+// severity class; the 4-way class is reverse-mapped from the stored DB grade.
+const DB_GRADE_TO_CLASS: Record<FindingDetail['severity'], Severity> = {
+  high: 'potentially_offensive',
+  medium: 'biased',
+  low: 'outdated',
+};
+
+function reportInputsFromDetail(detail: AnalysisDetail) {
+  const results = detail.findings.map((f) => ({
+    phrase: f.excerpt ?? '',
+    severity: DB_GRADE_TO_CLASS[f.severity] ?? 'biased',
+    category: f.category || undefined,
+    explanation: f.explanation ?? '',
+    suggestion: f.suggestion ?? undefined,
+    references: f.citation ? [{ label: f.citation.name, url: f.citation.url ?? '' }] : undefined,
+  }));
+  const counts: Record<Severity, number> = {
+    outdated: 0, biased: 0, potentially_offensive: 0, factually_incorrect: 0,
+  };
+  for (const r of results) counts[r.severity] += 1;
+  return {
+    analysis: {
+      text: detail.text ?? '',
+      annotations: [],
+      results,
+      counts,
+      summary: { totalIssues: results.length, score: detail.score ?? 100, recommendations: [] },
+    },
+    results,
+    counts,
+  };
 }
 
 // ── Polymorphic leading visual ───────────────────────────────────────────────
@@ -300,7 +340,22 @@ export default function MyAnalysesPage() {
     revalidateOnFocus: false,
     refreshInterval: (latest) => (hasActiveJob(latest) ? POLL_MS : 0),
   });
-  const historySwr = useSWR('my-history', () => getHistory(200, 0), { revalidateOnFocus: false });
+  // Poll history on the docs cadence while jobs are active: queued runs land
+  // in history (score, findings) the moment the worker finishes — without
+  // this, a live-completing row showed a dash until the page was reloaded.
+  const historySwr = useSWR('my-history', () => getHistory(200, 0), {
+    revalidateOnFocus: false,
+    refreshInterval: hasActiveJob(docsSwr.data) ? POLL_MS : 0,
+  });
+  // One final refetch when the last active job completes (the docs poll can
+  // see 'done' after history's last scheduled tick already fired).
+  const jobsActive = hasActiveJob(docsSwr.data);
+  const wasActive = useRef(false);
+  const mutateHistory = historySwr.mutate;
+  useEffect(() => {
+    if (wasActive.current && !jobsActive) mutateHistory();
+    wasActive.current = jobsActive;
+  }, [jobsActive, mutateHistory]);
 
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Row | null>(null);
@@ -340,12 +395,12 @@ export default function MyAnalysesPage() {
     refresh();
   }, [refresh]);
 
-  // Reports are stored in blob storage per run (signed-in, non-private runs
-  // only) — older or private runs simply have no stored report to fetch.
+  // Download the stored report; when none exists (queue-processed runs never
+  // rendered the analyze page, so nothing was auto-stored) generate it now
+  // from the run detail, save it, and store it for the next download.
   const handleDownloadReport = useCallback(async (row: Row) => {
     if (!row.runId) return;
-    try {
-      const blob = await downloadReportPdf(row.runId);
+    const saveBlob = (blob: Blob) => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       const safe = docLabel(row.doc, locale)
@@ -356,10 +411,31 @@ export default function MyAnalysesPage() {
       a.download = `${safe}_inclusify_report.pdf`;
       a.click();
       URL.revokeObjectURL(url);
+    };
+    try {
+      saveBlob(await downloadReportPdf(row.runId));
     } catch {
-      toast.error(isHe
-        ? 'אין דוח שמור לניתוח זה'
-        : 'No stored report is available for this analysis');
+      try {
+        const detail = await getAnalysisDetail(row.runId, { includeText: true });
+        const { analysis, results, counts } = reportInputsFromDetail(detail);
+        const dataUri = await exportReport(analysis, {
+          fileName: docLabel(row.doc, locale),
+          locale,
+          returnBase64: true,
+          filteredResults: results,
+          displayScore: detail.score ?? 100,
+          displayCounts: counts,
+        });
+        const pdf = dataUriToPdfBlob(dataUri);
+        if (!pdf) throw new Error('report generation failed');
+        saveBlob(pdf);
+        // Best-effort cache so the next download is a plain fetch.
+        uploadReportPdf(row.runId!, pdf).catch(() => {});
+      } catch {
+        toast.error(isHe
+          ? 'לא ניתן להוריד דוח עבור ניתוח זה'
+          : 'Could not download a report for this analysis');
+      }
     }
   }, [locale, isHe]);
 
