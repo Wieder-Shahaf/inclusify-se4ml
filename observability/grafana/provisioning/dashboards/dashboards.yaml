@@ -1,11 +1,17 @@
-# File-provider for dashboards (T-F1.1). Directory is empty for now —
-# T-F3.1 drops dashboard JSON into observability/grafana/dashboards/.
+# File-provider for dashboards (T-F1.1, T-F3.1).
+# foldersFromFilesStructure: dashboards in the root land in "General" (Main,
+# Logs); those in the SE4ML/ subdir land in an "SE4ML" folder (the graded
+# queue/scalability/moderation/http-by-replica dashboards) — keeps the top-level
+# list clean without deleting grading evidence.
 apiVersion: 1
 
 providers:
   - name: default
     orgId: 1
-    folder: ""
     type: file
+    disableDeletion: false
+    allowUiUpdates: true
+    updateIntervalSeconds: 10
     options:
       path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: true

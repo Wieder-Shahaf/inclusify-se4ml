@@ -139,22 +139,20 @@ def _instrument_httpx() -> None:
 
 
 def _instrument_logging() -> None:
-    """Patch the logging record factory to carry trace_id/span_id, then extend
-    the format of whatever handlers app.main's logging.basicConfig already
-    installed — minimal, and only reached when telemetry is enabled.
+    """Patch the logging record factory to carry otelTraceID/otelSpanID on
+    every record — only reached when telemetry is enabled.
+
+    The format itself is owned by app.core.logging_config (_JsonFormatter reads
+    those attrs as trace_id/span_id), so we do NOT rewrite handler formatters
+    here — doing so would clobber the JSON handler.
 
     set_logging_format=True is required for the record factory to actually
-    populate otelTraceID/otelSpanID (default False leaves them unset, which
-    the library's own bridge handler formatter then KeyErrors on).
-    enable_log_auto_instrumentation=False skips installing that OTel Logs SDK
-    bridge handler entirely — this task only wires trace_id into the existing
-    stdout format, not a separate log-export pipeline.
+    populate otelTraceID/otelSpanID (default False leaves them unset).
+    enable_log_auto_instrumentation=False skips the OTel Logs SDK bridge
+    handler — we correlate ids into our own stdout format, not a separate
+    log-export pipeline.
     """
     from opentelemetry.instrumentation.logging import LoggingInstrumentor
     LoggingInstrumentor().instrument(
         set_logging_format=True, enable_log_auto_instrumentation=False
     )
-
-    fmt = "%(levelname)s [%(name)s] [trace_id=%(otelTraceID)s span_id=%(otelSpanID)s] %(message)s"
-    for handler in logging.getLogger().handlers:
-        handler.setFormatter(logging.Formatter(fmt))

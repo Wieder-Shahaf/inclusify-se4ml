@@ -22,6 +22,7 @@ export default async function AdminPage({ params }: Props) {
       users: t('admin.tabs.users'),
       modelPerformance: t('admin.tabs.modelPerformance'),
       feedback: t('admin.tabs.feedback'),
+      observability: t('admin.tabs.observability'),
     },
     modelMetrics: {
       kpis: {
@@ -76,6 +77,21 @@ export default async function AdminPage({ params }: Props) {
       helpful: t('admin.feedback.helpful'),
       falsePositive: t('admin.feedback.falsePositive'),
       anonymous: t('admin.feedback.anonymous'),
+    },
+    observability: {
+      title: t('admin.observability.title'),
+      subtitle: t('admin.observability.subtitle'),
+      main: {
+        title: t('admin.observability.main.title'),
+        desc: t('admin.observability.main.desc'),
+        open: t('admin.observability.main.open'),
+      },
+      logs: {
+        title: t('admin.observability.logs.title'),
+        desc: t('admin.observability.logs.desc'),
+        open: t('admin.observability.logs.open'),
+      },
+      allDashboards: t('admin.observability.allDashboards'),
     },
   };
 

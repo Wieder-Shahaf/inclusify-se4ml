@@ -339,13 +339,13 @@
   ],
   "refresh": "5s",
   "schemaVersion": 39,
-  "tags": ["inclusify", "demo"],
+  "tags": ["inclusify", "main"],
   "templating": { "list": [] },
   "time": { "from": "now-15m", "to": "now" },
   "timepicker": {},
   "timezone": "",
-  "title": "Live Demo",
-  "uid": "inclusify-live-demo",
+  "title": "Main — Traffic & Activity",
+  "uid": "inclusify-main",
   "version": 1,
   "weekStart": ""
 }

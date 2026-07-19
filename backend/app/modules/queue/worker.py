@@ -23,6 +23,7 @@ from arq.connections import RedisSettings
 
 from app.core import blob_storage
 from app.core.config import settings
+from app.core.logging_config import bind_log_context, clear_log_context, configure_logging
 from app.core.telemetry import setup_telemetry
 from app.core.telemetry.propagation import SPAN_QUEUE_JOB, extract_context, tracer
 from app.core.telemetry.queue_metrics import record_dispatch
@@ -48,6 +49,10 @@ async def process_job(ctx, job_id, otel: Optional[dict] = None) -> str:
     with tracer.start_as_current_span(SPAN_QUEUE_JOB, context=extract_context(otel or {})):
         pool = ctx["db_pool"]
         job_id = str(job_id)
+        # Fresh log context per job (arq runs each job in its own task, but be
+        # explicit) so every line below carries this job_id in the Logs dashboard.
+        clear_log_context()
+        bind_log_context(job_id=job_id)
         async with pool.acquire() as conn:
             job = await repo.get_job(conn, job_id)
             if job is None:
@@ -132,6 +137,10 @@ async def get_arq_pool():
 
 
 async def _startup(ctx):
+    # Re-assert structured logging AFTER arq installed its own handlers at CLI
+    # start, so worker lines match the API's JSON format in the Logs dashboard.
+    configure_logging("inclusify-worker")
+
     # Bootstrap OpenTelemetry for this worker process (T-F1.2) — no-op unless
     # OTEL_EXPORTER_OTLP_ENDPOINT is set. No `app` to instrument (Arq isn't
     # FastAPI); asyncpg/redis/httpx auto-instrumentation still applies.

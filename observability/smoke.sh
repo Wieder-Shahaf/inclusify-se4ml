@@ -13,7 +13,7 @@ fail() { echo "SMOKE FAIL: $1" >&2; exit 1; }
 # backend/app/core/telemetry/queue_metrics.py. Mitigated on the dashboard
 # panel rather than in code; guard against that clamp regressing. This check
 # needs no running stack, so it runs first and fails fast.
-SCALABILITY_DASHBOARD="$(dirname "$0")/grafana/dashboards/scalability.json"
+SCALABILITY_DASHBOARD="$(dirname "$0")/grafana/dashboards/SE4ML/scalability.json"
 grep -q '"expr": "clamp_min(sum(inclusify_queue_depth), 0)"' "$SCALABILITY_DASHBOARD" \
   || fail "Scalability dashboard's Queue depth panel must clamp inclusify_queue_depth at 0 ($SCALABILITY_DASHBOARD)"
 
@@ -61,4 +61,29 @@ done
 echo "$PROM_BODY" | grep -q 'smoke_test_metric' \
   || fail "smoke_test_metric not found in Prometheus after polling — check otel-collector -> prometheus scrape"
 
-echo "SMOKE OK: span visible in Tempo, metric visible in Prometheus"
+# Logs pipeline (Loki): push one line straight to Loki and read it back. This
+# checks Loki ingest + query; the promtail->Loki container-log path is verified
+# live on the Logs dashboard.
+LOKI_TOKEN="smoke-$$-$(openssl rand -hex 4)"
+LOKI_NS=$(( $(date +%s) * 1000000000 ))
+curl -sf -o /dev/null -X POST http://localhost:3100/loki/api/v1/push \
+  -H 'Content-Type: application/json' -d "{
+  \"streams\": [{
+    \"stream\": {\"service\": \"smoke-test\", \"level\": \"ERROR\"},
+    \"values\": [[\"$LOKI_NS\", \"$LOKI_TOKEN\"]]
+  }]
+}" || fail "could not POST test line to Loki (http://localhost:3100/loki/api/v1/push)"
+
+for i in 1 2 3 4 5; do
+  LOKI_BODY=$(curl -sf -G "http://localhost:3100/loki/api/v1/query_range" \
+    --data-urlencode 'query={service="smoke-test"}' \
+    --data-urlencode "start=$(( LOKI_NS - 60000000000 ))" \
+    --data-urlencode "end=$(( LOKI_NS + 60000000000 ))") \
+    || fail "could not query Loki (http://localhost:3100/loki/api/v1/query_range)"
+  echo "$LOKI_BODY" | grep -q "$LOKI_TOKEN" && break
+  sleep 2
+done
+echo "$LOKI_BODY" | grep -q "$LOKI_TOKEN" \
+  || fail "test line not found in Loki after polling — check Loki ingest"
+
+echo "SMOKE OK: span in Tempo, metric in Prometheus, log line in Loki"

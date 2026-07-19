@@ -10,6 +10,15 @@
 # BUILD_TARGET selects the Dockerfile stage for both services. Default is
 # `development` (hot-reload, full deps). `runtime` builds the slim production
 # images: CPU-only backend (~2GB) and the Next.js standalone frontend (~250MB).
+#
+# The observability stack (OTel Collector + Tempo + Prometheus + Loki + Promtail
+# + Grafana) is pulled in via `include` below, so `docker compose --profile dev
+# up` starts it automatically on the same network. Grafana is reached at
+# http://localhost/grafana (via the nginx edge). Set LOG_FORMAT=console or an
+# empty OTEL_EXPORTER_OTLP_ENDPOINT to opt back out.
+
+include:
+  - docker-compose.observability.yml
 
 services:
   # ============================================
@@ -133,14 +142,15 @@ services:
       # Blob storage (Azurite locally, Azure Blob in prod)
       - AZURE_STORAGE_CONNECTION_STRING=${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}
       - AZURE_STORAGE_CONTAINER=${AZURE_STORAGE_CONTAINER:-texts}
-      # OpenTelemetry (T-F1.2) — the collector lives in a separate compose file
-      # and may not be running; OTLP export fails soft either way. Empty this
-      # var to run backend+worker exporter-free (matches bare uvicorn/tests).
-      # Empty default: telemetry bootstrap is a no-op unless set. Defaulting to
-      # otel-collector:4318 made every local run (no observability profile)
-      # spam endless exporter retry errors. The VM/observability setups set
-      # this explicitly in their env.
-      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      # OpenTelemetry (T-F1.2) — the collector is now always in the compose
+      # project (see `include` at the top), so default the endpoint to it and
+      # traces/metrics flow into the Main dashboard out of the box. OTLP export
+      # still fails soft; set this empty to run backend+worker exporter-free
+      # (matches bare uvicorn/tests).
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+      # Structured JSON logs so Loki/the Logs dashboard can filter by
+      # user_id/run_id. Set LOG_FORMAT=console for the old human format.
+      - LOG_FORMAT=${LOG_FORMAT:-json}
       - GIT_COMMIT=${GIT_COMMIT:-}
     # No published port — the backend is reachable only via the nginx edge
     # (CONTRACT-TOPO). This is what lets `--scale backend=N` sit behind one entry.
@@ -219,6 +229,10 @@ services:
       # http://localhost and nginx routes /api,/auth,/users,/health → backend.
       # (For a non-Docker `npm run dev`, leave unset → falls back to :8000.)
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost}
+      # Admin "Observability" tab → Grafana. Absolute edge URL so the link works
+      # whether you browse the app at :3000 (dev port) or :80 (nginx edge); both
+      # land on the edge where Grafana is served under /grafana.
+      - NEXT_PUBLIC_GRAFANA_URL=${NEXT_PUBLIC_GRAFANA_URL:-http://localhost/grafana}
       # Hot-reload file watching — required on Mac/WSL inside Docker
       - WATCHPACK_POLLING=true
       - CHOKIDAR_USEPOLLING=true

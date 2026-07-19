@@ -60,16 +60,54 @@ services:
     depends_on:
       - otel-collector
 
+  # Loki — log store for the "Logs" dashboard. Filesystem single-binary; logs
+  # arrive from promtail. High-cardinality ids (user_id/run_id) stay in the log
+  # LINE (queried with | json), never as labels — see loki-config.yaml.
+  loki:
+    image: grafana/loki:3.2.1
+    restart: unless-stopped
+    profiles: [dev, prod]
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./observability/loki-config.yaml:/etc/loki/config.yaml:ro
+      - loki_data:/loki
+    ports:
+      - "3100:3100"   # dev convenience / smoke push+query (VM: NSG-blocked)
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3100/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Promtail — ships every container's stdout to Loki via the Docker socket, so
+  # the Logs dashboard sees backend, worker, nginx, postgres, redis, etc. No
+  # host-plugin install needed; works the same on Docker Desktop and the VM.
+  promtail:
+    image: grafana/promtail:3.2.1
+    restart: unless-stopped
+    profiles: [dev, prod]
+    command: ["-config.file=/etc/promtail/config.yaml"]
+    volumes:
+      - ./observability/promtail-config.yaml:/etc/promtail/config.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+
   grafana:
     image: grafana/grafana:11.3.1
     restart: unless-stopped
     profiles: [dev, prod]
     environment:
-      # ponytail: anonymous admin is a local-dev-only shortcut, never for a real
-      # deployment (no TLS/auth complexity locally).
-      - GF_AUTH_ANONYMOUS_ENABLED=true
+      # Anonymous Admin is the local-dev default; the VM sets GRAFANA_ANONYMOUS=
+      # false + GRAFANA_ADMIN_PASSWORD so the /grafana route isn't world-readable.
+      - GF_AUTH_ANONYMOUS_ENABLED=${GRAFANA_ANONYMOUS:-true}
       - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
-      # App-DB creds for the Postgres datasource (live-demo connected-users
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      # Served under /grafana behind the nginx/caddy edge (same-origin in both
+      # local and Azure, so the admin "Open Grafana" button is one URL).
+      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-http://localhost/grafana/}
+      - GF_SERVER_SERVE_FROM_SUB_PATH=true
+      # App-DB creds for the Postgres datasource (main-dashboard connected-users
       # table). Compose resolves these with dev defaults; the VM .env overrides.
       - PGUSER=${PGUSER:-postgres}
       - PGDATABASE=${PGDATABASE:-inclusify}
@@ -78,8 +116,10 @@ services:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
-    ports:
-      - "3001:3000"   # 3000 is taken by the frontend
+    # No published port — reached at http://localhost/grafana via the edge
+    # (nginx location /grafana/). Direct :3001 would 404 under the subpath.
+    expose:
+      - "3000"
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
       interval: 10s
@@ -90,8 +130,11 @@ services:
         condition: service_healthy
       prometheus:
         condition: service_healthy
+      loki:
+        condition: service_healthy
 
 volumes:
   tempo_data:
   prometheus_data:
   grafana_data:
+  loki_data:

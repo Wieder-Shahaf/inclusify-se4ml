@@ -11,6 +11,7 @@ from datetime import datetime
 
 from app.core import blob_storage
 from app.core.blob_storage import download_text
+from app.core.logging_config import bind_log_context
 from app.core.telemetry.propagation import SPAN_ANALYSIS_PROVIDER, tracer, ws_push_span
 from app.core.telemetry.queue_metrics import record_job_end, record_job_start
 from app.db import repository as repo
@@ -37,6 +38,9 @@ async def process_analysis(conn, job, redis_client=None) -> str:
     Returns the run_id. Raises on unrecoverable errors (worker marks job failed)."""
     document_id = job["document_id"]
     client = job.get("client_id", "unknown")
+    # client_id == str(user_id) for authed uploads — tag both so the Logs
+    # dashboard can filter this job's lines by user.
+    bind_log_context(document_id=document_id, user_id=client, client_id=client)
 
     # T-F2.1: wait time = now - submitted_at, off the row the worker already
     # fetched (no extra SELECT). Naive-datetime subtraction — ponytail: assumes
@@ -123,6 +127,7 @@ async def process_analysis(conn, job, redis_client=None) -> str:
             status="running",
             config_snapshot={"mode": analysis_mode, "language": language, "source": "queue"},
         )
+        bind_log_context(run_id=run_id)
         async with conn.transaction():
             for iss in issues:
                 finding_id = await repo.insert_finding(

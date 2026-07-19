@@ -28,6 +28,7 @@ from typing import Optional, Literal
 
 from app.auth.users import current_user_optional
 from app.core.config import settings
+from app.core.logging_config import bind_log_context
 from app.db.models import User
 from app.db import repository as repo
 from app.modules.analysis.call_metrics import CallMetrics
@@ -315,6 +316,7 @@ async def analyze_text(
     language = body.language or "auto"
     private_mode = body.private_mode if body.private_mode is not None else False
     user_id = current_user.id if current_user else "anonymous"
+    bind_log_context(user_id=user_id)
 
     # Resolve detected_language: prefer explicit value from upload pipeline,
     # fall back to auto-detecting from text when language is "auto".

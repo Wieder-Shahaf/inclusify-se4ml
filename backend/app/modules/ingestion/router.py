@@ -17,6 +17,7 @@ from app.modules.ingestion.service import parse_document_async
 from app.modules.ingestion.schemas import UploadResponse, BatchUploadResponse, JobCreated, SkippedFile
 from app.core.blob_storage import upload_file_bytes as _blob_upload_file
 from app.core.deps import require_feature
+from app.core.logging_config import bind_log_context
 from app.core.telemetry.propagation import SPAN_QUEUE_ENQUEUE, inject_traceparent, tracer
 from app.core.telemetry.queue_metrics import record_enqueue
 from app.db import repository as repo
@@ -153,6 +154,9 @@ async def upload_batch(
     personal area (GET /api/v1/documents, AC-B4). Guests fall back to
     user_id=NULL, same as the baseline analyze path.
     """
+    bind_log_context(
+        user_id=current_user.id if current_user else None, client_id=client_id
+    )
     pool = getattr(request.app.state, "db_pool", None)
     if pool is None:
         raise HTTPException(status_code=503, detail="Queue unavailable: no database connection.")

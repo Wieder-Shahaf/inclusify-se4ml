@@ -2,10 +2,12 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(levelname)s [%(name)s] %(message)s",
-)
+from app.core.logging_config import configure_logging
+
+# Structured/JSON logging (LOG_FORMAT=json in compose) so the Grafana "Logs"
+# dashboard can filter by user_id/run_id. Runs before other imports so their
+# module-level loggers inherit the root handler.
+configure_logging("inclusify-backend")
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
