@@ -50,7 +50,7 @@ async def get_user_documents(conn: asyncpg.Connection, user_id) -> list[dict]:
     # DISTINCT ON picks one row per document, the most recently submitted job.
     job_rows = await conn.fetch(
         """
-        SELECT DISTINCT ON (document_id) document_id, status
+        SELECT DISTINCT ON (document_id) document_id, status, error_message
         FROM analysis_jobs
         WHERE document_id = ANY($1::uuid[])
         ORDER BY document_id, submitted_at DESC
@@ -63,12 +63,14 @@ async def get_user_documents(conn: asyncpg.Connection, user_id) -> list[dict]:
         reports_by_doc.setdefault(r["document_id"], []).append(dict(r))
 
     job_status_by_doc = {r["document_id"]: r["status"] for r in job_rows}
+    job_error_by_doc = {r["document_id"]: r["error_message"] for r in job_rows}
 
     return [
         {
             **dict(d),
             "reports": reports_by_doc.get(d["document_id"], []),
             "job_status": job_status_by_doc.get(d["document_id"]),
+            "job_error": job_error_by_doc.get(d["document_id"]),
         }
         for d in doc_rows
     ]

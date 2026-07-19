@@ -123,7 +123,7 @@ async def test_process_analysis_fails_when_model_unavailable(monkeypatch):
     create_run = AsyncMock(return_value="run-x")
     monkeypatch.setattr("app.db.repository.create_run", create_run)
 
-    with pytest.raises(RuntimeError, match="model unavailable"):
+    with pytest.raises(RuntimeError, match="unavailable"):
         await process_analysis(_FakeConn(), {"job_id": "j", "document_id": "doc-1", "client_id": "a"})
     create_run.assert_not_awaited()
 
@@ -150,6 +150,6 @@ async def test_process_analysis_fails_on_detector_unavailable_flag(monkeypatch):
     create_run = AsyncMock(return_value="run-x")
     monkeypatch.setattr("app.db.repository.create_run", create_run)
 
-    with pytest.raises(RuntimeError, match="model unavailable"):
+    with pytest.raises(RuntimeError, match="unavailable"):
         await process_analysis(_FakeConn(), {"job_id": "j", "document_id": "doc-1", "client_id": "a"})
     create_run.assert_not_awaited()

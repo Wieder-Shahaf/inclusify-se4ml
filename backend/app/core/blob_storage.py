@@ -17,6 +17,11 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+# The Azure SDK logs full request/response headers at INFO for EVERY blob
+# operation (including harmless 409s from content-addressed dedup uploads),
+# drowning the worker/backend logs. Warnings and errors still come through.
+logging.getLogger("azure.core.pipeline.policies.http_logging_policy").setLevel(logging.WARNING)
+
 
 def _get_client():
     from azure.storage.blob import BlobServiceClient

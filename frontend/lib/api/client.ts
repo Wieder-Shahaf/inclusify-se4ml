@@ -566,6 +566,8 @@ export interface MyDocument {
   // Seam for T-B1.2: mirrors the latest report's status today; will be
   // re-sourced from the queue (analysis_jobs.status) without a shape change.
   status: string | null;
+  /** Why the latest job failed (null unless status is 'failed'/'cancelled'). */
+  error: string | null;
   reports: DocumentReport[];
 }
 
