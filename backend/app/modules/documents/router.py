@@ -4,6 +4,8 @@ No feature flag: this is core Epic A product, not a P2-gated feature.
 """
 import time
 import uuid
+from datetime import datetime, timezone
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
@@ -25,12 +27,18 @@ def _pool(request: Request):
     return request.app.state.db_pool
 
 
+def _utc_iso(dt: Optional[datetime]) -> Optional[str]:
+    # DB timestamps are naive UTC (TIMESTAMP columns) — tag them as UTC so
+    # browsers don't parse the ISO string as local time (same as profile router).
+    return dt.replace(tzinfo=timezone.utc).isoformat() if dt else None
+
+
 def _serialize_report(r: dict) -> dict:
     return {
         "run_id": str(r["run_id"]),
         "status": r["status"],
-        "started_at": r["started_at"].isoformat() if r["started_at"] else None,
-        "finished_at": r["finished_at"].isoformat() if r["finished_at"] else None,
+        "started_at": _utc_iso(r["started_at"]),
+        "finished_at": _utc_iso(r["finished_at"]),
         "findings_count": int(r["findings_count"]),
     }
 
@@ -67,7 +75,7 @@ async def list_my_documents(
                 "input_type": d["input_type"],
                 "language": d["detected_language"] or d["language"],
                 "page_count": d["page_count"],
-                "created_at": d["created_at"].isoformat() if d["created_at"] else None,
+                "created_at": _utc_iso(d["created_at"]),
                 "status": d["job_status"] or (d["reports"][0]["status"] if d["reports"] else None),
                 "reports": [_serialize_report(r) for r in d["reports"]],
             }
