@@ -138,6 +138,22 @@ async def download_text(ref: Optional[str]) -> Optional[str]:
     return data.decode("utf-8") if data is not None else None
 
 
+def _report_ref(run_id: str) -> str:
+    return f"blob://{settings.AZURE_STORAGE_CONTAINER}/reports/{run_id}.pdf"
+
+
+async def upload_report(run_id: str, data: bytes) -> Optional[str]:
+    """Store a generated report PDF at reports/{run_id}.pdf.
+
+    Overwrite allowed: re-uploading a report for the same run replaces it."""
+    return await put(f"reports/{run_id}.pdf", data, overwrite=True)
+
+
+async def download_report(run_id: str) -> Optional[bytes]:
+    """Fetch a stored report PDF. Returns None on miss or unconfigured storage."""
+    return await get(_report_ref(run_id))
+
+
 async def upload_file_bytes(sha256: str, filename: str, data: bytes) -> Optional[str]:
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "bin"
     return await put(f"files/{sha256}.{ext}", data)

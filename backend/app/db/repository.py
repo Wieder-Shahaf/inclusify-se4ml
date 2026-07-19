@@ -272,21 +272,23 @@ async def delete_document(conn: asyncpg.Connection, document_id) -> list[str]:
 
 #  Added error_message parameter to handle 'failed' runs
 async def finish_run(
-    conn: asyncpg.Connection, 
-    run_id, 
-    status: str, 
-    runtime_ms: int, 
-    error_message: Optional[str] = None
+    conn: asyncpg.Connection,
+    run_id,
+    status: str,
+    runtime_ms: int,
+    error_message: Optional[str] = None,
+    score: Optional[float] = None,
 ):
     await conn.execute(
         """
         UPDATE analysis_runs
-        SET status=$1, finished_at=NOW(), runtime_ms=$2, error_message=$3
-        WHERE run_id=$4;
+        SET status=$1, finished_at=NOW(), runtime_ms=$2, error_message=$3, score=$4
+        WHERE run_id=$5;
         """,
         status,
         runtime_ms,
         error_message,
+        score,
         run_id,
     )
 
@@ -387,6 +389,7 @@ async def get_user_history(
             ar.started_at,
             ar.finished_at,
             ar.runtime_ms,
+            ar.score,
             d.document_id,
             d.original_filename,
             d.title,
@@ -404,7 +407,7 @@ async def get_user_history(
         WHERE d.user_id = $1
           AND ar.status = 'succeeded'
           AND d.deleted_at IS NULL
-        GROUP BY ar.run_id, ar.started_at, ar.finished_at, ar.runtime_ms,
+        GROUP BY ar.run_id, ar.started_at, ar.finished_at, ar.runtime_ms, ar.score,
                  d.document_id, d.original_filename, d.title, d.input_type,
                  d.language, d.detected_language, d.page_count
         ORDER BY ar.started_at DESC
@@ -446,7 +449,7 @@ async def get_user_history_kpis(
 async def get_run_details(conn: asyncpg.Connection, run_id, user_id) -> Optional[dict]:
     row = await conn.fetchrow(
         """
-        SELECT ar.run_id, ar.started_at, ar.finished_at, ar.runtime_ms, ar.status,
+        SELECT ar.run_id, ar.started_at, ar.finished_at, ar.runtime_ms, ar.status, ar.score,
                d.document_id, d.original_filename, d.title, d.input_type,
                d.language, d.detected_language, d.page_count
         FROM analysis_runs ar
@@ -475,6 +478,22 @@ async def get_run_details(conn: asyncpg.Connection, run_id, user_id) -> Optional
     result = dict(row)
     result["findings"] = [dict(f) for f in findings]
     return result
+
+
+async def run_owned_by_user(conn: asyncpg.Connection, run_id, user_id) -> bool:
+    """Lightweight ownership check (no findings fetch) for per-run resources."""
+    return bool(
+        await conn.fetchval(
+            """
+            SELECT 1
+            FROM analysis_runs ar
+            JOIN documents d ON ar.document_id = d.document_id
+            WHERE ar.run_id = $1 AND d.user_id = $2 AND d.deleted_at IS NULL
+            """,
+            run_id,
+            user_id,
+        )
+    )
 
 
 async def soft_delete_run(conn: asyncpg.Connection, run_id, user_id) -> bool:

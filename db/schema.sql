@@ -84,6 +84,11 @@ CREATE TABLE analysis_runs (
   model_version TEXT NOT NULL,
   runtime_ms INT CHECK (runtime_ms IS NULL OR runtime_ms >= 0),
 
+  -- Clean-text score: % of characters NOT flagged (union of finding spans,
+  -- overlaps merged), computed by the backend at analysis time. NULL for
+  -- legacy/failed runs. See db/migrations/013_add_analysis_run_score.sql.
+  score NUMERIC(5,2) CHECK (score IS NULL OR (score >= 0 AND score <= 100)),
+
   config_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
 
   started_at TIMESTAMP,
