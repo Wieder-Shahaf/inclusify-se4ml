@@ -489,7 +489,11 @@ class VLLMClient:
                     f'No explanation. No JSON. Just the rephrased sentence.'
                 )
                 # follow_redirects: same Modal 303 cold-start handling as _make_request.
-                async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
+                # Short timeout: the model is warm by now (suggestions only run
+                # after successful analysis calls) and None is an accepted
+                # outcome — never wait the full VLLM_TIMEOUT on a nicety.
+                suggestion_timeout = min(self.timeout, settings.SUGGESTION_TIMEOUT_S)
+                async with httpx.AsyncClient(timeout=suggestion_timeout, follow_redirects=True) as client:
                     response = await client.post(
                         f"{self.base_url}/v1/chat/completions",
                         headers=self._auth_headers(),

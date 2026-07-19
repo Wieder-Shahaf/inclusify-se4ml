@@ -11,6 +11,7 @@ import logging
 import re as _re
 from typing import TYPE_CHECKING, Optional
 
+from app.core.config import settings
 from app.modules.analysis.call_metrics import CallMetrics
 from app.modules.analysis.circuit_breaker import vllm_breaker
 from app.modules.analysis.llm_client import VLLMClient, map_severity, extract_chunk_issues
@@ -233,11 +234,19 @@ class HybridDetector:
             return (result, sentence, start_offset, end_offset)
 
         tasks = [analyze_one(s, start, end) for s, start, end in sentences]
-        # Overall safety cap: 3 min for the entire analysis regardless of document size.
+        # Overall safety cap for the whole fan-out (ANALYSIS_TIMEOUT_S). NB: on
+        # timeout the in-flight requests are cancelled — the server sees the
+        # client vanish mid-response (Modal logs ContentLengthError storms).
         try:
-            results = await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), timeout=180)
+            results = await asyncio.wait_for(
+                asyncio.gather(*tasks, return_exceptions=True),
+                timeout=settings.ANALYSIS_TIMEOUT_S,
+            )
         except asyncio.TimeoutError:
-            logger.warning("Analysis hit overall 180s timeout — returning partial results")
+            logger.warning(
+                "Analysis hit overall %.0fs timeout — returning partial results",
+                settings.ANALYSIS_TIMEOUT_S,
+            )
             results = []
 
         for item in results:
