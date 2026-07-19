@@ -68,6 +68,12 @@ const MAX_TOTAL_MB = 500;
 const ACCEPT = '.pdf,.docx,.pptx,.txt';
 const VALID_EXT = ['pdf', 'docx', 'pptx', 'txt'];
 
+// Human-readable size: small documents rounded to "0.0MB" read as broken.
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))}KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+}
+
 function fileTypeMeta(name: string): { label: string; bg: string } {
   const ext = (name.split('.').pop() || '').toLowerCase();
   if (ext === 'pdf') return { label: 'PDF', bg: '#e11d48' };
@@ -656,7 +662,7 @@ export default function AnalyzePage() {
                           }}>
                             <span style={{ flex: 'none', width: 22, height: 22, borderRadius: 5, background: meta.bg, color: '#fff', display: 'grid', placeItems: 'center', fontSize: 7, fontWeight: 800, fontFamily: 'var(--font-heading)' }}>{meta.label}</span>
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{f.name}</span>
-                            <span style={{ flex: 'none' }}>{(f.size / (1024 * 1024)).toFixed(1)}MB{big ? ' — too large' : ''}</span>
+                            <span style={{ flex: 'none' }}>{formatFileSize(f.size)}{big ? ' — too large' : ''}</span>
                             <button type="button" onClick={() => removeFile(i)} title="Remove" style={{ flex: 'none', width: 18, height: 18, borderRadius: 999, border: 'none', background: 'var(--surface-muted)', color: 'var(--text-body)', display: 'grid', placeItems: 'center', cursor: 'pointer' }}><X width={11} height={11} /></button>
                           </span>
                         );
