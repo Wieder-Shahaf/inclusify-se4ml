@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 // Hash function for consistent color per email
 function hashCode(str: string): number {
   let hash = 0;
@@ -44,12 +46,17 @@ const SIZE_CLASSES = {
 
 export function UserAvatar({ email, src, photoUrl, size = 'md', className = '' }: UserAvatarProps) {
   const resolved = resolvePhoto(src, photoUrl);
-  if (resolved) {
+  // A stored photo_url can point at a blob that no longer exists (404) — a
+  // CSS background-image fails silently into an invisible empty circle, so
+  // render an <img> and fall back to the initials avatar on error.
+  const [broken, setBroken] = useState(false);
+  if (resolved && !broken) {
     return (
-      <div
-        className={`${SIZE_CLASSES[size]} rounded-full bg-cover bg-center flex-none ${className}`}
-        style={{ backgroundImage: `url(${resolved})` }}
-        aria-label={`Avatar for ${email}`}
+      <img
+        src={resolved}
+        onError={() => setBroken(true)}
+        className={`${SIZE_CLASSES[size]} rounded-full object-cover flex-none ${className}`}
+        alt={`Avatar for ${email}`}
       />
     );
   }
