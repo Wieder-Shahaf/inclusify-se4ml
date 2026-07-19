@@ -16,6 +16,7 @@ from app.core.telemetry.queue_metrics import record_job_end, record_job_start
 from app.db import repository as repo
 from app.modules.admin.router import publish_to_user, report_ready_event
 from app.modules.analysis.provider import get_provider
+from app.modules.analysis.scoring import clean_text_score
 from app.modules.queue.semaphore import model_call_slot
 
 logger = logging.getLogger(__name__)
@@ -84,6 +85,13 @@ async def process_analysis(conn, job, redis_client=None) -> str:
                 issues, analysis_mode, _ = await get_provider().analyze(text, language=language)
         runtime_ms = int((time.monotonic() - started) * 1000)
 
+        # Same clean-text score as the direct analyze path — queued runs must
+        # not show a blank score in history.
+        score, _ = clean_text_score(
+            len(text),
+            [(iss.start, iss.end) for iss in issues if iss.confidence is None or iss.confidence > 0],
+        )
+
         run_id = await repo.create_run(
             conn=conn,
             document_id=document_id,
@@ -111,7 +119,7 @@ async def process_analysis(conn, job, redis_client=None) -> str:
                         language=language if language in ("he", "en") else "he",
                         replacement_text=iss.suggestion,
                     )
-            await repo.finish_run(conn, run_id=run_id, status="succeeded", runtime_ms=runtime_ms)
+            await repo.finish_run(conn, run_id=run_id, status="succeeded", runtime_ms=runtime_ms, score=score)
 
         # Notify the owner exactly once. client_id is the WS channel key (== user_id
         # once upload auth is wired). report_id is filled in by B-S2 (report render).

@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import useSWR from 'swr';
+import { toast } from 'sonner';
 import {
   getHistory,
   getMyDocuments,
@@ -11,6 +12,7 @@ import {
   deleteDocument,
   reanalyzeDocument,
   cancelDocument,
+  downloadReportPdf,
   type HistoryEntry,
   type MyDocument,
   type MyDocumentsResponse,
@@ -20,44 +22,23 @@ import {
 import { useConfig } from '@/hooks/useConfig';
 import {
   Clock, Loader2, BookOpen, Globe, Trash2, X, ChevronDown, ChevronUp,
-  CheckCircle2, FileText, TrendingUp, AlertTriangle, RotateCcw, History,
+  CheckCircle2, FileText, TrendingUp, AlertTriangle, RotateCcw, History, Download,
 } from 'lucide-react';
 import ConfirmDialog from '@/components/ConfirmDialog';
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
-// Kit-aligned score: 100 − 8·findings. (lib/score.ts needs a word count the
-// history payload doesn't carry, so we keep the density-free formula the
-// baseline history screen already used.)
-function computeScore(findings: number): number {
-  return Math.max(0, Math.min(100, 100 - findings * 8));
-}
-
-function scoreLabel(score: number, locale: string): string {
-  if (score >= 90) return locale === 'he' ? 'מצוין' : 'Excellent';
-  if (score >= 70) return locale === 'he' ? 'טוב' : 'Good';
-  if (score >= 50) return locale === 'he' ? 'דורש שיפור' : 'Needs Improvement';
-  return locale === 'he' ? 'דורש תשומת לב' : 'Requires Attention';
-}
-
-function scoreColor(score: number): string {
-  if (score >= 90) return '#22c55e';
-  if (score >= 70) return '#84cc16';
-  if (score >= 50) return '#f59e0b';
-  return '#ef4444';
-}
-
-function scoreTone(score: number): { bg: string; fg: string } {
-  if (score >= 90) return { bg: 'var(--status-success-bg)', fg: 'var(--status-success)' };
-  if (score >= 70) return { bg: 'rgb(132 204 22 / 0.14)', fg: '#65a30d' };
-  if (score >= 50) return { bg: 'var(--status-warning-bg)', fg: 'var(--status-warning)' };
-  return { bg: 'var(--status-danger-bg)', fg: 'var(--status-danger)' };
-}
+// Scores are the backend-stored clean-text % (see lib/score.ts), displayed
+// neutrally — no color coding or qualitative band labels. Runs that predate
+// the score column have null — shown as a dash, never recomputed with a
+// different formula.
 
 function formatDate(iso: string | null, locale: string): string {
   if (!iso) return locale === 'he' ? 'לא ידוע' : 'Unknown';
-  return new Date(iso).toLocaleDateString(locale === 'he' ? 'he-IL' : 'en-US', {
-    year: 'numeric', month: 'short', day: 'numeric',
+  // Include the time so a fresh analysis is visibly newer than earlier
+  // same-day runs (dates alone made new entries look stale).
+  return new Date(iso).toLocaleString(locale === 'he' ? 'he-IL' : 'en-US', {
+    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
   });
 }
 
@@ -65,20 +46,6 @@ function severityColor(sev: string) {
   if (sev === 'high') return { dot: 'bg-red-400', text: 'text-red-600 dark:text-red-400', badge: 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300' };
   if (sev === 'medium') return { dot: 'bg-amber-400', text: 'text-amber-600 dark:text-amber-400', badge: 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300' };
   return { dot: 'bg-blue-400', text: 'text-blue-600 dark:text-blue-400', badge: 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' };
-}
-
-function scoreBg(score: number): string {
-  if (score >= 90) return 'bg-green-50 dark:bg-green-950/30';
-  if (score >= 70) return 'bg-lime-50 dark:bg-lime-950/30';
-  if (score >= 50) return 'bg-amber-50 dark:bg-amber-950/30';
-  return 'bg-red-50 dark:bg-red-950/30';
-}
-
-function scoreRingColor(score: number): string {
-  if (score >= 90) return 'text-green-500';
-  if (score >= 70) return 'text-lime-500';
-  if (score >= 50) return 'text-amber-500';
-  return 'text-red-500';
 }
 
 // The joined lifecycle status a row displays.
@@ -90,6 +57,7 @@ interface Row {
   entry: HistoryEntry | undefined;
   runId: string | null;
   findingsCount: number;
+  score: number | null;
 }
 
 function docLabel(doc: MyDocument, locale: string): string {
@@ -98,21 +66,22 @@ function docLabel(doc: MyDocument, locale: string): string {
 
 // ── Polymorphic leading visual ───────────────────────────────────────────────
 
-function ScoreRing({ score, size = 56 }: { score: number; size?: number }) {
+function ScoreRing({ score, size = 56 }: { score: number | null; size?: number }) {
   const r = size * 0.39;
   const circ = 2 * Math.PI * r;
-  const dash = (score / 100) * circ;
-  const color = scoreColor(score);
+  const dash = ((score ?? 0) / 100) * circ;
   const cx = size / 2;
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90" viewBox={`0 0 ${size} ${size}`}>
         <circle cx={cx} cy={cx} r={r} fill="none" stroke="var(--border-subtle)" strokeWidth="5" />
-        <circle cx={cx} cy={cx} r={r} fill="none" stroke={color} strokeWidth="5"
+        <circle cx={cx} cy={cx} r={r} fill="none" stroke="var(--text-faint)" strokeWidth="5"
           strokeDasharray={`${dash} ${circ}`} strokeLinecap="round" />
       </svg>
       <span className="absolute inset-0 grid place-items-center font-bold"
-        style={{ color, fontSize: size < 50 ? 11 : 14 }}>{score}</span>
+        style={{ color: 'var(--text-heading)', fontSize: size < 50 ? 10 : 12 }}>
+        {score != null ? `${Math.floor(score)}%` : '—'}
+      </span>
     </div>
   );
 }
@@ -229,7 +198,7 @@ function DetailModal({ runId, locale, onClose }: { runId: string; locale: string
       .finally(() => setLoading(false));
   }, [runId]);
 
-  const score = detail ? computeScore(detail.findings.length) : 100;
+  const score = detail ? detail.score : null;
   const label = detail ? docLabel(detail as unknown as MyDocument, locale) : '';
 
   return (
@@ -256,9 +225,6 @@ function DetailModal({ runId, locale, onClose }: { runId: string; locale: string
                     <Globe className="w-3 h-3" />{detail.language}
                   </span>
                 )}
-                <span className={`text-xs font-medium px-1.5 py-0.5 rounded-full ${scoreBg(score)} ${scoreRingColor(score)}`}>
-                  {scoreLabel(score, locale)}
-                </span>
               </div>
             )}
           </div>
@@ -374,6 +340,29 @@ export default function MyAnalysesPage() {
     refresh();
   }, [refresh]);
 
+  // Reports are stored in blob storage per run (signed-in, non-private runs
+  // only) — older or private runs simply have no stored report to fetch.
+  const handleDownloadReport = useCallback(async (row: Row) => {
+    if (!row.runId) return;
+    try {
+      const blob = await downloadReportPdf(row.runId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safe = docLabel(row.doc, locale)
+        .replace(/\.[a-z0-9]+$/i, '')
+        .replace(/[^\p{L}\p{N}_\-]+/gu, '_')
+        .replace(/^_+|_+$/g, '') || 'analysis';
+      a.href = url;
+      a.download = `${safe}_inclusify_report.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error(isHe
+        ? 'אין דוח שמור לניתוח זה'
+        : 'No stored report is available for this analysis');
+    }
+  }, [locale, isHe]);
+
   const loading = docsSwr.isLoading || historySwr.isLoading;
 
   if (loading) {
@@ -418,14 +407,15 @@ export default function MyAnalysesPage() {
     const entry = historyByDoc.get(doc.document_id);
     const runId = entry?.run_id ?? doc.reports.find((r) => r.run_id)?.run_id ?? null;
     const findingsCount = entry?.findings_count ?? doc.reports[0]?.findings_count ?? 0;
-    return { doc, status, entry, runId, findingsCount };
+    return { doc, status, entry, runId, findingsCount, score: entry?.score ?? null };
   });
 
   const completed = rows.filter((r) => r.status === 'completed');
   const totalFindings = completed.reduce((s, r) => s + r.findingsCount, 0);
-  const avgScore = completed.length
-    ? Math.round(completed.reduce((s, r) => s + computeScore(r.findingsCount), 0) / completed.length)
-    : 0;
+  const scored = completed.filter((r) => r.score != null);
+  const avgScore = scored.length
+    ? Math.floor(scored.reduce((s, r) => s + (r.score as number), 0) / scored.length)
+    : null;
   const sev = completed.reduce(
     (acc, r) => {
       if (r.entry) {
@@ -486,7 +476,7 @@ export default function MyAnalysesPage() {
         {/* KPI row */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
           <Kpi icon={<FileText size={17} />} label={isHe ? 'סה״כ מסמכים' : 'Total Documents'} value={rows.length} tint="var(--brand-soft)" fg="var(--brand)" />
-          <Kpi icon={<TrendingUp size={17} />} label={isHe ? 'ציון ממוצע' : 'Avg. Score'} value={avgScore} sub={scoreLabel(avgScore, locale)} tint="rgb(59 130 246 / 0.12)" fg="#2563eb" />
+          <Kpi icon={<TrendingUp size={17} />} label={isHe ? 'ציון ממוצע' : 'Avg. Score'} value={avgScore != null ? `${avgScore}%` : '—'} tint="rgb(59 130 246 / 0.12)" fg="#2563eb" />
           <Kpi icon={<AlertTriangle size={17} />} label={isHe ? 'סה״כ ממצאים' : 'Total Findings'} value={totalFindings} tint="var(--status-warning-bg)" fg="var(--status-warning)" />
         </div>
 
@@ -524,8 +514,6 @@ export default function MyAnalysesPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {rows.map((r) => {
               const completedRow = r.status === 'completed';
-              const score = completedRow ? computeScore(r.findingsCount) : 0;
-              const tone = completedRow ? scoreTone(score) : null;
               const openReport = completedRow && r.runId ? () => setActiveRunId(r.runId!) : undefined;
               return (
                 <div
@@ -540,7 +528,7 @@ export default function MyAnalysesPage() {
                     padding: 16, display: 'flex', gap: 14, alignItems: 'flex-start',
                   }}
                 >
-                  {completedRow ? <ScoreRing score={score} /> : <StatusGlyph status={r.status} />}
+                  {completedRow ? <ScoreRing score={r.score} /> : <StatusGlyph status={r.status} />}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
                       <p style={{ margin: 0, fontWeight: 600, color: 'var(--text-heading)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={docLabel(r.doc, locale)}>
@@ -557,6 +545,12 @@ export default function MyAnalysesPage() {
                           <button onClick={() => setPendingCancel(r)}
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--text-faint)', background: 'none', border: '1px solid var(--border-subtle)', borderRadius: 999, padding: '4px 10px', cursor: 'pointer' }}>
                             <X size={12} /> {isHe ? 'בטל' : 'Cancel'}
+                          </button>
+                        )}
+                        {completedRow && r.runId && (
+                          <button onClick={() => handleDownloadReport(r)} title={isHe ? 'הורדת דוח' : 'Download report'} aria-label={isHe ? 'הורדת דוח' : 'Download report'}
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', display: 'flex' }}>
+                            <Download size={15} />
                           </button>
                         )}
                         {((completedRow && r.runId) || r.status === 'cancelled') && (
@@ -582,9 +576,7 @@ export default function MyAnalysesPage() {
                         </>
                       )}
                       <Dot />
-                      {completedRow && tone
-                        ? <span style={{ fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: tone.bg, color: tone.fg }}>{scoreLabel(score, locale)}</span>
-                        : <StatusPill status={r.status} locale={locale} />}
+                      <StatusPill status={r.status} locale={locale} />
                     </div>
                     {completedRow && (
                       r.findingsCount > 0 && r.entry ? (

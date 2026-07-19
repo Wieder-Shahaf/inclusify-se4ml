@@ -11,11 +11,11 @@ import HealthWarningBanner from '@/components/HealthWarningBanner';
 import { Annotation } from '@/components/AnnotatedText';
 import {
   analyzeText, uploadFile, uploadBatch, healthCheck, modelHealthCheck,
-  AnalysisCancelledError, AnalysisResult,
+  uploadReportPdf, AnalysisCancelledError, AnalysisResult,
 } from '@/lib/api/client';
 import ConfirmDialog from '@/components/ConfirmDialog';
-import { exportReport } from '@/lib/exportReport';
-import { computeInclusivityScore } from '@/lib/score';
+import { exportReport, dataUriToPdfBlob } from '@/lib/exportReport';
+import { computeCleanScore } from '@/lib/score';
 import { registerNavigationGuard } from '@/lib/navigationGuard';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLiveAnnouncer } from '@/contexts/LiveAnnouncerContext';
@@ -34,6 +34,9 @@ type ViewState = 'upload' | 'processing' | 'multi-processing' | 'results';
 
 interface AnalysisData {
   text: string;
+  /** Merged flagged-char count / total chars behind summary.score (when known). */
+  flaggedChars?: number | null;
+  totalChars?: number | null;
   annotations: Annotation[];
   results: Array<{
     phrase: string;
@@ -93,6 +96,8 @@ export default function AnalyzePage() {
   const [pendingNav, setPendingNav] = useState<{ href?: string; proceed?: () => void } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const cancelledRef = useRef(false);
+  // Run ID whose report PDF was already uploaded to storage (dedupe guard)
+  const reportUploadedForRun = useRef<string | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisData>(emptyAnalysis);
   const [selectedAnnotation, setSelectedAnnotation] = useState<Annotation | null>(null);
   const [selectedResultIndex, setSelectedResultIndex] = useState<number | null>(null);
@@ -153,10 +158,10 @@ export default function AnalyzePage() {
     announce(message, 'assertive');
   }, [t, announce]);
 
-  // Shared post-analysis step: compute score + recommendations and switch to results
+  // Shared post-analysis step: adopt the backend's stored clean-text score
+  // (client mirror only as fallback, e.g. demo mode) and switch to results
   const finishAnalysis = useCallback((text: string, result: AnalysisResult) => {
-    const wc = text.split(/\s+/).filter(Boolean).length;
-    const score = computeInclusivityScore(result.counts, wc);
+    const score = result.score ?? computeCleanScore(result.annotations, text.length);
 
     const recommendations: string[] = [];
     if (result.counts.potentially_offensive > 0) recommendations.push(t('recommendations.potentially_offensive'));
@@ -167,6 +172,8 @@ export default function AnalyzePage() {
 
     setAnalysis({
       text,
+      flaggedChars: result.flaggedChars ?? null,
+      totalChars: result.totalChars ?? text.length,
       annotations: result.annotations,
       results: result.results,
       counts: result.counts,
@@ -387,13 +394,39 @@ export default function AnalyzePage() {
     visiblePhrases.has(ann.label.toLowerCase()),
   );
 
-  // Recompute score from confidence-filtered counts so it matches the shown findings.
-  const score = computeInclusivityScore(filteredCounts, wordCount);
-  const scoreLabel =
-    score >= 90 ? t('summaryCard.excellent')
-    : score >= 70 ? t('summaryCard.good')
-    : score >= 50 ? t('summaryCard.needsImprovement')
-    : t('summaryCard.requiresAttention');
+  // The score is fixed at analysis time (backend-stored, clean-text %) — the
+  // same value shown here, in the exported report, and in My Analyses.
+  const score = analysis.summary.score;
+
+  // Persist the generated report PDF for signed-in, non-private runs so it can
+  // be re-downloaded later from My Analyses. Best-effort: failures are silent —
+  // the user can always export locally from this view.
+  useEffect(() => {
+    if (viewState !== 'results' || !user || privateMode || !currentRunId) return;
+    if (reportUploadedForRun.current === currentRunId) return;
+    reportUploadedForRun.current = currentRunId;
+    (async () => {
+      try {
+        const dataUri = await exportReport(analysis, {
+          fileName,
+          locale,
+          returnBase64: true,
+          filteredResults,
+          visibleAnnotations,
+          displayScore: score,
+          displayCounts: filteredCounts,
+          recommendations: analysis.summary.recommendations,
+        });
+        const pdf = dataUriToPdfBlob(dataUri);
+        if (pdf) await uploadReportPdf(currentRunId, pdf);
+      } catch {
+        // best-effort — report storage must never disturb the results view
+      }
+    })();
+    // filteredResults/visibleAnnotations/filteredCounts/score all derive from
+    // `analysis`, so it stands in for them in the dependency list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewState, currentRunId, user, privateMode, analysis, fileName, locale]);
 
   const handleExport = () => {
     exportReport(analysis, {
@@ -445,8 +478,8 @@ export default function AnalyzePage() {
       const blob = await (await fetch(dataUri)).blob();
       const safeName = (fileName || 'analysis').replace(/\.[a-z0-9]+$/i, '') + '_inclusify_report.pdf';
       const file = new File([blob], safeName, { type: 'application/pdf' });
-      const title = `Analysis of ${fileName} — score ${score}/100`;
-      const body = `Sharing my Inclusify analysis of "${fileName}". Inclusivity score: ${score}/100 with ${totalIssues} finding(s). The full report is attached.`;
+      const title = `Analysis of ${fileName} — ${score}% clean`;
+      const body = `Sharing my Inclusify analysis of "${fileName}". Clean-text score: ${score}% with ${totalIssues} finding(s). The full report is attached.`;
       const post = await createPost(title, body, file);
       toast.success('Shared to the forum.');
       router.push(`/${locale}/forum/${post.post_id}`);
@@ -741,7 +774,8 @@ export default function AnalyzePage() {
                 fileName={fileName}
                 privateMode={privateMode}
                 score={score}
-                scoreLabel={scoreLabel}
+                flaggedChars={analysis.flaggedChars}
+                totalChars={analysis.totalChars}
                 totalIssues={totalIssues}
                 wordCount={wordCount}
                 counts={filteredCounts}

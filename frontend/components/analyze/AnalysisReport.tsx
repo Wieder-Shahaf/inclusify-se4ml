@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl';
 import {
   FileText, ChevronLeft, ChevronRight, Lock, Download, Share2, RotateCcw,
 } from 'lucide-react';
-import { Button, ProgressBar } from '@/components/ids';
+import { Button } from '@/components/ids';
 import type { Severity } from '@/components/SeverityBadge';
 
 // PDF-styled report palette (mirrors lib/exportReport.ts so the on-screen
@@ -28,15 +28,6 @@ const LLM_CAT_COLOR: Record<string, { pill_bg: string; pill_fg: string }> = {
 
 const SEVERITY_ORDER: Severity[] = ['factually_incorrect', 'potentially_offensive', 'biased', 'outdated'];
 
-// Score color aligned with the app's existing thresholds (lib/score + page):
-// 90/70/50 — NOT the kit's 80/60. Visual only mirrors the kit.
-function scoreColorHex(score: number): string {
-  if (score >= 90) return 'rgb(22,163,74)';
-  if (score >= 70) return 'rgb(202,138,4)';
-  if (score >= 50) return 'rgb(234,88,12)';
-  return 'rgb(220,38,38)';
-}
-
 export interface ReportFinding {
   phrase: string;
   severity: Severity;
@@ -50,7 +41,8 @@ interface AnalysisReportProps {
   fileName: string;
   privateMode: boolean;
   score: number;
-  scoreLabel: string;
+  flaggedChars?: number | null;
+  totalChars?: number | null;
   totalIssues: number;
   wordCount: number;
   counts: Record<Severity, number>;
@@ -72,7 +64,7 @@ const cardStyle: React.CSSProperties = {
 };
 
 export default function AnalysisReport({
-  fileName, privateMode, score, scoreLabel, totalIssues, wordCount, counts, results,
+  fileName, privateMode, score, flaggedChars, totalChars, totalIssues, wordCount, counts, results,
   isHebrew, selectedIndex, onBack, onDownload, onShareToForum, onAnalyzeAnother, onFindingClick,
 }: AnalysisReportProps) {
   const t = useTranslations('analyzer');
@@ -142,12 +134,18 @@ export default function AnalysisReport({
           <div style={{ ...cardStyle, padding: '16px 20px', marginBottom: 14, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
             <div>
               <p style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgb(148,163,184)', fontWeight: 600, margin: '0 0 6px' }}>{t('summaryCard.score')}</p>
+              {/* Neutral presentation: black number, no band label — the
+                  clean-text % and the findings carry the meaning. */}
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-                <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 900, fontSize: 44, lineHeight: 1, color: scoreColorHex(score) }}>{score}</span>
-                <span style={{ color: 'rgb(71,85,105)', fontSize: 16 }}>/100</span>
+                <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 900, fontSize: 44, lineHeight: 1, color: '#0f172a' }}>{Math.floor(score)}</span>
+                <span style={{ color: 'rgb(71,85,105)', fontSize: 16 }}>%</span>
               </div>
-              <p style={{ fontSize: 13, fontWeight: 700, color: scoreColorHex(score), margin: '4px 0 2px' }}>{scoreLabel}</p>
-              <p style={{ fontSize: 11, color: 'rgb(71,85,105)', margin: 0 }}>{totalIssues} {t('scoreSummaryReview')}</p>
+              <p style={{ fontSize: 12, color: 'rgb(71,85,105)', margin: '4px 0 2px' }}>{t('summaryCard.cleanTextDesc')}</p>
+              {flaggedChars != null && totalChars != null && totalChars > 0 && (
+                <p style={{ fontSize: 11, color: 'rgb(148,163,184)', margin: 0, fontVariantNumeric: 'tabular-nums' }}>
+                  {t('summaryCard.charsFlagged', { flagged: flaggedChars.toLocaleString(), total: totalChars.toLocaleString() })}
+                </p>
+              )}
             </div>
             <div style={{ display: 'flex', gap: 10 }}>
               <MiniStat value={totalIssues} label={t('summaryCard.totalIssues')} />
@@ -158,16 +156,19 @@ export default function AnalysisReport({
           {/* category breakdown */}
           <div style={{ ...cardStyle, padding: '16px 20px', marginBottom: 20 }}>
             <h3 style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{t('summaryCard.categories')}</h3>
+            {/* Plain counters — percentages over a handful of findings are
+                noise, and the counts are the honest, useful number. */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {SEVERITY_ORDER.map((sev) => {
                 const cols = SEVERITY_COLOR[sev];
                 const c = counts[sev] || 0;
-                const pct = totalIssues ? Math.round((c / totalIssues) * 100) : 0;
                 return (
-                  <div key={sev} style={{ display: 'grid', gridTemplateColumns: '130px 1fr 64px', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: cols.label }}>{sevLabel(sev)}</span>
-                    <ProgressBar value={pct} height={7} color={cols.bar} />
-                    <span style={{ fontSize: 11, color: 'rgb(71,85,105)', textAlign: isHebrew ? 'left' : 'right' }}>{c} - {pct}%</span>
+                  <div key={sev} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ width: 8, height: 8, borderRadius: 999, background: cols.bar, flex: 'none' }} />
+                      <span style={{ fontSize: 11, fontWeight: 700, color: cols.label }}>{sevLabel(sev)}</span>
+                    </span>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: 'rgb(71,85,105)', fontVariantNumeric: 'tabular-nums' }}>{c}</span>
                   </div>
                 );
               })}

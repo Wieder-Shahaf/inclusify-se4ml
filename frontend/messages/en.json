@@ -223,14 +223,12 @@
       "wordCount": "Word Count",
       "categories": "Findings by Category",
       "recommendations": "Recommendations",
-      "excellent": "Excellent",
-      "good": "Good",
-      "needsImprovement": "Needs Improvement",
-      "requiresAttention": "Requires Attention",
       "outdated": "Outdated",
       "biased": "Biased",
       "potentially_offensive": "Potentially Offensive",
-      "factually_incorrect": "Factually Incorrect"
+      "factually_incorrect": "Factually Incorrect",
+      "cleanTextDesc": "Share of text free of flagged language",
+      "charsFlagged": "{flagged} of {total} characters flagged"
     },
     "recommendations": {
       "outdated": "Update terminology to current inclusive standards",

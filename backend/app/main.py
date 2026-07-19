@@ -122,6 +122,22 @@ async def _migrate_dm_soft_delete(pool) -> None:
         logger.warning("direct_messages.deleted_by migration skipped: %s", e)
 
 
+async def _migrate_analysis_run_score(pool) -> None:
+    """Idempotent: ensure analysis_runs.score exists (clean-text score, migration 013)."""
+    if pool is None:
+        return
+    try:
+        async with pool.acquire(timeout=5.0) as conn:
+            await conn.execute(
+                "ALTER TABLE analysis_runs "
+                "ADD COLUMN IF NOT EXISTS score NUMERIC(5,2) "
+                "CHECK (score IS NULL OR (score >= 0 AND score <= 100))"
+            )
+        logger.info("analysis_runs.score migration applied (idempotent)")
+    except Exception as e:
+        logger.warning("analysis_runs.score migration skipped: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage application lifespan - pool creation and cleanup."""
@@ -146,6 +162,7 @@ async def lifespan(app: FastAPI):
     await _migrate_user_photo(app.state.db_pool)
     await _migrate_dm_read_receipts(app.state.db_pool)
     await _migrate_dm_soft_delete(app.state.db_pool)
+    await _migrate_analysis_run_score(app.state.db_pool)
 
     # Startup: create SQLAlchemy tables (for FastAPI Users)
     try:
