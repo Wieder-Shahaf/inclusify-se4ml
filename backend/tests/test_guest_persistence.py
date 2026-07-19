@@ -15,6 +15,17 @@ import pytest
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from app.modules.analysis.call_metrics import CallMetrics
+
+
+def _ok_metrics() -> CallMetrics:
+    """Metrics of a healthy provider call — a bare MagicMock has a truthy
+    llm_unavailable attribute and reads as a dead model (503)."""
+    m = CallMetrics(total_sentences=1)
+    m.llm_calls = 1
+    m.llm_successes = 1
+    return m
+
 
 # ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -388,7 +399,7 @@ class TestPrivateModeGate:
              patch("app.modules.analysis.router._persist_metrics", new_callable=AsyncMock), \
              patch("app.modules.analysis.router._provider") as mock_detector:
 
-            mock_detector.analyze = AsyncMock(return_value=([], "llm", MagicMock()))
+            mock_detector.analyze = AsyncMock(return_value=([], "llm", _ok_metrics()))
 
             from httpx import AsyncClient, ASGITransport
             from app.main import app
@@ -410,7 +421,7 @@ class TestPrivateModeGate:
              patch("app.modules.analysis.router._provider") as mock_detector:
 
             mock_persist.return_value = None
-            mock_detector.analyze = AsyncMock(return_value=([], "llm", MagicMock()))
+            mock_detector.analyze = AsyncMock(return_value=([], "llm", _ok_metrics()))
 
             from httpx import AsyncClient, ASGITransport
             from app.main import app
@@ -436,7 +447,7 @@ class TestPrivateModeGate:
              patch("app.modules.analysis.router._provider") as mock_detector:
 
             mock_persist.return_value = None
-            mock_detector.analyze = AsyncMock(return_value=([], "llm", MagicMock()))
+            mock_detector.analyze = AsyncMock(return_value=([], "llm", _ok_metrics()))
 
             from httpx import AsyncClient, ASGITransport
             from app.main import app

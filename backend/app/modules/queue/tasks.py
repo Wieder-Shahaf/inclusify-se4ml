@@ -15,6 +15,7 @@ from app.core.telemetry.propagation import SPAN_ANALYSIS_PROVIDER, tracer, ws_pu
 from app.core.telemetry.queue_metrics import record_job_end, record_job_start
 from app.db import repository as repo
 from app.modules.admin.router import publish_to_user, report_ready_event
+from app.modules.analysis.circuit_breaker import vllm_breaker
 from app.modules.analysis.provider import get_provider
 from app.modules.analysis.scoring import clean_text_score
 from app.modules.queue.semaphore import model_call_slot
@@ -82,8 +83,22 @@ async def process_analysis(conn, job, redis_client=None) -> str:
         # Bound concurrent model calls (CONTRACT-SEM) — shared with forum moderation.
         async with model_call_slot():
             with tracer.start_as_current_span(SPAN_ANALYSIS_PROVIDER):
-                issues, analysis_mode, _ = await get_provider().analyze(text, language=language)
+                issues, analysis_mode, call_metrics = await get_provider().analyze(text, language=language)
         runtime_ms = int((time.monotonic() - started) * 1000)
+
+        # AC-A5, queue half: an unreachable model must FAIL the job — never
+        # persist a silent "0 findings / score 100" run the user would read as
+        # clean. llm_unavailable is the detector's own verdict (covers the
+        # gather-timeout path where zero calls are recorded); the metrics
+        # condition mirrors the analyze route. Mock-safe: the mock never sets
+        # the flag, records no failed calls, and never trips the breaker.
+        if call_metrics.llm_unavailable or (
+            call_metrics.llm_successes == 0
+            and (call_metrics.llm_calls > 0 or vllm_breaker.current_state == "open")
+        ):
+            raise RuntimeError(
+                "analysis model unavailable (all LLM calls failed or circuit open)"
+            )
 
         # Same clean-text score as the direct analyze path — queued runs must
         # not show a blank score in history.

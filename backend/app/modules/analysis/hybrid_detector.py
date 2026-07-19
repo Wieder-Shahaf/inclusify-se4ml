@@ -368,7 +368,8 @@ class HybridDetector:
             len(sentences), llm_success_count, llm_failure_count, len(llm_issues),
         )
 
-        if llm_success_count == 0:
+        if llm_success_count == 0 and sentences:
+            call_metrics.llm_unavailable = True
             logger.warning("LLM unavailable for all sentences — returning empty results")
         mode = "llm"
 

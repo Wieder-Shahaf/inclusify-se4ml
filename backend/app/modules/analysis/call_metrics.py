@@ -22,6 +22,12 @@ class CallMetrics:
     llm_errors: int = 0
     llm_timeouts: int = 0
     circuit_breaker_trips: int = 0
+    # Set by the detector when it returns empty results because NO sentence got
+    # an LLM answer (breaker open, all calls failed, or the overall gather
+    # timeout hit before any call was recorded). Callers must treat the run as
+    # failed, not as "clean" — inferring this from llm_calls misses the
+    # timeout path, where zero calls are ever recorded.
+    llm_unavailable: bool = False
     _latencies_ms: list[float] = field(default_factory=list, repr=False)
 
     def record_call(
