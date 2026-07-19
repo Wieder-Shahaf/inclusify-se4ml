@@ -629,7 +629,7 @@ export default function MyAnalysesPage() {
                             <Download size={15} />
                           </button>
                         )}
-                        {((completedRow && r.runId) || r.status === 'cancelled') && (
+                        {((completedRow && r.runId) || r.status === 'cancelled' || r.status === 'failed') && (
                           <button onClick={() => setPendingDelete(r)} title={isHe ? 'מחק' : 'Delete'} aria-label={isHe ? 'מחק' : 'Delete'}
                             style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', display: 'flex' }}>
                             <Trash2 size={15} />
