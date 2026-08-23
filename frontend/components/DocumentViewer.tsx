@@ -14,9 +14,9 @@ import 'react-pdf/dist/Page/TextLayer.css';
 let pdfLib: typeof import('react-pdf') | null = null;
 
 function usePdfLib() {
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(() => !!pdfLib);
   useEffect(() => {
-    if (pdfLib) { setReady(true); return; }
+    if (pdfLib) return;
     import('react-pdf').then((mod) => {
       mod.pdfjs.GlobalWorkerOptions.workerSrc =
         `//unpkg.com/pdfjs-dist@${mod.pdfjs.version}/build/pdf.worker.min.mjs`;
@@ -308,18 +308,17 @@ const PdfViewer = forwardRef<PdfNavHandle, {
 
   useEffect(() => {
     const url = URL.createObjectURL(file);
-    setFileUrl(url);
-    setPageOverlays(new Map());
-    pageRefs.current.clear();
-    processedPages.current.clear();
-    pageTextIndex.current.clear();
-  }, [file]);
-
-  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      setFileUrl(url);
+      setPageOverlays(new Map());
+      pageRefs.current.clear();
+      processedPages.current.clear();
+      pageTextIndex.current.clear();
+    });
     return () => {
-      if (fileUrl) URL.revokeObjectURL(fileUrl);
+      cancelAnimationFrame(id);
+      URL.revokeObjectURL(url);
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file]);
 
   const makeTextLayerHandler = useCallback(
@@ -507,9 +506,9 @@ const PdfViewer = forwardRef<PdfNavHandle, {
 let docxLib: typeof import('docx-preview') | null = null;
 
 function useDocxLib() {
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(() => !!docxLib);
   useEffect(() => {
-    if (docxLib) { setReady(true); return; }
+    if (docxLib) return;
     import('docx-preview').then((mod) => {
       docxLib = mod;
       setReady(true);
@@ -573,8 +572,9 @@ function DocxViewer({
     if (!docx || !containerRef.current || !file) return;
     const container = containerRef.current;
     container.innerHTML = '';
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPortals([]);
+    const rAfId = requestAnimationFrame(() => {
+      setPortals([]);
+    });
 
     const phrases = annotations.map((ann) => ({ phrase: ann.label, annotation: ann }));
 
@@ -629,6 +629,8 @@ function DocxViewer({
       .catch((err) => {
         console.error('DOCX render error:', err);
       });
+
+    return () => cancelAnimationFrame(rAfId);
   }, [docx, file, annotations]);
 
   if (!docx) {
@@ -678,8 +680,6 @@ const DocumentViewer = forwardRef<PdfNavHandle, DocumentViewerProps>(function Do
   text,
   annotations,
   uploadedFile,
-  bboxAnnotations: _bboxAnnotations,
-  pageSizes: _pageSizes,
   markdownText,
   onAnnotationClick,
   isHebrew,

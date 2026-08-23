@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -23,23 +23,30 @@ const schema = profileSetupSchema;
 
 type FormData = z.infer<typeof schema>;
 
+function shouldOpenModal(user: { full_name?: string | null; institution?: string | null; profession?: string | null } | null) {
+  if (!user) return false;
+  if (typeof window === 'undefined') return false;
+  const dismissed = sessionStorage.getItem(DISMISSED_KEY);
+  return !dismissed && (!user.full_name || !user.institution || !user.profession);
+}
+
 export function ProfileSetupModal() {
   const t = useTranslations('profile.setup');
   const { user, getToken, refreshProfile } = useAuth();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => shouldOpenModal(user));
+  const [prevUser, setPrevUser] = useState(user);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  if (user !== prevUser) {
+    setPrevUser(user);
+    if (shouldOpenModal(user)) {
+      setOpen(true);
+    }
+  }
 
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
   });
-
-  useEffect(() => {
-    if (!user) return;
-    const dismissed = sessionStorage.getItem(DISMISSED_KEY);
-    if (!dismissed && (!user.full_name || !user.institution || !user.profession)) {
-      setOpen(true);
-    }
-  }, [user]);
 
   const dismiss = () => {
     sessionStorage.setItem(DISMISSED_KEY, '1');

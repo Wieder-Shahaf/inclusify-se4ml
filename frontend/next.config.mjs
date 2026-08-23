@@ -1,11 +1,9 @@
 import createNextIntlPlugin from 'next-intl/plugin';
 import withBundleAnalyzer from '@next/bundle-analyzer';
-import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const _require = createRequire(import.meta.url);
 
 const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 
