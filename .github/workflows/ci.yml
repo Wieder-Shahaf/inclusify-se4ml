@@ -60,10 +60,11 @@ jobs:
           JWT_SECRET: "MeSCtFGicG+gC44HNTnrCEaDI9lqqf5aH/t8JdlmZOZcJgs2"
 
       # M8: audits the installed env (transitives included) for known CVEs.
-      # pip itself is upgraded first so its own advisories don't show up here —
-      # it's build tooling, not a shipped dependency.
+      # pip and setuptools are upgraded first so the RUNNER's own build tooling
+      # doesn't show up in the audit — they ship with the toolcache Python and
+      # are not dependencies of this app.
       - name: Install pip-audit
-        run: pip install --upgrade pip && pip install pip-audit
+        run: pip install --upgrade pip setuptools && pip install pip-audit
 
       - name: Run pip-audit
         # Ignored, each unfixable without work out of this PR's scope:
