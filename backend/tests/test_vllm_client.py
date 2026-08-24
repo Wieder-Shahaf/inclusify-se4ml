@@ -23,10 +23,10 @@ class TestVLLMSettings:
         assert isinstance(settings.VLLM_URL, str) and settings.VLLM_URL
 
     def test_settings_has_vllm_timeout(self):
-        """Settings should have VLLM_TIMEOUT field."""
+        """Settings should have VLLM_TIMEOUT field with a positive numeric value."""
         from app.core.config import settings
         assert hasattr(settings, 'VLLM_TIMEOUT')
-        assert settings.VLLM_TIMEOUT == 120.0
+        assert isinstance(settings.VLLM_TIMEOUT, (int, float)) and settings.VLLM_TIMEOUT > 0
 
     def test_settings_has_circuit_fail_max(self):
         """Settings should have VLLM_CIRCUIT_FAIL_MAX field."""

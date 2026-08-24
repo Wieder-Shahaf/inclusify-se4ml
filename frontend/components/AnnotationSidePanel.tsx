@@ -102,7 +102,6 @@ export default function AnnotationSidePanel({
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setVote(null);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setInclusiveExpanded(false);
   }, [annotation?.start, annotation?.end]);
 
