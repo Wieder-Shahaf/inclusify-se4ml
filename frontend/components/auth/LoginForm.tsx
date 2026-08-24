@@ -39,8 +39,13 @@ export function LoginForm({ locale }: { locale: string }) {
       await login(data.email, data.password);
       toast.success(t('loginSuccess'));
 
+      // M5: only follow same-origin relative paths — an absolute/protocol-
+      // relative returnUrl would redirect the freshly-authenticated user off-site.
       const returnUrl = searchParams.get('returnUrl') || `/${locale}`;
-      router.push(returnUrl);
+      const safeReturnUrl = returnUrl.startsWith('/') && !returnUrl.startsWith('//') && !returnUrl.startsWith('/\\')
+        ? returnUrl
+        : `/${locale}`;
+      router.push(safeReturnUrl);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('errors.generic'));
     } finally {

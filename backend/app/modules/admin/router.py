@@ -8,14 +8,14 @@ All endpoints require site_admin role (403 for non-admins).
 import asyncio
 import json
 import logging
+import time
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, HTTPException, status, WebSocket, WebSocketDisconnect
 from jose import jwt, JWTError
 
-from app.auth.deps import require_admin
+from app.auth.deps import get_current_user_from_token, require_admin, resolve_site_admin_role
 from app.core.config import settings
-from app.core.redis import is_token_revoked
 from .schemas import (
     AnalyticsResponse,
     UsersListResponse,
@@ -322,30 +322,59 @@ async def list_feedback(
         }
 
 
+# CONTRACT-WS-TICKET (M6): WS auth can't carry an Authorization header, and
+# the 30-day access token was previously passed in the query string instead
+# (logged in URLs/proxies/browser history). A ticket is a short-lived (60s),
+# purpose-scoped (aud=fastapi-users:ws — rejected on every HTTP route, and
+# HTTP tokens are rejected here by the same audience check) JWT minted just
+# before connecting; the short TTL is the guard, so no revocation store is
+# needed for it.
+WS_TICKET_TTL_S = 60
+
+
+@router.post("/ws-ticket")
+async def issue_ws_ticket(user: dict = Depends(get_current_user_from_token)):
+    """Mint a short-lived ticket for the query-string WS handshake (M6)."""
+    ticket = jwt.encode(
+        {
+            "sub": user.get("sub"),
+            "role": user.get("role"),
+            "aud": "fastapi-users:ws",
+            "exp": time.time() + WS_TICKET_TTL_S,
+        },
+        settings.JWT_SECRET,
+        algorithm="HS256",
+    )
+    return {"ticket": ticket}
+
+
 @router.websocket("/ws")
-async def admin_ws(websocket: WebSocket, token: str = None):
+async def admin_ws(websocket: WebSocket, ticket: str = None):
     """WebSocket endpoint for admin real-time updates.
 
-    Authenticates via JWT in query param (Depends() does not work in WS handlers).
-    Closes with 4001 on missing/invalid token, 4003 on non-admin role.
+    Authenticates via a short-lived ticket in the query param (Depends() does
+    not work in WS handlers; see CONTRACT-WS-TICKET). Closes with 4001 on
+    missing/invalid ticket, 4003 on non-admin role.
     """
-    if not token:
+    if not ticket:
         await websocket.close(code=4001)
         return
     try:
         payload = jwt.decode(
-            token,
+            ticket,
             settings.JWT_SECRET,
             algorithms=["HS256"],
-            audience="fastapi-users:auth",
+            audience="fastapi-users:ws",
         )
     except JWTError:
         await websocket.close(code=4001)
         return
-    if await is_token_revoked(token):
-        await websocket.close(code=4001)
-        return
-    if payload.get("role") != "site_admin":
+    role = payload.get("role")
+    # M4: the ticket's role is only as fresh as the access token it was minted
+    # from — re-check site_admin against the DB (see resolve_site_admin_role).
+    pool = getattr(websocket.app.state, "db_pool", None)
+    role = await resolve_site_admin_role(pool, payload.get("sub"), role)
+    if role != "site_admin":
         await websocket.close(code=4003)
         return
     await ws_manager.connect(websocket)
@@ -358,27 +387,25 @@ async def admin_ws(websocket: WebSocket, token: str = None):
 
 
 @router.websocket("/ws/user")
-async def user_ws(websocket: WebSocket, token: str = None):
+async def user_ws(websocket: WebSocket, ticket: str = None):
     """Per-user real-time channel (CONTRACT-WS): report_ready, DMs, notifications.
 
-    Any authenticated user (JWT in query param — Depends() doesn't work in WS
-    handlers). Closes 4001 on missing/invalid token. Messages are delivered only
-    to the matching user, across replicas (Redis pub/sub when available).
+    Any authenticated user, via a short-lived ticket in the query param (see
+    CONTRACT-WS-TICKET). Closes 4001 on missing/invalid ticket. Messages are
+    delivered only to the matching user, across replicas (Redis pub/sub when
+    available).
     """
-    if not token:
+    if not ticket:
         await websocket.close(code=4001)
         return
     try:
         payload = jwt.decode(
-            token,
+            ticket,
             settings.JWT_SECRET,
             algorithms=["HS256"],
-            audience="fastapi-users:auth",
+            audience="fastapi-users:ws",
         )
     except JWTError:
-        await websocket.close(code=4001)
-        return
-    if await is_token_revoked(token):
         await websocket.close(code=4001)
         return
     user_id = payload.get("sub")

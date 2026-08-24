@@ -1,12 +1,11 @@
 """Health check endpoints.
 
 Provides:
-- GET /health — deep DB check with pool stats and version info
+- GET /health — deep DB check
 - GET /api/v1/health/model — vLLM availability, latency, circuit breaker state
 
 Returns 200 if healthy, 503 if component unreachable.
 """
-import os
 import asyncio
 from datetime import datetime
 from typing import Optional
@@ -19,23 +18,24 @@ router = APIRouter(tags=["Health"])
 
 @router.get("/health")
 async def health_check(request: Request):
-    """Deep health check with DB connectivity and pool stats.
+    """Deep health check with DB connectivity.
 
-    Response format per CONTEXT.md:
+    Response format:
     {
         "status": "healthy" | "unhealthy",
         "components": {
             "database": {"status": "...", "latency_ms": ...}
-        },
-        "pool": {"size": ..., "free": ..., "used": ..., "min": ..., "max": ...},
-        "version": {"commit": "...", "build_time": "..."}
+        }
     }
+
+    L1: pool stats and build version used to ride along here too, but nothing
+    reads them (frontend healthCheck() only checks .status; deploy scripts only
+    curl the status code) — dropped as unnecessary info disclosure.
     """
     pool = getattr(request.app.state, "db_pool", None)
     db_status = "unhealthy"
     db_latency_ms = None
     db_error = None
-    pool_stats = None
 
     if pool is None:
         db_error = "database pool not initialized"
@@ -55,14 +55,6 @@ async def health_check(request: Request):
         except Exception as e:
             db_error = str(e)[:100]  # Truncate long errors
 
-        pool_stats = {
-            "size": pool.get_size(),
-            "free": pool.get_idle_size(),
-            "used": pool.get_size() - pool.get_idle_size(),
-            "min": pool.get_min_size(),
-            "max": pool.get_max_size(),
-        }
-
     # Determine overall status
     overall = "healthy" if db_status == "healthy" else "unhealthy"
     status_code = 200 if overall == "healthy" else 503
@@ -76,11 +68,6 @@ async def health_check(request: Request):
                 **({"error": db_error} if db_error else {}),
             }
         },
-        "pool": pool_stats,
-        "version": {
-            "commit": os.environ.get("GIT_COMMIT", "unknown"),
-            "build_time": os.environ.get("BUILD_TIME", "unknown"),
-        }
     }
 
     return JSONResponse(content=response_data, status_code=status_code)

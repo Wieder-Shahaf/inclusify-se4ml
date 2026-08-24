@@ -1,11 +1,12 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type MouseEvent } from 'react';
 import { motion } from 'framer-motion';
 import { BarChart3, ChevronDown, ChevronUp, MessageSquareWarning } from 'lucide-react';
 import { useTranslations, useLocale } from 'next-intl';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { useAdminFeedback, useAdminFrequencyTrends } from '@/lib/api/admin';
+import { fetchWsTicket } from '@/lib/api/client';
 
 interface FrequencyTrendsCardProps {
   days: number;
@@ -26,26 +27,35 @@ export default function FrequencyTrendsCard({ days }: FrequencyTrendsCardProps) 
     const token = localStorage.getItem('auth_token');
     if (!token) return;
 
-    // TODO(security): The browser WebSocket API does not support custom headers on the
-    // initial handshake, so the JWT is passed as a URL query parameter. Tokens in URLs
-    // are logged by web servers, proxies, CDNs, and browser history. Medium-term fix:
-    // implement a /api/v1/admin/ws-ticket endpoint that issues a single-use, short-TTL
-    // ticket and pass that in the URL instead of the full long-lived JWT.
-    const ws = new WebSocket(`${WS_BASE_URL}/api/v1/admin/ws?token=${encodeURIComponent(token)}`);
-    ws.onopen = () => setWsConnected(true);
-    ws.onclose = (ev) => {
-      setWsConnected(false);
-      if (ev.code === 4001) {
-        window.location.href = `/${locale}/login`;
-      }
+    let ws: WebSocket | null = null;
+    let cancelled = false;
+
+    // CONTRACT-WS-TICKET: fetch a short-TTL ticket instead of putting the
+    // long-lived JWT in the URL (logged by web servers, proxies, CDNs).
+    fetchWsTicket()
+      .then((ticket) => {
+        if (!ticket || cancelled) return;
+        ws = new WebSocket(`${WS_BASE_URL}/api/v1/admin/ws?ticket=${encodeURIComponent(ticket)}`);
+        ws.onopen = () => setWsConnected(true);
+        ws.onclose = (ev) => {
+          setWsConnected(false);
+          if (ev.code === 4001) {
+            window.location.href = `/${locale}/login`;
+          }
+        };
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.event === 'new_analysis') refresh();
+          } catch { /* ignore */ }
+        };
+      })
+      .catch(() => { /* fetchWithAuth already redirected to login on 401 */ });
+
+    return () => {
+      cancelled = true;
+      ws?.close();
     };
-    ws.onmessage = (ev) => {
-      try {
-        const msg = JSON.parse(ev.data);
-        if (msg.event === 'new_analysis') refresh();
-      } catch { /* ignore */ }
-    };
-    return () => { ws.close(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locale]);
 
@@ -170,7 +180,7 @@ export default function FrequencyTrendsCard({ days }: FrequencyTrendsCardProps) 
                 <Link
                   href={`/${locale}/admin?tab=feedback`}
                   className="text-[10px] font-medium text-slate-500 dark:text-slate-400 hover:underline"
-                  onClick={e => e.stopPropagation()}
+                  onClick={(e: MouseEvent) => e.stopPropagation()}
                 >
                   View all →
                 </Link>

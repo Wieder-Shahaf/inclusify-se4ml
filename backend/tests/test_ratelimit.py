@@ -58,3 +58,32 @@ async def test_separate_keys_independent():
     await check_rate_limit(r, rl_key("feedback", "b"), limit=1, window_s=60)  # different key, allowed
     with pytest.raises(HTTPException):
         await check_rate_limit(r, rl_key("feedback", "a"), limit=1, window_s=60)
+
+
+@pytest.mark.asyncio
+async def test_contact_endpoint_429s_after_limit_with_retry_after():
+    """A5: end-to-end wiring check on a live route (not just the check_rate_limit
+    helper) — a fake redis on app.state.redis.client trips H4's real per-IP
+    limiter on /contact (cheapest limited route: 5/600s) and the caller gets a
+    429 with Retry-After."""
+    from unittest.mock import MagicMock
+    from httpx import AsyncClient, ASGITransport
+    from app.main import app
+
+    fake_redis = _FakeRedis()
+    had_redis = hasattr(app.state, "redis")
+    original_redis = app.state.redis if had_redis else None
+    app.state.redis = MagicMock(client=fake_redis)
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            for _ in range(5):
+                await client.post("/api/v1/contact", data={"subject": "s", "message": "m"})
+            resp = await client.post("/api/v1/contact", data={"subject": "s", "message": "m"})
+    finally:
+        if had_redis:
+            app.state.redis = original_redis
+        else:
+            del app.state.redis
+
+    assert resp.status_code == 429
+    assert "Retry-After" in resp.headers

@@ -12,6 +12,8 @@ from typing import Optional
 
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Request, Depends
 from app.auth.users import current_user_optional
+from app.core.config import settings
+from app.core.ratelimit import check_rate_limit, client_ip, rl_key
 from app.db.models import User
 from app.modules.ingestion.service import parse_document_async
 from app.modules.ingestion.schemas import UploadResponse, BatchUploadResponse, JobCreated, SkippedFile
@@ -29,6 +31,10 @@ router = APIRouter()
 
 # 50MB size limit (prevent DoS)
 MAX_FILE_SIZE = 50 * 1024 * 1024
+
+# H4: per-IP cap on the guest-reachable, Docling-parsing /upload endpoint.
+_UPLOAD_RATE_LIMIT = 30
+_UPLOAD_RATE_WINDOW = 60
 
 # Limit concurrent Docling parses to prevent OOM and CPU starvation under load.
 MAX_CONCURRENT_PARSES = 2
@@ -51,10 +57,13 @@ _INPUT_TYPE = {
 
 @router.post("/upload", response_model=UploadResponse)
 async def upload_document(
+    request: Request,
     file: UploadFile = File(...),
     private_mode: bool = Form(False),
-    # TODO: Re-enable auth once FastAPI Users schema matches DB
-    # current_user: User = Depends(current_active_user)
+    # Guests are intentional here (baseline behavior, no auth wall on upload) —
+    # the per-IP rate limit below is the guard against abuse, not a login gate.
+    # (No current_user param: this endpoint doesn't attribute/persist anything,
+    # unlike /upload/batch below — a DB lookup here would be pure waste.)
 ):
     """
     Upload a document (PDF, DOCX, PPTX, TXT) and extract text using Docling.
@@ -63,6 +72,9 @@ async def upload_document(
     storage — extraction happens in memory only, honoring the product's
     "no storage in private mode" promise.
     """
+    redis_client = getattr(getattr(request.app.state, "redis", None), "client", None)
+    await check_rate_limit(redis_client, rl_key("upload", client_ip(request)), _UPLOAD_RATE_LIMIT, _UPLOAD_RATE_WINDOW)
+
     filename = file.filename or "unknown.ext"
     logger.info("Upload started: filename=%s content_type=%s", filename, file.content_type)
 
@@ -161,6 +173,13 @@ async def upload_batch(
     if pool is None:
         raise HTTPException(status_code=503, detail="Queue unavailable: no database connection.")
     redis_client = getattr(getattr(request.app.state, "redis", None), "client", None)
+
+    # H4: per-IP cap, 0 disables it (the CI queue-stress test hammers this
+    # endpoint from one IP by design and sets RATE_LIMIT_BATCH_PER_MIN=0).
+    if settings.RATE_LIMIT_BATCH_PER_MIN > 0:
+        await check_rate_limit(
+            redis_client, rl_key("upload_batch", client_ip(request)), settings.RATE_LIMIT_BATCH_PER_MIN, 60
+        )
 
     if not files:
         raise HTTPException(status_code=400, detail="No files provided.")

@@ -17,7 +17,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from app.auth.users import current_user_optional
-from app.core.ratelimit import check_rate_limit, rl_key
+from app.core.ratelimit import check_rate_limit, client_ip, rl_key
 from app.db import repository as repo
 from fastapi import Depends
 from app.db.models import User
@@ -63,9 +63,8 @@ async def submit_feedback(
     Both authenticated users and guests can submit feedback.
     DB persistence fails silently — the response is always 200.
     """
-    client_ip = request.client.host if request.client else "unknown"
     redis_client = getattr(getattr(request.app.state, "redis", None), "client", None)
-    await check_rate_limit(redis_client, rl_key("feedback", client_ip), _RATE_LIMIT, _RATE_WINDOW)
+    await check_rate_limit(redis_client, rl_key("feedback", client_ip(request)), _RATE_LIMIT, _RATE_WINDOW)
 
     if body.vote not in ("up", "down"):
         return FeedbackResponse(success=False)

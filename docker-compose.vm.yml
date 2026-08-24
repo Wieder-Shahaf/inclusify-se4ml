@@ -81,6 +81,9 @@ services:
       - VLLM_TIMEOUT=${VLLM_TIMEOUT:-120}
       - MODEL_SCALE_TO_ZERO=${MODEL_SCALE_TO_ZERO:-false}
       - LLM_PROVIDER=${LLM_PROVIDER:-vllm}
+      # L2: the account key in this default is Azurite's well-known public dev
+      # credential (not a secret) and targets only the in-stack `azurite`
+      # service below — kept as the default deliberately.
       - AZURE_STORAGE_CONNECTION_STRING=${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}
       - FEATURE_FORUM=${FEATURE_FORUM:-true}
       # Observability: the collector comes up with the -f docker-compose.

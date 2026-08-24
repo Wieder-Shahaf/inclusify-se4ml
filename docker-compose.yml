@@ -109,7 +109,7 @@ services:
       # Redis
       - REDIS_URL=redis://redis:6379
       # Authentication
-      - JWT_SECRET=${JWT_SECRET:-}
+      - JWT_SECRET=${JWT_SECRET:?generate one with openssl rand -base64 48}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
@@ -125,6 +125,8 @@ services:
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000}
       # Feature flags (NFR-X9) — forum on by default in compose; bare uvicorn stays baseline
       - FEATURE_FORUM=${FEATURE_FORUM:-true}
+      # H4: per-IP /upload/batch cap; the CI queue-stress .env sets this to 0.
+      - RATE_LIMIT_BATCH_PER_MIN=${RATE_LIMIT_BATCH_PER_MIN:-10}
       # LLM inference service (transformers-based, not vLLM)
       # vLLM is VNet-only now; for local dev tunnel with: ssh -L 8001:localhost:8001 azureuser@<vm>
       # (host.docker.internal reaches the tunnel on the host from inside the container)
@@ -139,7 +141,11 @@ services:
       # page-QA sweep (#51/#52); MOCK_LLM_DELAY_MS keeps queue timing realistic.
       - LLM_PROVIDER=${LLM_PROVIDER:-vllm}
       - MOCK_LLM_DELAY_MS=${MOCK_LLM_DELAY_MS:-0}
-      # Blob storage (Azurite locally, Azure Blob in prod)
+      # Blob storage (Azurite locally, Azure Blob in prod). L2: the account key
+      # in this default is Azurite's well-known public dev credential (not a
+      # secret — every Azurite install ships it) and targets only the
+      # in-stack `azurite` service above; making it required would break this
+      # working setup for no security gain, so the default is kept.
       - AZURE_STORAGE_CONNECTION_STRING=${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;}
       - AZURE_STORAGE_CONTAINER=${AZURE_STORAGE_CONTAINER:-texts}
       # OpenTelemetry (T-F1.2) — the collector is now always in the compose

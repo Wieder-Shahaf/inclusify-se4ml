@@ -68,25 +68,19 @@ async def test_health_returns_200_with_db_connected(test_client):
 
 
 @pytest.mark.asyncio
-async def test_health_includes_pool_stats(test_client):
-    """Health response includes pool statistics"""
+async def test_health_excludes_pool_stats(test_client):
+    """L1: health response no longer leaks pool statistics — nothing reads them."""
     response = await test_client.get("/health")
     data = response.json()
-    assert "pool" in data
-    assert "size" in data["pool"]
-    assert "free" in data["pool"]
-    assert "min" in data["pool"]
-    assert "max" in data["pool"]
+    assert "pool" not in data
 
 
 @pytest.mark.asyncio
-async def test_health_includes_version(test_client):
-    """Health response includes version information"""
+async def test_health_excludes_version(test_client):
+    """L1: health response no longer leaks build/commit info."""
     response = await test_client.get("/health")
     data = response.json()
-    assert "version" in data
-    assert "commit" in data["version"]
-    assert "build_time" in data["version"]
+    assert "version" not in data
 
 
 @pytest.mark.asyncio

@@ -11,9 +11,10 @@ Per CONTEXT.md decisions:
 - Roles stored in JWT claims
 - Higher roles inherit lower role permissions
 """
+import uuid
 from typing import Callable
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
 
@@ -71,6 +72,27 @@ async def get_current_user_from_token(token: str = Depends(oauth2_scheme)) -> di
     return payload
 
 
+async def resolve_site_admin_role(pool, sub: str, jwt_role: str) -> str:
+    """M4: re-check a claimed site_admin role against the DB (used by both the
+    HTTP role_checker and the admin WS handshake). JWT roles are cached for
+    the token/ticket's life, so a demoted admin would otherwise keep access
+    until it expires. Falls back to `jwt_role` unchanged when there's no pool,
+    the lookup fails, or the DB returns anything other than a non-empty role
+    string (e.g. the mocked test pool's fetchval default of 0) — degraded/
+    no-DB mode and existing tests keep working exactly as before.
+    """
+    if pool is None:
+        return jwt_role
+    try:
+        async with pool.acquire(timeout=5.0) as conn:
+            db_role = await conn.fetchval("SELECT role FROM users WHERE user_id = $1", uuid.UUID(sub))
+        if isinstance(db_role, str) and db_role:
+            return db_role
+    except Exception:
+        pass  # DB hiccup or non-UUID sub — fall back to the JWT claim
+    return jwt_role
+
+
 def require_role(required_role: str) -> Callable:
     """Dependency factory for role-based access control.
 
@@ -96,8 +118,15 @@ def require_role(required_role: str) -> Callable:
             # user dict available with 'sub' and 'role'
             ...
     """
-    async def role_checker(user: dict = Depends(get_current_user_from_token)) -> dict:
+    async def role_checker(request: Request, user: dict = Depends(get_current_user_from_token)) -> dict:
         user_role = user.get("role", "user")
+
+        # M4: the only role that matters for privilege escalation is
+        # site_admin — re-check it against the DB (see resolve_site_admin_role).
+        if required_role == "site_admin":
+            pool = getattr(request.app.state, "db_pool", None)
+            user_role = await resolve_site_admin_role(pool, user.get("sub"), user_role)
+
         user_level = ROLE_HIERARCHY.get(user_role, 0)
         required_level = ROLE_HIERARCHY.get(required_role, 0)
 

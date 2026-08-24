@@ -24,6 +24,24 @@ def rl_key(scope: str, identifier: str) -> str:
     return f"ratelimit:{scope}:{identifier}"
 
 
+def client_ip(request) -> str:
+    """Best-effort client identity for fixed-window limits.
+    Behind the edge (Caddy→nginx on the VM, nginx alone locally) the real
+    client is the leftmost X-Forwarded-For entry; without a proxy (bare
+    uvicorn) there is no XFF and request.client is the client. A client CAN
+    spoof XFF to dodge these app-layer limits — the nginx edge zones are the
+    floor instead: unspoofable behind the VM edge (Caddy overwrites XFF,
+    nginx real_ip trusts only the docker-internal hop); best-effort in bare
+    local dev.
+    # ponytail: no trusted-proxy plumbing; add uvicorn ProxyHeaders with an
+    # explicit trusted-hop list if client IPs ever gate anything stronger
+    # than a rate limit.
+    """
+    xff = request.headers.get("x-forwarded-for", "")
+    first = xff.split(",")[0].strip()
+    return first or (request.client.host if request.client else "unknown")
+
+
 async def check_rate_limit(redis_client, key: str, limit: int, window_s: int) -> None:
     """Raise 429 (+ Retry-After) if `key` exceeds `limit` within `window_s`.
 

@@ -5,6 +5,11 @@ import { toast } from 'sonner';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
+// L5: a citation url is provider-supplied; reject anything but http(s) (e.g.
+// javascript:) before it can land in an href. Empty string is the existing
+// "no url" convention downstream.
+export const safeHttpUrl = (u?: string | null): string => (/^https?:\/\//i.test(u ?? '') ? (u as string) : '');
+
 // Fetch wrapper that handles 401 responses with toast and redirect
 export async function fetchWithAuth(
   url: string,
@@ -44,6 +49,16 @@ export async function fetchWithAuth(
   }
 
   return response;
+}
+
+// CONTRACT-WS-TICKET (M6): mint a short-TTL ws ticket instead of passing the
+// long-lived bearer token in a WebSocket URL (logged by proxies/CDNs).
+// Returns null on failure; fetchWithAuth already redirects to login on 401.
+export async function fetchWsTicket(): Promise<string | null> {
+  const response = await fetchWithAuth(`${API_BASE_URL}/api/v1/admin/ws-ticket`, { method: 'POST' });
+  if (!response.ok) return null;
+  const data = await response.json();
+  return data.ticket as string;
 }
 
 // Types matching backend response
@@ -158,7 +173,7 @@ function transformResponse(response: BackendAnalysisResponse, inputText: string)
     // FR-A7: a reference is shown only when the provider supplied a citation;
     // findings without one render as unverified.
     const references = issue.citation
-      ? [{ label: issue.citation.name, url: issue.citation.url ?? '' }]
+      ? [{ label: issue.citation.name, url: safeHttpUrl(issue.citation.url) }]
       : [];
 
     // Add to results (unique per phrase text — one result card per distinct problematic term)

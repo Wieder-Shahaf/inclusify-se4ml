@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useLocale } from 'next-intl';
+import { fetchWsTicket } from '@/lib/api/client';
 
 const WS_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/^http/, 'ws');
 const RECONNECT_DELAY_MS = 3000;
@@ -28,11 +29,27 @@ export function useUserChannel(handlers: Record<string, (msg: any) => void>) {
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
 
-    const connect = () => {
+    const connect = async () => {
       const token = localStorage.getItem('auth_token');
       if (!token) return;
 
-      ws = new WebSocket(`${WS_BASE_URL}/api/v1/admin/ws/user?token=${encodeURIComponent(token)}`);
+      let ticket: string | null;
+      try {
+        ticket = await fetchWsTicket();
+      } catch {
+        // fetchWithAuth already redirected to login on 401; anything else
+        // (e.g. a transient 502 during a backend restart) should retry like
+        // a dropped socket would, not kill the channel for the page's life.
+        if (!cancelled) reconnectTimer = setTimeout(connect, RECONNECT_DELAY_MS);
+        return;
+      }
+      if (!ticket) {
+        if (!cancelled) reconnectTimer = setTimeout(connect, RECONNECT_DELAY_MS);
+        return;
+      }
+      if (cancelled) return;
+
+      ws = new WebSocket(`${WS_BASE_URL}/api/v1/admin/ws/user?ticket=${encodeURIComponent(ticket)}`);
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data);

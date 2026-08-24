@@ -55,7 +55,44 @@ jobs:
         env:
           PGHOST: ""
           PGPASSWORD: ""
-          JWT_SECRET: "test-secret"
+          # C1: config.py hard-fails on short-known-default secrets; a real-looking
+          # 48-char literal is fine to commit — it's CI-only, never a live secret.
+          JWT_SECRET: "MeSCtFGicG+gC44HNTnrCEaDI9lqqf5aH/t8JdlmZOZcJgs2"
+
+      # M8: audits the installed env (transitives included) for known CVEs.
+      # pip and setuptools are upgraded first so the RUNNER's own build tooling
+      # doesn't show up in the audit — they ship with the toolcache Python and
+      # are not dependencies of this app.
+      - name: Install pip-audit
+        run: pip install --upgrade pip setuptools && pip install pip-audit
+
+      - name: Run pip-audit
+        # Ignored, each unfixable without work out of this PR's scope:
+        # - PYSEC-2026-2142/2143/2144/2145/2146 (docling): >=2.69.0 resolves to
+        #   2.87.0 under our pinned httpx==0.26.0 — the fixed docling releases
+        #   need httpx>=0.28.
+        # - PYSEC-2026-1325 (ecdsa): unconditional transitive dep of every
+        #   python-jose release (even [cryptography]); our JWTs are HS256-only,
+        #   ECDSA code is never exercised.
+        # - PYSEC-2026-1363 (fastapi-users itself): fix is a 13->15 major bump.
+        # - PYSEC-2025-183, PYSEC-2026-120/175/177/178/179 (pyjwt): fastapi-users
+        #   ==13.0.0 hard-pins pyjwt[crypto]==2.8.0 (no range); we never import
+        #   pyjwt directly, all encode/decode goes through jose.
+        # - PYSEC-2026-1851/1852/3036/3037/3038/3039/3040 (python-multipart):
+        #   fastapi-users==13.0.0 hard-pins ==0.0.9 (H3 ceiling, see
+        #   requirements.txt) — the CVE-2024-53981 fix needs fastapi-users>=14.
+        run: |
+          cd backend && pip-audit \
+            --ignore-vuln PYSEC-2026-2142 --ignore-vuln PYSEC-2026-2143 \
+            --ignore-vuln PYSEC-2026-2144 --ignore-vuln PYSEC-2026-2145 \
+            --ignore-vuln PYSEC-2026-2146 --ignore-vuln PYSEC-2026-1325 \
+            --ignore-vuln PYSEC-2026-1363 --ignore-vuln PYSEC-2025-183 \
+            --ignore-vuln PYSEC-2026-120 --ignore-vuln PYSEC-2026-175 \
+            --ignore-vuln PYSEC-2026-177 --ignore-vuln PYSEC-2026-178 \
+            --ignore-vuln PYSEC-2026-179 --ignore-vuln PYSEC-2026-1851 \
+            --ignore-vuln PYSEC-2026-1852 --ignore-vuln PYSEC-2026-3036 \
+            --ignore-vuln PYSEC-2026-3037 --ignore-vuln PYSEC-2026-3038 \
+            --ignore-vuln PYSEC-2026-3039 --ignore-vuln PYSEC-2026-3040
 
   frontend-lint:
     name: Frontend Lint
@@ -74,6 +111,10 @@ jobs:
 
       - name: Run ESLint
         run: cd frontend && npm run lint
+
+      # M8: prod-dependency CVE gate (dev-only tooling deps are excluded).
+      - name: Run npm audit
+        run: npm audit --omit=dev --audit-level=high
 
   frontend-typecheck:
     name: Frontend Type Check
@@ -138,7 +179,7 @@ jobs:
           PGUSER=postgres
           PGPASSWORD=devpassword
           PGSSL=
-          JWT_SECRET=ci-secret-change-in-production
+          JWT_SECRET=MeSCtFGicG+gC44HNTnrCEaDI9lqqf5aH/t8JdlmZOZcJgs2
           GOOGLE_CLIENT_ID=
           GOOGLE_CLIENT_SECRET=
           FRONTEND_URL=http://localhost:3000
@@ -153,6 +194,9 @@ jobs:
           LLM_PROVIDER=mock
           MOCK_LLM_DELAY_MS=200
           OTEL_EXPORTER_OTLP_ENDPOINT=
+          # H4: this stress test hammers /upload/batch from one IP by design —
+          # the per-IP batch rate limit must be off here.
+          RATE_LIMIT_BATCH_PER_MIN=0
           EOF
 
       - name: Start stack with docker compose
