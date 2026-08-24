@@ -12,7 +12,6 @@ import os
 
 os.environ["JWT_SECRET"] = "test-secret-key-for-testing-only"
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///test_password_reset.db"
-os.environ["RESEND_API_KEY"] = ""  # Disable email sending in tests
 
 import pytest
 import pytest_asyncio
@@ -220,3 +219,56 @@ class TestResetPassword:
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
         assert response.status_code == 400
+
+
+class TestSmtpSend:
+    """Reset emails go out via SMTP — the same free Gmail App-Password
+    account the contact form uses (Resend was removed: its free tier can't
+    email arbitrary recipients without a verified custom domain)."""
+
+    @pytest.mark.asyncio
+    async def test_reset_email_sent_via_smtp(self, monkeypatch):
+        from app.auth.manager import UserManager
+
+        monkeypatch.setenv("SMTP_USER", "team@example.com")
+        monkeypatch.setenv("SMTP_PASSWORD", "app-password")
+
+        smtp_server = MagicMock()
+        smtp_cls = MagicMock()
+        smtp_cls.return_value.__enter__ = MagicMock(return_value=smtp_server)
+        smtp_cls.return_value.__exit__ = MagicMock(return_value=None)
+        monkeypatch.setattr("app.auth.manager.smtplib.SMTP", smtp_cls)
+
+        user = MagicMock()
+        user.id = "00000000-0000-0000-0000-000000000001"
+        user.email = "someone@example.com"
+
+        manager = UserManager.__new__(UserManager)  # skip DB wiring; method under test needs none
+        await UserManager.on_after_forgot_password(manager, user, "tok123")
+
+        smtp_server.starttls.assert_called_once()
+        smtp_server.login.assert_called_once_with("team@example.com", "app-password")
+        (frm, to, body), _ = smtp_server.sendmail.call_args
+        assert frm == "team@example.com" and to == ["someone@example.com"]
+        # MIMEText(utf-8) base64-encodes the payload — decode before asserting
+        import email as email_mod
+        decoded = email_mod.message_from_string(body).get_payload(decode=True).decode()
+        assert "tok123" in decoded and "reset-password" in decoded
+
+    @pytest.mark.asyncio
+    async def test_no_send_when_nothing_configured(self, monkeypatch):
+        from app.auth.manager import UserManager
+
+        monkeypatch.delenv("SMTP_USER", raising=False)
+        monkeypatch.delenv("SMTP_PASSWORD", raising=False)
+        smtp_cls = MagicMock()
+        monkeypatch.setattr("app.auth.manager.smtplib.SMTP", smtp_cls)
+
+        user = MagicMock()
+        user.id = "00000000-0000-0000-0000-000000000002"
+        user.email = "someone@example.com"
+
+        manager = UserManager.__new__(UserManager)
+        await UserManager.on_after_forgot_password(manager, user, "tok456")
+
+        smtp_cls.assert_not_called()
