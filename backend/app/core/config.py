@@ -144,10 +144,6 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str = ""
     FRONTEND_URL: str = "http://localhost:3000"
 
-    # Email (Resend)
-    RESEND_API_KEY: str = ""
-    EMAIL_FROM: str = "Inclusify <onboarding@resend.dev>"
-
     # Database Configuration
     DATABASE_URL: Optional[str] = None
 
