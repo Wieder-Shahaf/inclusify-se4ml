@@ -386,6 +386,7 @@
     "sendResetLink": "Send Reset Link",
     "resetLinkSent": "Check your email",
     "resetLinkSentDescription": "A password reset link has been sent to your email address.",
+    "resetLinkSentGoogleHint": "Didn't get an email? If you signed up with Google, use the Sign in with Google button instead — Google accounts have no password to reset.",
     "resetPasswordTitle": "Reset Password",
     "newPassword": "New Password",
     "confirmNewPassword": "Confirm New Password",

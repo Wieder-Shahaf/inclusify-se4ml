@@ -73,7 +73,10 @@ export function ForgotPasswordForm({ locale }: { locale: string }) {
             </svg>
           </IconCircle>
           <h2 style={{ ...authTitleStyle, fontSize: 'var(--text-xl)', margin: '0 0 8px' }}>{t('resetLinkSent')}</h2>
-          <p style={{ color: 'var(--text-muted)', margin: '0 0 24px' }}>{t('resetLinkSentDescription')}</p>
+          <p style={{ color: 'var(--text-muted)', margin: '0 0 12px' }}>{t('resetLinkSentDescription')}</p>
+          {/* Shown to everyone (not just OAuth users) so it never reveals whether
+              an email is registered — completes M1's anti-enumeration design. */}
+          <p style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)', margin: '0 0 24px' }}>{t('resetLinkSentGoogleHint')}</p>
           <Link href={`/${locale}/login`} style={{ ...authLinkStyle, fontSize: 'var(--text-base)' }}>
             {t('backToLogin')}
           </Link>

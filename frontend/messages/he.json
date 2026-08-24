@@ -386,6 +386,7 @@
     "sendResetLink": "שליחת קישור איפוס",
     "resetLinkSent": "בדקו את האימייל",
     "resetLinkSentDescription": "קישור לאיפוס הסיסמה נשלח לכתובת האימייל שלכם.",
+    "resetLinkSentGoogleHint": "לא קיבלתם אימייל? אם נרשמתם עם Google, השתמשו בכפתור ההתחברות עם Google — לחשבונות Google אין סיסמה לאיפוס.",
     "resetPasswordTitle": "איפוס סיסמה",
     "newPassword": "סיסמה חדשה",
     "confirmNewPassword": "אימות סיסמה חדשה",
