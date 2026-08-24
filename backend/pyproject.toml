@@ -1,3 +1,12 @@
+[tool.ruff.lint]
+# Ruff's classic default rule set, stated explicitly rather than inherited.
+# Riding the implicit defaults is what broke this gate: `pip install ruff`
+# resolved to 0.16.x, which expanded ruff's defaults to ~15 rule families, so
+# CI started reporting 471 errors against code that had not changed. Listing
+# the families here makes adding one a deliberate choice instead of a side
+# effect of a linter release.
+select = ["E4", "E7", "E9", "F"]
+
 [tool.ruff.lint.per-file-ignores]
 # configure_logging() must run before other imports to capture import-time logs
 "app/main.py" = ["E402"]

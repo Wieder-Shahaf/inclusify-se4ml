@@ -23,9 +23,11 @@ jobs:
           python-version: '3.11'
 
       # ruff is a static linter — it does not import the project, so the heavy
-      # runtime deps (docling → torch) are not needed here.
+      # runtime deps (docling → torch) are not needed here. Pinned so a ruff
+      # release cannot silently change what this gate enforces — the rule set
+      # itself is declared in backend/pyproject.toml.
       - name: Install ruff
-        run: pip install ruff
+        run: pip install ruff==0.16.4
 
       - name: Run ruff
         run: cd backend && ruff check .
