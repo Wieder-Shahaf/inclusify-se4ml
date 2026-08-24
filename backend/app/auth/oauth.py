@@ -184,8 +184,12 @@ async def google_callback(
 
         logger.info(f"OAuth login successful for user {user.id}")
 
+        # CONTRACT-OAUTH-FRAGMENT (H2): token goes in the fragment, never the
+        # query — a query string is logged (browser history, proxies, referer
+        # headers); a fragment is never sent to the server or logged anywhere.
+        # Only error redirects (below) stay in the query — they carry no secret.
         return RedirectResponse(
-            url=f"{frontend_url}{callback_path}?access_token={access_token}",
+            url=f"{frontend_url}{callback_path}#access_token={access_token}",
             status_code=HTTP_302_FOUND,
         )
 

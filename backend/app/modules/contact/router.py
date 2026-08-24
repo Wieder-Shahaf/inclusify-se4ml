@@ -15,16 +15,34 @@ from email.mime.text import MIMEText
 from email.mime.base import MIMEBase
 from email import encoders
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
+from pydantic import EmailStr, TypeAdapter, ValidationError
+
+from app.core.ratelimit import check_rate_limit, client_ip, rl_key
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
 MAX_PDF_BYTES = 5 * 1024 * 1024  # 5 MB DoS mitigation
 
+# H4: guards the SMTP send path from abuse.
+_CONTACT_RATE_LIMIT = 5
+_CONTACT_RATE_WINDOW = 600
+
+_email_adapter = TypeAdapter(EmailStr)
+
+
+def _reject_crlf(*values: str) -> None:
+    """M7: header-injection guard — these values land in SMTP headers
+    (Subject/Reply-To via the message text), so a literal CR/LF could smuggle
+    extra headers or message content."""
+    if any("\r" in v or "\n" in v for v in values):
+        raise HTTPException(status_code=422, detail="Field must not contain newlines.")
+
 
 @router.post("", status_code=200)
 async def send_contact(
+    request: Request,
     subject: str = Form(..., min_length=1, max_length=300),
     message: str = Form(..., min_length=1, max_length=5000),
     sender_name: str = Form(default=""),
@@ -32,6 +50,16 @@ async def send_contact(
     sender_institution: str = Form(default=""),
     pdf_attachment: UploadFile = File(default=None),
 ):
+    redis_client = getattr(getattr(request.app.state, "redis", None), "client", None)
+    await check_rate_limit(redis_client, rl_key("contact", client_ip(request)), _CONTACT_RATE_LIMIT, _CONTACT_RATE_WINDOW)
+
+    _reject_crlf(subject, sender_name, sender_email)
+    if sender_email:
+        try:
+            _email_adapter.validate_python(sender_email)
+        except ValidationError:
+            raise HTTPException(status_code=422, detail="Invalid sender_email.")
+
     pdf_bytes = None
     if pdf_attachment is not None:
         pdf_bytes = await pdf_attachment.read()

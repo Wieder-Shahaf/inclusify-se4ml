@@ -3,8 +3,8 @@ Tests for forgot-password and reset-password endpoints.
 
 Covers:
 - Forgot password for valid email/password user
-- Forgot password for nonexistent email → 404
-- Forgot password for Google OAuth user → 400
+- Forgot password for nonexistent email → generic 200 (M1, no enumeration)
+- Forgot password for Google OAuth user → generic 200 (M1, no email sent)
 - Reset password with valid token
 - Reset password with invalid token → 400
 """
@@ -102,14 +102,15 @@ class TestForgotPassword:
 
     @pytest.mark.asyncio
     async def test_forgot_password_nonexistent_email(self, test_client):
-        """Forgot password for unknown email returns 404 EMAIL_NOT_FOUND."""
+        """M1: unknown email returns the same generic 200 as a real send —
+        no enumeration signal."""
         response = await test_client.post(
             "/auth/jwt/forgot-password",
             json={"email": "nobody@example.com"},
         )
 
-        assert response.status_code == 404
-        assert response.json()["detail"] == "EMAIL_NOT_FOUND"
+        assert response.status_code == 200
+        assert response.json()["status"] == "ok"
 
     @pytest.mark.asyncio
     async def test_forgot_password_invalid_email_format(self, test_client):
@@ -123,7 +124,7 @@ class TestForgotPassword:
 
     @pytest.mark.asyncio
     async def test_forgot_password_oauth_user(self, test_client):
-        """Forgot password for OAuth user returns 400 OAUTH_USER."""
+        """M1: forgot password for an OAuth user returns the generic 200."""
         # Register a normal user first, then simulate OAuth by adding an oauth_account
         await register_user(test_client, email="googleuser@example.com")
 
@@ -155,8 +156,9 @@ class TestForgotPassword:
             json={"email": "googleuser@example.com"},
         )
 
-        assert response.status_code == 400
-        assert response.json()["detail"] == "OAUTH_USER"
+        # M1: OAuth-only accounts get the same generic 200 (no email sent).
+        assert response.status_code == 200
+        assert response.json()["status"] == "ok"
 
 
 class TestResetPassword:

@@ -1,5 +1,7 @@
 import os
-os.environ.setdefault("JWT_SECRET", "test-secret")
+# C1: config.py hard-fails on short-known-default secrets — a real-looking
+# 48-char literal is fine here, it's test-only and never a live secret.
+os.environ.setdefault("JWT_SECRET", "MeSCtFGicG+gC44HNTnrCEaDI9lqqf5aH/t8JdlmZOZcJgs2")
 
 import pytest
 import pytest_asyncio

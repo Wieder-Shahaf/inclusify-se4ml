@@ -114,6 +114,31 @@ async def test_pdf_attachment_included(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_crlf_in_subject_rejected(monkeypatch):
+    """M7: a CRLF in a header-bound field (subject/sender_name/sender_email)
+    is rejected — it could otherwise smuggle extra SMTP headers."""
+    _smtp_env(monkeypatch, recipient="team-inbox@gmail.com")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(
+            "/api/v1/contact",
+            data={"subject": "s\r\nBcc: attacker@evil.com", "message": "m"},
+        )
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_invalid_sender_email_rejected(monkeypatch):
+    """M7: a malformed sender_email is rejected rather than passed to SMTP."""
+    _smtp_env(monkeypatch, recipient="team-inbox@gmail.com")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(
+            "/api/v1/contact",
+            data={"subject": "s", "message": "m", "sender_email": "not-an-email"},
+        )
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_oversized_pdf_rejected(monkeypatch):
     _smtp_env(monkeypatch, recipient="team-inbox@gmail.com")
     big = b"X" * (5 * 1024 * 1024 + 10)

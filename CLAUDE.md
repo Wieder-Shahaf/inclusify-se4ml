@@ -78,7 +78,7 @@ Frontend (from `frontend/`):
 - Typecheck (CI gate, no script): `npx tsc --noEmit`
 - Tests (Jest + Testing Library + jest-axe): `npm test`
 
-Database (canonical source of truth is `db/schema.sql`, NOT `frontend/prisma/schema.prisma`):
+Database (canonical source of truth is `db/schema.sql`):
 - Apply schema/seed: `psql -f db/schema.sql && psql -f db/seed.sql` (auto-applied on first Compose postgres start)
 - Incremental changes live in `db/migrations/` (numbered). Some are also applied
   idempotently at backend startup (see `_migrate_feedback_table` in `app/main.py`).
@@ -121,7 +121,7 @@ Database (canonical source of truth is `db/schema.sql`, NOT `frontend/prisma/sch
 - `lib/api/client.ts` is the single API client. Base URL: `NEXT_PUBLIC_API_URL`
   (default `http://localhost:8000`). All app calls go through it; it handles auth headers
   and the analyze/upload/history/feedback endpoints.
-- `@prisma/client` is present but the backend does NOT use Prisma — Postgres access is
+- Prisma was removed entirely (unused legacy dependency) — Postgres access is
   pure asyncpg/SQLAlchemy on the FastAPI side.
 
 ## Infrastructure & Deployment

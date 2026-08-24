@@ -13,6 +13,7 @@ import {
   reanalyzeDocument,
   cancelDocument,
   downloadReportPdf,
+  safeHttpUrl,
   type HistoryEntry,
   type MyDocument,
   type MyDocumentsResponse,
@@ -85,7 +86,7 @@ function reportInputsFromDetail(detail: AnalysisDetail) {
     category: f.category || undefined,
     explanation: f.explanation ?? '',
     suggestion: f.suggestion ?? undefined,
-    references: f.citation ? [{ label: f.citation.name, url: f.citation.url ?? '' }] : undefined,
+    references: f.citation ? [{ label: f.citation.name, url: safeHttpUrl(f.citation.url) }] : undefined,
   }));
   const counts: Record<Severity, number> = {
     outdated: 0, biased: 0, potentially_offensive: 0, factually_incorrect: 0,
@@ -174,6 +175,7 @@ function FindingRow({ finding, locale }: { finding: FindingDetail; locale: strin
     : finding.severity === 'medium'
     ? (isHe ? 'בינוני' : 'Medium')
     : (isHe ? 'נמוך' : 'Low');
+  const citationUrl = finding.citation ? safeHttpUrl(finding.citation.url) : '';
 
   return (
     <div className="border border-slate-100 dark:border-slate-800 rounded-lg overflow-hidden">
@@ -209,8 +211,8 @@ function FindingRow({ finding, locale }: { finding: FindingDetail; locale: strin
             </div>
           )}
           {finding.citation ? (
-            finding.citation.url ? (
-              <a href={finding.citation.url} target="_blank" rel="noreferrer" className="block text-[11px] text-pride-purple hover:underline">
+            citationUrl ? (
+              <a href={citationUrl} target="_blank" rel="noreferrer" className="block text-[11px] text-pride-purple hover:underline">
                 {isHe ? 'מקור: ' : 'Source: '}{finding.citation.name}
               </a>
             ) : (

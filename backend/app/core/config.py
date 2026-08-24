@@ -6,6 +6,7 @@ Settings hierarchy:
 2. .env file
 3. Default values
 """
+import logging
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -14,6 +15,13 @@ from urllib.parse import quote_plus
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
+
+# C1: values that must never be an accepted JWT_SECRET — the empty string
+# (what an unset ${JWT_SECRET:-} interpolates to) and the two placeholder
+# defaults ever published in this repo/CI.
+_WEAK_JWT_SECRETS = {"", "dev-secret-change-in-production", "ci-secret-change-in-production"}
 
 # Resolve .env regardless of where uvicorn is invoked from.
 # Priority: backend/.env → project-root/.env → no file (env vars only)
@@ -40,6 +48,13 @@ class Settings(BaseSettings):
     FEATURE_QUEUE: bool = True
     FEATURE_FORUM: bool = True
 
+    # H4: per-IP cap on /upload/batch (an unauthenticated-friendly, expensive
+    # endpoint). 0 disables it — the CI queue-stress test hammers this endpoint
+    # from one IP by design and sets this to 0. Other endpoint rate limits
+    # (upload, analyze, forgot-password, contact) are module constants; this is
+    # the one that legitimately needs to vary per environment.
+    RATE_LIMIT_BATCH_PER_MIN: int = 10
+
     # Forum anti-spam (FR-C8, AC-C4): per-user rate cap, cross-scope burst guard,
     # and media size cap — see app/modules/forum/antispam.py (T-C2.3).
     FORUM_RATE_LIMIT_PER_MIN: int = 10
@@ -47,8 +62,9 @@ class Settings(BaseSettings):
     FORUM_BURST_WINDOW_S: int = 10
     FORUM_MEDIA_MAX_BYTES: int = 50 * 1024 * 1024
 
-    # JWT Configuration
-    JWT_SECRET: str = "dev-secret-change-in-production"
+    # JWT Configuration. No usable default on purpose — see _guard_jwt_secret
+    # below, which hard-fails startup on an empty/weak value.
+    JWT_SECRET: str = ""
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 43200  # 30 days — matches localStorage expiry in OAuth callback
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
@@ -156,6 +172,24 @@ class Settings(BaseSettings):
                 )
             else:
                 self.DATABASE_URL = "sqlite+aiosqlite:///./inclusify.db"
+        return self
+
+    @model_validator(mode="after")
+    def _guard_jwt_secret(self) -> "Settings":
+        """C1: JWT_SECRET signs access tokens, OAuth state, AND password-reset
+        tokens — an empty or published-default value is a full auth bypass, so
+        those hard-fail startup rather than run degraded. Length is only
+        warned on, not enforced: the live course VM already has a secret of
+        unknown length, and hard-failing on length could brick a working
+        deployment over a value that was never the actual vulnerability.
+        """
+        if self.JWT_SECRET in _WEAK_JWT_SECRETS:
+            raise RuntimeError(
+                "JWT_SECRET is unset or a published default — set a real random "
+                "secret (openssl rand -base64 48)."
+            )
+        if len(self.JWT_SECRET) < 32:
+            logger.warning("JWT_SECRET is shorter than 32 characters — consider a longer secret.")
         return self
 
 

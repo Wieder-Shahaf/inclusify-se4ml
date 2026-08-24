@@ -2,5 +2,14 @@
 # auto-renewal and HTTP->HTTPS redirect are Caddy defaults. FQDN comes from
 # the VM's .env (set once on VM day).
 {$FQDN} {
-	reverse_proxy nginx:80
+	# Overwrite X-Forwarded-For with the real TCP peer. Explicit; matches
+	# Caddy's current no-trusted_proxies default (untrusted client XFF is
+	# already discarded) — this line pins that behavior if trusted_proxies is
+	# ever added. {remote_host} is the raw peer and can never be
+	# header-influenced; only switch to {client_ip} if a CDN/LB ever fronts
+	# Caddy AND trusted_proxies is set (then also revisit client_ip() in
+	# backend/app/core/ratelimit.py — see its docstring).
+	reverse_proxy nginx:80 {
+		header_up X-Forwarded-For {remote_host}
+	}
 }

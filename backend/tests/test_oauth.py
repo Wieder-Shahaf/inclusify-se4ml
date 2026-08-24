@@ -164,7 +164,8 @@ class TestGoogleOAuthCallback:
             assert response.status_code == 302
             location = response.headers.get("location", "")
             assert "localhost:3000" in location
-            assert "access_token=" in location
+            # CONTRACT-OAUTH-FRAGMENT (H2): token must be in the fragment, not the query.
+            assert "#access_token=" in location
 
     @pytest.mark.asyncio
     async def test_oauth_jwt_has_role(
@@ -191,10 +192,10 @@ class TestGoogleOAuthCallback:
             )
 
             location = response.headers.get("location", "")
-            # Extract token from URL
+            # CONTRACT-OAUTH-FRAGMENT (H2): token is in the URL fragment, not the query.
             import urllib.parse
             parsed = urllib.parse.urlparse(location)
-            params = urllib.parse.parse_qs(parsed.query)
+            params = urllib.parse.parse_qs(parsed.fragment)
 
             assert "access_token" in params
             token = params["access_token"][0]
@@ -243,7 +244,8 @@ class TestGoogleOAuthCallback:
             # Should still succeed (account linked)
             assert response.status_code == 302
             location = response.headers.get("location", "")
-            assert "access_token=" in location
+            # CONTRACT-OAUTH-FRAGMENT (H2): token must be in the fragment, not the query.
+            assert "#access_token=" in location
 
     @pytest.mark.asyncio
     async def test_error_redirect(self, test_client):
@@ -338,7 +340,8 @@ class TestGoogleOAuthState:
                 follow_redirects=False,
             )
             assert response.status_code == 302
-            assert "access_token=" in response.headers.get("location", "")
+            # CONTRACT-OAUTH-FRAGMENT (H2): token must be in the fragment, not the query.
+            assert "#access_token=" in response.headers.get("location", "")
 
 
 # Cleanup test database after module

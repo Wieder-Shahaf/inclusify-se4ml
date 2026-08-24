@@ -6,6 +6,8 @@ provider ``classify``); T-C2.2 runs that classify call on the shared
 model-call semaphore (CONTRACT-SEM) so moderation and the document queue
 (Epic B) share the same GPU budget without either starving the other.
 """
+import hashlib
+import logging
 import time
 
 from fastapi import HTTPException, status
@@ -18,6 +20,8 @@ from app.core.telemetry.forum_metrics import (
 from app.core.telemetry.propagation import SPAN_FORUM_MODERATION, tracer
 from app.modules.analysis.provider import get_provider
 from app.modules.queue.semaphore import model_call_slot
+
+logger = logging.getLogger(__name__)
 
 
 class ModerationRejected(HTTPException):
@@ -95,6 +99,13 @@ async def moderate_or_raise(text: str) -> None:
             if verdict == "harmful":
                 outcome = "blocked_classifier"
                 record_moderation_blocked("classifier")
+                # L4: lexicon passed but the classifier blocked — log a sha256
+                # prefix (never the text itself) so this disagreement is
+                # traceable for lexicon-tuning without persisting user content.
+                logger.info(
+                    "Moderation: classifier blocked content the lexicon missed (text_sha256=%s)",
+                    hashlib.sha256(text.encode("utf-8")).hexdigest()[:16],
+                )
                 raise ModerationRejected("Flagged as harmful by the moderation classifier")
         finally:
             record_moderation_latency(time.monotonic() - start, outcome)

@@ -29,6 +29,7 @@ from typing import Optional, Literal
 from app.auth.users import current_user_optional
 from app.core.config import settings
 from app.core.logging_config import bind_log_context
+from app.core.ratelimit import check_rate_limit, client_ip, rl_key
 from app.db.models import User
 from app.db import repository as repo
 from app.modules.analysis.call_metrics import CallMetrics
@@ -42,6 +43,11 @@ from app.core.blob_storage import upload_text as _blob_upload_text
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# H4: generous per-IP cap — live-demo audiences share a NAT IP (see the nginx
+# comment about demo spikes), so this is abuse-prevention, not a UX throttle.
+_ANALYZE_RATE_LIMIT = 30
+_ANALYZE_RATE_WINDOW = 60
 
 
 # =============================================================================
@@ -225,12 +231,16 @@ async def _persist_results(
                     await repo.finish_run(conn, run_id=run_id, status="succeeded", runtime_ms=runtime_ms, score=score)
                 logger.info("DB persistence succeeded: user_id=%s issues=%d", user.id if user else "guest", len(issues))
 
+                return str(run_id)
+
             except Exception as inner_e:
                 # 4. If findings fail, rollback happens, BUT we can mark the run as failed!
                 await repo.finish_run(conn, run_id=run_id, status="failed", runtime_ms=runtime_ms, error_message=str(inner_e))
                 logger.error("Findings insert failed. Run marked as failed.")
-
-            return str(run_id)
+                # L6: a failed run has no findings/suggestions to show — returning
+                # the run_id here made the API report success (a run_id implies
+                # completed) for a run that's actually marked failed in the DB.
+                return None
 
     except Exception:
         logger.exception("Complete DB persistence failure — analysis results were still returned to user")
@@ -312,6 +322,9 @@ async def analyze_text(
     Response includes analysis_mode: "llm".
 
     """
+    redis_client = getattr(getattr(request.app.state, "redis", None), "client", None)
+    await check_rate_limit(redis_client, rl_key("analyze", client_ip(request)), _ANALYZE_RATE_LIMIT, _ANALYZE_RATE_WINDOW)
+
     text_length = len(body.text)
     language = body.language or "auto"
     private_mode = body.private_mode if body.private_mode is not None else False

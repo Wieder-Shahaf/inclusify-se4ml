@@ -288,6 +288,23 @@ class TestAdminEndpointAuth:
         assert response.status_code == 401
 
     @pytest.mark.asyncio
+    async def test_admin_gets_403_when_db_shows_demotion(self, test_client, mock_pool):
+        """M4: a still-valid site_admin JWT is downgraded to 403 when the DB
+        re-check (resolve_site_admin_role) shows the account is now 'user' —
+        pins the demotion path so a revoked admin can't ride out their token."""
+        token = create_test_token("site_admin")
+        mock_conn = mock_pool.acquire.return_value.__aenter__.return_value
+        mock_conn.fetchval = AsyncMock(return_value="user")
+
+        response = await test_client.get(
+            "/api/v1/admin/analytics",
+            headers={"Authorization": f"Bearer {token}"}
+        )
+
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Insufficient permissions"
+
+    @pytest.mark.asyncio
     async def test_admin_can_access_analytics_endpoint(self, test_client):
         """Admin users can access analytics endpoint."""
         token = create_test_token("site_admin")

@@ -12,10 +12,16 @@ from pydantic import BaseModel, EmailStr
 from fastapi_users.exceptions import UserNotExists, InvalidResetPasswordToken
 
 from app.auth.users import get_user_manager, UserManager
+from app.core.ratelimit import check_rate_limit, client_ip, rl_key
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# H4: guards the email-sending path from being used as a spam/enumeration
+# hammer. M1: the response below is generic regardless of this limit.
+_FORGOT_PW_RATE_LIMIT = 5
+_FORGOT_PW_RATE_WINDOW = 900
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -34,20 +40,26 @@ async def forgot_password(
     user_manager: UserManager = Depends(get_user_manager),
 ):
     """
-    Explicit validation before triggering a password reset.
-
-    Error codes returned to the frontend:
-    - EMAIL_NOT_FOUND  → email is not registered at all
-    - OAUTH_USER       → account uses Google OAuth, has no password
+    Always returns {"status": "ok"} (M1) — an unknown email or an OAuth-only
+    account looks identical to a successful reset from the outside, so this
+    endpoint can't be used to enumerate registered emails. The real outcome
+    (sent / unknown email / OAuth account) is only in the server log.
     """
+    redis_client = getattr(getattr(request.app.state, "redis", None), "client", None)
+    await check_rate_limit(
+        redis_client, rl_key("forgot_pw", client_ip(request)), _FORGOT_PW_RATE_LIMIT, _FORGOT_PW_RATE_WINDOW
+    )
+
     try:
         user = await user_manager.get_by_email(body.email)
     except UserNotExists:
-        raise HTTPException(status_code=404, detail="EMAIL_NOT_FOUND")
+        logger.info("Forgot-password: unknown email — returning generic ok")
+        return {"status": "ok"}
 
     # Google OAuth users have no password — they must sign in with Google
     if user.oauth_accounts:
-        raise HTTPException(status_code=400, detail="OAUTH_USER")
+        logger.info("Forgot-password: OAuth-only account — no email sent, returning generic ok")
+        return {"status": "ok"}
 
     await user_manager.forgot_password(user, request)
     return {"status": "ok"}

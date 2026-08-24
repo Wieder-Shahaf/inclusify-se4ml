@@ -19,7 +19,7 @@ function usePdfLib() {
     if (pdfLib) return;
     import('react-pdf').then((mod) => {
       mod.pdfjs.GlobalWorkerOptions.workerSrc =
-        `//unpkg.com/pdfjs-dist@${mod.pdfjs.version}/build/pdf.worker.min.mjs`;
+        `https://unpkg.com/pdfjs-dist@${mod.pdfjs.version}/build/pdf.worker.min.mjs`;
       pdfLib = mod;
       setReady(true);
     });
