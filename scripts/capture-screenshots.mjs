@@ -63,8 +63,6 @@ const TARGETS = [
     name: 'dashboard.png',
     path: '/en/dashboard',
   },
-
-  },
   // Grafana itself, not the admin tab that links to it. The tab is a launcher
   // with two cards; the dashboards are the actual evidence for the queue and
   // scaling claims. Anonymous viewer access is enabled locally, so no login.
