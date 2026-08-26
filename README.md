@@ -119,7 +119,7 @@ To opt out, set `OTEL_EXPORTER_OTLP_ENDPOINT=` (empty) in `.env`; the app runs u
 
 `LLM_PROVIDER=mock` does **not** run the model. `MockLLMProvider` (`backend/app/modules/analysis/provider.py`) is a deterministic substring scan over **8 hardcoded phrases** — 6 English (`"sexual preference"`, `"transgendered"`, `"sex change"`, …) and 2 Hebrew (`"העדפה מינית"`, `"שינוי מין"`) — with an artificial `MOCK_LLM_DELAY_MS` delay so queue scheduling and fairness are observable.
 
-It exists so the *engineering* is testable without a GPU: the queue, the shared model-call semaphore, forum moderation, WebSockets, and the concurrency tests all exercise real code paths. It tells you **nothing** about detection quality. Text containing none of those 8 phrases returns zero findings — that is the fixture working as designed, not a bug.
+It exists so the *engineering* is testable without a GPU: the queue, the per-process model-call semaphore, forum moderation, WebSockets, and the concurrency tests all exercise real code paths. It tells you **nothing** about detection quality. Text containing none of those 8 phrases returns zero findings — that is the fixture working as designed, not a bug.
 
 **To run real analysis locally**, point the stack at a GPU-backed OpenAI-compatible vLLM endpoint instead of the mock:
 
@@ -192,7 +192,7 @@ The backend and worker are stateless and share one image, so both scale horizont
 - **Fair multi-document queue** — a two-level scheduler: weighted fair queueing across users so one client's 100-document batch cannot bury another's single file, plus urgency / shortest-job-first / aging within each user. Processed by scalable Arq workers, with per-user WebSocket "report ready" notifications and live per-document status.
 - **Resilience** — a circuit breaker wraps every model call; when the upstream model is down, requests fail fast with a clear error and a UI banner instead of silently returning "no issues found".
 - **Security** — Redis-backed rate limiting that holds across replicas, a strict CORS allowlist, security headers, OAuth CSRF protection, and real refresh-token revocation on logout. A `gitleaks` scan over the full git history gates every commit.
-- **Moderated forum** — posts, comments, reactions, and real-time DMs over per-user WebSocket channels. Every write is screened before publish (lexicon plus a one-shot classifier sharing the same GPU semaphore as the document queue) and shielded by per-user caps, a burst guard, and a media size cap.
+- **Moderated forum** — posts, comments, reactions, and real-time DMs over per-user WebSocket channels. Every write is screened before publish (lexicon plus a one-shot classifier, bounded by the same per-process model-call semaphore the queue uses) and shielded by per-user caps, a burst guard, and a media size cap.
 - **Observability** — OpenTelemetry traces and metrics from both backend and worker flow to an OTel Collector, then Tempo / Prometheus / Loki, with provisioned Grafana dashboards. One connected trace follows a document from upload, through the async queue, to its WebSocket notification.
 - **Cost-aware GPU** — inference is remote and serverless (scale-to-zero), so an idle system bills nothing. The `MODEL_SCALE_TO_ZERO` guard makes the recurring model-health poll infer state from the circuit breaker rather than pinging the endpoint, which would otherwise cold-start and pin the GPU warm around the clock.
 - **Feature flags** — `GET /api/v1/config` reports which post-baseline features are live, so the frontend degrades cleanly rather than calling endpoints that are switched off.
@@ -237,7 +237,7 @@ LLM_PROVIDER=mock MOCK_LLM_DELAY_MS=250 \
   docker compose --profile dev up --scale backend=3
 ```
 
-The mock keeps forum moderation off the external model while still exercising the shared model-call semaphore, so every panel moves under load without stressing a GPU.
+The mock keeps forum moderation off the external model while still exercising the per-process model-call semaphore, so every panel moves under load without stressing a GPU.
 
 ### Tests
 
