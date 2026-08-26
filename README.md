@@ -97,6 +97,24 @@ curl http://localhost/api/v1/config       # {"queue":true,"forum":true}
 
 Register an account at <http://localhost>, then upload several documents at once to watch the queue schedule them, stream live per-document status over WebSockets, and light up the Grafana dashboards.
 
+### Observability — included by default
+
+You do not opt in. `docker-compose.yml` `include:`s `docker-compose.observability.yml`, so the single `docker compose --profile dev up` above also starts six telemetry services, and the backend and worker are already pointed at them (`OTEL_EXPORTER_OTLP_ENDPOINT` defaults to the collector).
+
+| Service | Role |
+|---|---|
+| **OTel Collector** | Receives OpenTelemetry traces + metrics from backend and worker |
+| **Tempo** | Distributed trace storage |
+| **Prometheus** | Metrics storage |
+| **Loki** + **Promtail** | Log aggregation and shipping |
+| **Grafana** | Provisioned dashboards — **<http://localhost/grafana>** |
+
+Why it is on by default: this system's interesting behavior is *asynchronous and distributed*, so it is largely invisible from the UI alone. The traces are what let you actually see it — **one connected trace follows a single document from HTTP upload, through the Redis queue, into whichever worker picked it up, out to the WebSocket notification**. The dashboards make queue fairness visible per client (proof that one user's large batch is not starving another's single file) and show request load spreading across backend replicas when you scale them.
+
+Open Grafana right after the stack is up and it will be idle — that is expected. Upload a few documents first, or run the [load demo](#observability) below to drive traffic through it.
+
+To opt out, set `OTEL_EXPORTER_OTLP_ENDPOINT=` (empty) in `.env`; the app runs unchanged without telemetry.
+
 ### ⚠️ What the local mock is, and is not
 
 `LLM_PROVIDER=mock` does **not** run the model. `MockLLMProvider` (`backend/app/modules/analysis/provider.py`) is a deterministic substring scan over **8 hardcoded phrases** — 6 English (`"sexual preference"`, `"transgendered"`, `"sex change"`, …) and 2 Hebrew (`"העדפה מינית"`, `"שינוי מין"`) — with an artificial `MOCK_LLM_DELAY_MS` delay so queue scheduling and fairness are observable.
@@ -225,9 +243,9 @@ docker compose --profile dev up --scale backend=3 --scale worker=4
 
 ### Observability
 
-The observability stack is **included automatically** — `docker-compose.yml` pulls in `docker-compose.observability.yml`, so `docker compose --profile dev up` already starts the OTel Collector, Tempo, Prometheus, Loki, Promtail, and Grafana. Telemetry is on by default under Compose.
+The stack comes up by default — see [Observability — included by default](#observability--included-by-default) for what runs and why.
 
-Grafana is served **behind the edge at <http://localhost/grafana>** (it deliberately publishes no host port, because a direct port would 404 under the subpath). Prometheus is on `:9090` and Tempo on `:3200`.
+Grafana is served **behind the edge at <http://localhost/grafana>** and deliberately publishes no host port, because a direct port would 404 under the subpath. Prometheus is on `:9090`, Tempo on `:3200`, Loki on `:3100`, and the collector's OTLP/HTTP receiver on `:4318`.
 
 For a split-screen load demo, mock the model and scale the backend so the per-replica panels visibly diverge:
 
