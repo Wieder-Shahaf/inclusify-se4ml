@@ -117,7 +117,7 @@ To opt out, set `OTEL_EXPORTER_OTLP_ENDPOINT=` (empty) in `.env`; the app runs u
 
 ### ⚠️ What the local mock is, and is not
 
-`LLM_PROVIDER=mock` does **not** run the model. `MockLLMProvider` (`backend/app/modules/analysis/provider.py`) is a deterministic substring scan over **8 hardcoded phrases** — 6 English (`"sexual preference"`, `"transgendered"`, `"sex change"`, …) and 2 Hebrew (`"העדפה מינית"`, `"שינוי מין"`) — with an artificial `MOCK_LLM_DELAY_MS` delay so queue scheduling and fairness are observable.
+`LLM_PROVIDER=mock` does **not** run the model. `MockLLMProvider` (`backend/app/modules/analysis/provider.py`) is a deterministic substring scan over **8 hardcoded phrases** — 6 English (`"sexual preference"`, `"transgendered"`, `"sex change"`, …) and 2 Hebrew equivalents — with an artificial `MOCK_LLM_DELAY_MS` delay so queue scheduling and fairness are observable.
 
 It exists so the *engineering* is testable without a GPU: the queue, the per-process model-call semaphore, forum moderation, WebSockets, and the concurrency tests all exercise real code paths. It tells you **nothing** about detection quality. Text containing none of those 8 phrases returns zero findings — that is the fixture working as designed, not a bug.
 
