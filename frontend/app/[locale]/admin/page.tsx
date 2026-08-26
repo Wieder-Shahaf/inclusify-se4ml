@@ -91,7 +91,6 @@ export default async function AdminPage({ params }: Props) {
         desc: t('admin.observability.logs.desc'),
         open: t('admin.observability.logs.open'),
       },
-      allDashboards: t('admin.observability.allDashboards'),
     },
   };
 

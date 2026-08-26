@@ -40,8 +40,7 @@
         "title": "Logs",
         "desc": "Every service's logs in one place. Filter by user ID, run ID, service and level; errors and tracebacks are colour-coded.",
         "open": "Open logs"
-      },
-      "allDashboards": "All dashboards (Grafana)"
+      }
     },
     "modelMetrics": {
       "kpis": {

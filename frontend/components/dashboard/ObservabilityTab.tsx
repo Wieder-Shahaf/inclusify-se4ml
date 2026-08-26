@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, ScrollText, ExternalLink, LayoutGrid } from 'lucide-react';
+import { BarChart3, ScrollText, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ids';
 
 // Grafana lives behind the edge at /grafana. Locally the app is also exposed on
@@ -14,7 +14,6 @@ export interface ObservabilityTranslations {
   subtitle: string;
   main: { title: string; desc: string; open: string };
   logs: { title: string; desc: string; open: string };
-  allDashboards: string;
 }
 
 interface Props {
@@ -73,16 +72,6 @@ export default function ObservabilityTab({ translations: t }: Props) {
           </div>
         ))}
       </div>
-
-      <a
-        href={GRAFANA_BASE}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-4 inline-flex items-center gap-1.5 text-sm text-pride-purple hover:underline"
-      >
-        <LayoutGrid className="h-4 w-4" />
-        {t.allDashboards}
-      </a>
     </div>
   );
 }
