@@ -1945,11 +1945,23 @@
                CANDIDATE status line.
                Upstream promoted achva_v2 afterwards: its active.json names it
                v2.0.0 (2026-06) and infra/modal/vllm_app.py sets
-               ADAPTER_LOCAL_DIR to it — that is the adapter baked into the
-               Modal image this fork's VLLM_URL points at. Hence achva_v2's
-               metrics are the live figures. Upstream's own VERSIONING.md table
-               is stale too; the image build is the authority. -->
-          <div class="adapter-meta">achva_v2_curated_14k · frozen expert set (78 strict) · promoted upstream 2026-06 · the adapter baked into the Modal image this deployment calls (<code>ADAPTER_LOCAL_DIR</code>)</div>
+               ADAPTER_LOCAL_DIR to it. Upstream's own VERSIONING.md table is
+               stale as well, and its version.json still says v1.1.0 where
+               active.json says v2.0.0.
+
+               LIMIT OF THE EVIDENCE — deliberately not overstated. What is
+               verified is the *build definition*: vllm_app.py launches vLLM
+               with `--lora-modules inclusify=<achva_v2 path>`, so an image
+               built from that file serves achva_v2. The running container
+               cannot be confirmed by probing, because that same flag exposes
+               only the alias — /v1/models and /api/v1/health/model both report
+               model "inclusify", never the adapter directory. Probing harder
+               would cold-start a scale-to-zero GPU and still not disambiguate.
+               So the poster says the serving image "is built from" this
+               adapter, rather than asserting what the live container serves.
+               If you need that stronger claim, redeploy the Modal app from a
+               known commit and record the deploy SHA. -->
+          <div class="adapter-meta">achva_v2_curated_14k · frozen expert set (78 strict) · promoted upstream 2026-06 · the adapter the Modal serving image is built from (<code>ADAPTER_LOCAL_DIR</code>)</div>
           <div class="adapter-score"><strong>83.3%</strong><span>expert accuracy</span></div>
           <div class="metric-grid active-metrics">
             <div><strong>0.706</strong>macro-F1</div>
