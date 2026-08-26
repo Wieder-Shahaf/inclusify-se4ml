@@ -38,15 +38,36 @@ venv/
 id_rsa*
 id_ed25519*
 
-# Credential dumps. .txt/.json are never source here, so these stay unanchored;
+# Credential dumps and OAuth/cloud credential files, by their conventional
+# names. .txt/.json are not source extensions here, so these stay unanchored;
 # the one-off root file is anchored because `az*.txt` would eat docs/az*.txt.
+#
+# `token.json` is deliberately exact and NOT `*token*.json` -- the latter would
+# swallow the eight tracked adapter files (tokenizer.json, added_tokens.json,
+# special_tokens_map.json, tokenizer_config.json in both ml/adapters/ dirs).
 *_key*.txt
 *_key*.json
+*-key*.txt
+*-key*.json
 secrets.json
 secrets.yaml
 secrets.yml
-credentials.json
+*credentials.json
+client_secret*.json
+service-account*.json
+service_account*.json
+gha-creds-*.json
+token.json
 /az.txt
+
+# Provider CLI credential stores, if one is ever copied into the tree
+.netrc
+_netrc
+.htpasswd
+.modal.toml
+.aws/
+.azure/
+.gcloud/
 
 # Node
 node_modules/
