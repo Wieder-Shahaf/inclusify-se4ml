@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inclusify system architecture</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&amp;family=Raleway:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      --purple: #7b61ff;
+      --pink: #ff53a1;
+      --blue: #3fa9f5;
+      --green: #28d17c;
+      --orange: #ff8c42;
+      --yellow: #ffd166;
+      --ink-50: #f7f7fb;
+      --ink-100: #eeeff7;
+      --ink-200: #d9dbeb;
+      --ink-400: #8b90b6;
+      --ink-500: #676c97;
+      --ink-600: #4f5377;
+      --ink-800: #2b2d41;
+      --ink-900: #1b1c29;
+      --paper: #faf9fe;
+      --paper-2: #f7f5fd;
+      --compute-fill: #eef4ff;
+      --compute-line: #89baf1;
+      --edge-fill: #f3f0ff;
+      --edge-line: #b5a7ff;
+      --data-fill: #fff2e9;
+      --data-line: #ffad76;
+      --model-fill: #edfbf3;
+      --model-line: #83dda9;
+      --client-fill: #fff0f7;
+      --client-line: #ff9ac8;
+      --observe-fill: #f0f7ff;
+      --observe-line: #a5cdf2;
+    }
+
+    * { box-sizing: border-box; }
+
+    html,
+    body {
+      width: 1600px;
+      min-width: 1600px;
+      height: 1260px;
+      min-height: 1260px;
+      margin: 0;
+      overflow: hidden;
+      background: var(--paper);
+    }
+
+    svg {
+      display: block;
+      width: 1600px;
+      height: 1260px;
+      font-family: "Raleway", Arial, sans-serif;
+      text-rendering: geometricPrecision;
+    }
+
+    .poster-frame {
+      fill: url(#paper-wash);
+      stroke: #e7e2f6;
+      stroke-width: 1.5;
+    }
+
+    .title-tab {
+      fill: #ffe5f1;
+      stroke: #ffafd1;
+      stroke-width: 1.5;
+    }
+
+    .main-title,
+    .node-title {
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-weight: 600;
+      fill: var(--ink-900);
+    }
+
+    .main-title { font-size: 42px; }
+    .header-subtitle { font-size: 18px; font-weight: 500; fill: var(--ink-600); }
+    .group-title { font-size: 17px; font-weight: 700; fill: #6848dc; text-anchor: middle; }
+    .group-note { font-size: 13px; font-weight: 600; fill: var(--ink-500); text-anchor: middle; }
+    .node-title { font-size: 21px; letter-spacing: .15px; }
+    .node-sub { font-size: 13.5px; font-weight: 600; fill: var(--ink-600); }
+    .node-sub-small { font-size: 12.5px; font-weight: 600; fill: var(--ink-600); }
+    .edge-text { font-size: 13px; font-weight: 700; fill: #6848dc; text-anchor: middle; }
+    .trace-heading { font-size: 15px; font-weight: 700; fill: #6848dc; }
+    .trace-label { font-size: 12px; font-weight: 700; fill: var(--ink-600); text-anchor: middle; }
+
+    .outer-group,
+    .group {
+      fill: rgba(255,255,255,.72);
+      stroke: #d8cff6;
+      stroke-width: 1.5;
+    }
+
+    .outer-group { filter: url(#panel-shadow); }
+    .backend-group { fill: rgba(250,248,255,.82); }
+    .data-group { fill: rgba(255,250,246,.82); stroke: #ead9ce; }
+    .external-group { fill: rgba(247,253,249,.86); stroke: #c8ead7; }
+    .observe-group { fill: rgba(249,252,255,.9); stroke: #d7e7f6; }
+
+    .node {
+      stroke-width: 1.5;
+      filter: url(#node-shadow);
+    }
+
+    .client-node { fill: var(--client-fill); stroke: var(--client-line); }
+    .edge-node { fill: var(--edge-fill); stroke: var(--edge-line); }
+    .compute-node { fill: var(--compute-fill); stroke: var(--compute-line); }
+    .data-node { fill: var(--data-fill); stroke: var(--data-line); }
+    .model-node { fill: var(--model-fill); stroke: var(--model-line); }
+    .observe-node { fill: var(--observe-fill); stroke: var(--observe-line); }
+
+    .deploy-node {
+      fill: #f5f3fb;
+      stroke: #b8bcd6;
+      stroke-width: 1.5;
+      stroke-dasharray: 6 5;
+      filter: url(#node-shadow);
+    }
+
+    .semaphore-node {
+      fill: #f6f2ff;
+      stroke: #a993ff;
+      stroke-width: 1.5;
+      filter: url(#node-shadow);
+    }
+
+    .label-pill {
+      fill: #fdfcff;
+      stroke: #d8cff6;
+      stroke-width: 1;
+    }
+
+    .flow,
+    .flow-soft,
+    .telemetry-flow {
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .flow { stroke: var(--purple); stroke-width: 3; marker-end: url(#arrow); }
+    .flow-soft { stroke: #947fff; stroke-width: 2.2; marker-end: url(#arrow-small); }
+    .telemetry-flow { stroke: var(--blue); stroke-width: 2.2; marker-end: url(#arrow-blue); }
+    .bus { fill: none; stroke: var(--purple); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .junction { fill: var(--purple); }
+
+    .icon-client { color: #d93a87; }
+    .icon-edge { color: #6d4ee8; }
+    .icon-compute { color: #2679d5; }
+    .icon-data { color: #dc6a28; }
+    .icon-model { color: #169859; }
+    .icon-observe { color: #377fbe; }
+    .icon-red { color: #d94444; }
+    .icon-orange { color: #ec7a29; }
+    .icon-teal { color: #21a7a0; }
+  </style>
+</head>
+<body>
+  <svg id="architecture" viewBox="0 0 1600 1260" role="img" aria-labelledby="diagram-title diagram-desc" xmlns="http://www.w3.org/2000/svg">
+    <title id="diagram-title">Inclusify system architecture</title>
+    <desc id="diagram-desc">A browser reaches nginx through deployment-only Caddy TLS. Nginx routes the Next.js frontend, FastAPI replicas, WebSockets and Grafana. Document analysis is queued in Redis, fairly scheduled to Arq workers, sent through a configurable analysis port, a per-process model-call semaphore and a circuit breaker to vLLM on Modal, then persisted to PostgreSQL and blob storage before a report-ready WebSocket is pushed to the user. An always-on OpenTelemetry stack observes the complete path.</desc>
+
+    <defs>
+      <linearGradient id="paper-wash" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#fbfaff"/>
+        <stop offset=".52" stop-color="#f8f7fd"/>
+        <stop offset="1" stop-color="#fffafd"/>
+      </linearGradient>
+      <filter id="panel-shadow" x="-10%" y="-10%" width="120%" height="130%">
+        <feDropShadow dx="0" dy="9" stdDeviation="13" flood-color="#7b61ff" flood-opacity=".08"/>
+      </filter>
+      <filter id="node-shadow" x="-16%" y="-20%" width="132%" height="145%">
+        <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#4f5377" flood-opacity=".10"/>
+      </filter>
+      <marker id="arrow" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0L10 5L0 10Z" fill="#7b61ff"/>
+      </marker>
+      <marker id="arrow-small" markerWidth="8" markerHeight="8" refX="6.8" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0L8 4L0 8Z" fill="#947fff"/>
+      </marker>
+      <marker id="arrow-blue" markerWidth="8" markerHeight="8" refX="6.8" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0L8 4L0 8Z" fill="#3fa9f5"/>
+      </marker>
+
+      <symbol id="icon-browser" viewBox="0 0 48 48">
+        <rect x="4" y="6" width="40" height="34" rx="5" fill="none" stroke="currentColor" stroke-width="2.8"/>
+        <path d="M4 14h40" fill="none" stroke="currentColor" stroke-width="2.8"/>
+        <circle cx="10" cy="10" r="1.6" fill="currentColor"/>
+        <circle cx="16" cy="10" r="1.6" fill="currentColor" opacity=".65"/>
+        <circle cx="24" cy="24" r="5" fill="currentColor" opacity=".76"/>
+        <path d="M14 37c1.2-6.1 5-9.1 10-9.1s8.8 3 10 9.1" fill="currentColor" opacity=".76"/>
+      </symbol>
+
+      <symbol id="icon-caddy" viewBox="0 0 48 48">
+        <path d="M36.7 13.6A17 17 0 1 0 38 32" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+        <path d="M31.5 9.8l5.8 3.4-4.1 5.3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M31 19.5a9.8 9.8 0 1 0 .7 10.1" fill="none" stroke="#3fa9f5" stroke-width="3" stroke-linecap="round"/>
+      </symbol>
+
+      <symbol id="icon-nginx" viewBox="0 0 48 48">
+        <path d="M24 3.5 41 13v22L24 44.5 7 35V13Z" fill="currentColor" opacity=".92"/>
+        <path d="M16 33V15l16 18V15" fill="none" stroke="#fff" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+
+      <symbol id="icon-next" viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="20" fill="#24252f"/>
+        <path d="M14 33V15l19 25M32 15v12" fill="none" stroke="#fff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="m35 12 5 5m0-5-5 5" fill="none" stroke="#fff" stroke-width="1.8" opacity=".8"/>
+      </symbol>
+
+      <symbol id="icon-fastapi" viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="21" fill="currentColor"/>
+        <path d="M27 7 13.5 26h10L20 41l14.5-21h-10Z" fill="#fff"/>
+      </symbol>
+
+      <symbol id="icon-worker" viewBox="0 0 48 48">
+        <path d="M21 4h6l1.4 5.2a16 16 0 0 1 3.3 1.4l4.7-2.7 4.2 4.2-2.7 4.7a16 16 0 0 1 1.4 3.3l5.2 1.4v6l-5.2 1.4a16 16 0 0 1-1.4 3.3l2.7 4.7-4.2 4.2-4.7-2.7a16 16 0 0 1-3.3 1.4L27 45h-6l-1.4-5.2a16 16 0 0 1-3.3-1.4l-4.7 2.7-4.2-4.2 2.7-4.7a16 16 0 0 1-1.4-3.3L3.5 27v-6l5.2-1.4a16 16 0 0 1 1.4-3.3l-2.7-4.7 4.2-4.2 4.7 2.7a16 16 0 0 1 3.3-1.4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="24" cy="24" r="7" fill="currentColor" opacity=".25" stroke="currentColor" stroke-width="2"/>
+        <path d="m20 25 3 3 6-8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+
+      <symbol id="icon-semaphore" viewBox="0 0 48 48">
+        <rect x="5" y="7" width="38" height="34" rx="8" fill="none" stroke="currentColor" stroke-width="2.5"/>
+        <path d="M16 14v20M24 14v20M32 14v20" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="16" cy="25" r="4" fill="#fff" stroke="currentColor" stroke-width="2.3"/>
+        <circle cx="24" cy="19" r="4" fill="#fff" stroke="currentColor" stroke-width="2.3"/>
+        <circle cx="32" cy="29" r="4" fill="#fff" stroke="currentColor" stroke-width="2.3"/>
+      </symbol>
+
+      <symbol id="icon-port" viewBox="0 0 48 48">
+        <path d="M17 8v10M31 8v10M13 18h22v5a11 11 0 0 1-9 10.8V41h-4v-7.2A11 11 0 0 1 13 23Z" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="24" cy="24" r="4" fill="currentColor" opacity=".32"/>
+      </symbol>
+
+      <symbol id="icon-shield" viewBox="0 0 48 48">
+        <path d="M24 4 41 11v12c0 10.6-6.4 17.8-17 22C13.4 40.8 7 33.6 7 23V11Z" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round"/>
+        <path d="m27 11-10 15h7l-3 12 11-17h-7Z" fill="currentColor"/>
+      </symbol>
+
+      <symbol id="icon-vllm" viewBox="0 0 48 48">
+        <rect x="5" y="8" width="31" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/>
+        <rect x="5" y="22" width="31" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/>
+        <circle cx="11" cy="13" r="1.8" fill="currentColor"/>
+        <circle cx="11" cy="27" r="1.8" fill="currentColor"/>
+        <path d="m40 25 1.8 4.2L46 31l-4.2 1.8L40 37l-1.8-4.2L34 31l4.2-1.8ZM39 6l1 2.4 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1Z" fill="currentColor"/>
+      </symbol>
+
+      <symbol id="icon-postgres" viewBox="0 0 48 48">
+        <path d="M12 10c-5 4-5.7 14-2.1 20.5 2.4 4.4 6.2 3.8 8.5 1.4M36 10c5 4 5.7 14 2.1 20.5-2.4 4.4-6.2 3.8-8.5 1.4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M15 11c2.8-4 15.2-4 18 0 2.3 3.3 1.1 11-.5 15.1-1.4 3.5-3.3 6.5-3.5 10.3-.2 4.2-2.3 7.1-5.1 6.9-2.5-.2-2.1-4.1-.5-6.6 1.8-2.8 2.4-6.2 1.8-9.4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M16.5 20c2.4 1.3 5.1 1.3 7.5 0M31.5 20c-2.4 1.3-5.1 1.3-7.5 0" fill="none" stroke="currentColor" stroke-width="2"/>
+        <circle cx="18.2" cy="15.8" r="1.5" fill="currentColor"/>
+        <circle cx="29.8" cy="15.8" r="1.5" fill="currentColor"/>
+      </symbol>
+
+      <symbol id="icon-redis" viewBox="0 0 48 48">
+        <path d="m24 5 18 9-18 9L6 14Z" fill="currentColor"/>
+        <path d="m6 21 18 9 18-9v7l-18 9-18-9Z" fill="currentColor" opacity=".82"/>
+        <path d="m6 31 18 9 18-9v7l-18 8-18-8Z" fill="currentColor" opacity=".64"/>
+        <path d="m18 12 6-3 6 3-6 3Z" fill="#fff" opacity=".86"/>
+      </symbol>
+
+      <symbol id="icon-blob" viewBox="0 0 48 48">
+        <path d="M14 4h20l10 17-10 19H14L4 21Z" fill="currentColor" opacity=".92"/>
+        <path d="M17 13h14l5 5v14H17Z" fill="#fff" opacity=".92"/>
+        <path d="M31 13v6h5M21 24h11M21 28h9" fill="none" stroke="currentColor" stroke-width="2"/>
+      </symbol>
+
+      <symbol id="icon-otel" viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="6" fill="currentColor"/>
+        <ellipse cx="24" cy="24" rx="20" ry="9" fill="none" stroke="currentColor" stroke-width="2.2"/>
+        <ellipse cx="24" cy="24" rx="20" ry="9" transform="rotate(60 24 24)" fill="none" stroke="currentColor" stroke-width="2.2"/>
+        <ellipse cx="24" cy="24" rx="20" ry="9" transform="rotate(120 24 24)" fill="none" stroke="currentColor" stroke-width="2.2"/>
+      </symbol>
+
+      <symbol id="icon-tempo" viewBox="0 0 48 48">
+        <path d="M13 6h22M13 42h22M16 7c0 8 8 9 8 17s-8 9-8 17M32 7c0 8-8 9-8 17s8 9 8 17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="m18 35 6-6 6 6Z" fill="currentColor" opacity=".45"/>
+      </symbol>
+
+      <symbol id="icon-prometheus" viewBox="0 0 48 48">
+        <path d="M24 4c1 7-5 10-2 16 1.8 3.5 5.7 3.7 7.7.6 1.7 5.7-.7 9.8-5.7 9.8-7.2 0-12-5.3-11.2-12.1C13.7 11.8 19 9 24 4Z" fill="currentColor" opacity=".9"/>
+        <path d="M10 35h28M14 40h20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+      </symbol>
+
+      <symbol id="icon-logs" viewBox="0 0 48 48">
+        <path d="M10 5h21l7 7v31H10Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M31 5v8h7M16 20h16M16 26h16M16 32h11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M5 15h6M5 24h6M5 33h6" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" opacity=".7"/>
+      </symbol>
+
+      <symbol id="icon-grafana" viewBox="0 0 48 48">
+        <path d="M9 34c-3-9 2-20 13-23 8-2 17 2 20 10-5-5-13-6-19-2-6 4-7 11-3 16 3 4 9 5 13 2-3 6-12 8-18 4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        <path d="M19 29c0-5 6-8 10-5 3 2 3 7 0 9-2 2-6 1-7-2" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+      </symbol>
+    </defs>
+
+    <rect width="1600" height="1260" fill="#faf9fe"/>
+    <rect class="poster-frame" x="18" y="18" width="1564" height="1224" rx="30"/>
+    <circle cx="1512" cy="74" r="4" fill="#d9ceff"/>
+    <circle cx="1532" cy="74" r="4" fill="#d9ceff"/>
+    <circle cx="1552" cy="74" r="4" fill="#d9ceff"/>
+
+    <!-- Tab width tracks the 42px Oswald title (measured 343.4px from x=68) plus
+         the 26px left padding mirrored on the right; subtitle clears the tab. -->
+    <rect class="title-tab" x="42" y="34" width="396" height="62" rx="21"/>
+    <text class="main-title" x="68" y="78">System Architecture</text>
+    <text class="header-subtitle" x="462" y="68">Public edge → fair async work → serverless inference → real-time report</text>
+
+    <!-- Client -->
+    <rect class="group" x="38" y="122" width="216" height="172" rx="22"/>
+    <text class="group-title" x="146" y="149">Client</text>
+    <rect class="node client-node" x="56" y="165" width="180" height="104" rx="16"/>
+    <use href="#icon-browser" x="72" y="184" width="46" height="46" class="icon-client"/>
+    <text class="node-title" x="128" y="207">Browser</text>
+    <text class="node-sub-small" x="146" y="232" text-anchor="middle">(Hebrew / English)</text>
+    <text class="node-sub-small" x="146" y="252" text-anchor="middle">(responsive · RTL)</text>
+
+    <!-- Course VM / Docker Compose -->
+    <rect class="outer-group" x="282" y="122" width="966" height="758" rx="25"/>
+    <text class="group-title" x="765" y="149">Course Azure VM · Docker Compose</text>
+
+    <rect class="deploy-node" x="320" y="170" width="194" height="120" rx="16"/>
+    <use href="#icon-caddy" x="338" y="190" width="46" height="46" class="icon-teal"/>
+    <text class="node-title" x="394" y="209">Caddy</text>
+    <text class="node-sub" x="394" y="234">(deployed only)</text>
+    <text class="node-sub-small" x="417" y="257" text-anchor="middle">(Let's Encrypt TLS)</text>
+    <text class="node-sub-small" x="417" y="276" text-anchor="middle">(termination)</text>
+
+    <rect class="node edge-node" x="560" y="150" width="290" height="160" rx="17"/>
+    <use href="#icon-nginx" x="580" y="181" width="48" height="48" class="icon-edge"/>
+    <text class="node-title" x="640" y="199">nginx</text>
+    <text class="node-sub" x="640" y="222">(public host port 80)</text>
+    <text class="node-sub-small" x="580" y="244">/ → UI · /api/ → API</text>
+    <text class="node-sub-small" x="580" y="263" style="font-size:11.5px">login/register/forgot/reset → API</text>
+    <text class="node-sub-small" x="580" y="282" style="font-size:11.5px">/grafana/ → Grafana · WebSocket upgrade</text>
+    <text class="node-sub-small" x="580" y="301" style="font-size:11.5px">API 20 r/s · auth 30 r/m · Docker DNS RR</text>
+
+    <rect class="node compute-node" x="905" y="170" width="300" height="120" rx="16"/>
+    <use href="#icon-next" x="925" y="190" width="48" height="48"/>
+    <text class="node-title" x="985" y="209">Next.js 16</text>
+    <text class="node-sub" x="985" y="234">(App Router · TypeScript)</text>
+    <text class="node-sub" x="985" y="256">(Hebrew / English · RTL)</text>
+
+    <!-- Edge routing -->
+    <path class="flow" d="M236 217H320"/>
+    <rect class="label-pill" x="239" y="191" width="78" height="23" rx="11.5"/>
+    <text class="edge-text" x="278" y="207">HTTPS</text>
+
+    <path class="flow-soft" d="M514 230H560"/>
+    <rect class="label-pill" x="512" y="199" width="51" height="22" rx="11"/>
+    <text class="edge-text" x="537.5" y="214">proxy</text>
+
+    <path class="flow-soft" d="M850 217H905"/>
+    <rect class="label-pill" x="849" y="185" width="63" height="22" rx="11"/>
+    <text class="edge-text" x="880.5" y="200">route /</text>
+
+    <!-- Backend modules -->
+    <rect class="group backend-group" x="310" y="350" width="910" height="294" rx="22"/>
+    <text class="group-title" x="765" y="379">Backend Modules</text>
+
+    <rect class="node compute-node" x="335" y="415" width="230" height="130" rx="16"/>
+    <use href="#icon-fastapi" x="352" y="435" width="46" height="46" class="icon-edge"/>
+    <text class="node-title" x="410" y="454">backend ×N</text>
+    <text class="node-sub-small" x="410" y="478">(FastAPI · Python 3.11)</text>
+    <text class="node-sub-small" x="450" y="507" text-anchor="middle">(stateless · async · no host port)</text>
+    <text class="node-sub-small" x="450" y="528" text-anchor="middle">(xN · Docker DNS · auth + forum)</text>
+
+    <rect class="node compute-node" x="590" y="415" width="250" height="130" rx="16"/>
+    <use href="#icon-worker" x="608" y="435" width="46" height="46" class="icon-compute"/>
+    <text class="node-title" x="666" y="454">worker ×M</text>
+    <text class="node-sub" x="666" y="478">(Arq processor · xM)</text>
+    <text class="node-sub-small" x="715" y="507" text-anchor="middle">(same image + env · no host port)</text>
+    <text class="node-sub-small" x="715" y="528" text-anchor="middle">(WFQ users → urgency / SJF / aging)</text>
+
+    <rect class="node compute-node" x="1010" y="415" width="185" height="130" rx="16"/>
+    <use href="#icon-port" x="1027" y="435" width="44" height="44" class="icon-edge"/>
+    <text class="node-title" x="1080" y="454">Analysis port</text>
+    <text class="node-sub" x="1028" y="487">(LLM_PROVIDER)</text>
+    <text class="node-sub" x="1028" y="510">(mock local · vLLM prod)</text>
+    <text class="node-sub-small" x="1028" y="531">(same code path · config)</text>
+
+    <rect class="semaphore-node" x="645" y="570" width="300" height="51" rx="15"/>
+    <use href="#icon-semaphore" x="661" y="578" width="36" height="36" class="icon-edge"/>
+    <text class="node-title" x="708" y="593">Model-call semaphore</text>
+    <text class="node-sub-small" x="708" y="613">(separate instance per process)</text>
+
+    <!-- Upload and real-time return use separate corridors. -->
+    <path class="flow" d="M705 310V340H445V415"/>
+    <rect class="label-pill" x="492" y="314" width="266" height="24" rx="12"/>
+    <text class="edge-text" x="625" y="330">REST API + JWT · document upload</text>
+
+    <path class="flow" d="M335 490H270V325H146V269"/>
+    <rect class="label-pill" x="34" y="305" width="235" height="25" rx="12.5"/>
+    <text class="edge-text" x="151.5" y="322" style="font-size:12.5px">WebSocket · “report ready” → user</text>
+
+    <path class="flow-soft" d="M445 545V592H645"/>
+    <rect class="label-pill" x="466" y="575" width="160" height="22" rx="11"/>
+    <text class="edge-text" x="546" y="590">forum moderation</text>
+
+    <path class="flow-soft" d="M715 545V570"/>
+    <rect class="label-pill" x="724" y="546" width="142" height="22" rx="11"/>
+    <text class="edge-text" x="795" y="561">document analysis</text>
+
+    <path class="flow-soft" d="M945 595H978V520H1010"/>
+    <rect class="label-pill" x="948" y="568" width="107" height="22" rx="11"/>
+    <text class="edge-text" x="1001.5" y="583">bounded calls</text>
+
+    <!-- Data layer -->
+    <rect class="group data-group" x="310" y="680" width="910" height="180" rx="22"/>
+    <text class="group-title" x="765" y="708">Data Layer</text>
+
+    <rect class="node data-node" x="335" y="735" width="240" height="100" rx="15"/>
+    <use href="#icon-redis" x="353" y="758" width="45" height="45" class="icon-red"/>
+    <text class="node-title" x="410" y="773">Redis 7</text>
+    <text class="node-sub-small" x="405" y="797">(Arq queue · refresh tokens)</text>
+    <text class="node-sub-small" x="353" y="821">(cross-replica rate limiting)</text>
+
+    <rect class="node data-node" x="600" y="735" width="275" height="100" rx="15"/>
+    <use href="#icon-postgres" x="618" y="756" width="48" height="48" class="icon-compute"/>
+    <text class="node-title" x="678" y="773">PostgreSQL 16</text>
+    <text class="node-sub" x="678" y="797">(application data · asyncpg)</text>
+    <text class="node-sub-small" x="618" y="821">(FastAPI-Users auth tables)</text>
+
+    <rect class="node data-node" x="920" y="735" width="275" height="100" rx="15"/>
+    <use href="#icon-blob" x="938" y="758" width="45" height="45" class="icon-compute"/>
+    <text class="node-title" x="995" y="773">Blob storage</text>
+    <text class="node-sub" x="995" y="797">(Azurite local · Azure cloud)</text>
+    <text class="node-sub-small" x="938" y="821">(behind the storage port)</text>
+
+    <path class="flow" d="M445 545V735"/>
+    <rect class="label-pill" x="454" y="640" width="91" height="23" rx="11.5"/>
+    <text class="edge-text" x="499.5" y="656">enqueue</text>
+
+    <path class="flow" d="M575 785H582V610H610V545"/>
+    <!-- Kept left of the results bus (x=635) and above the enqueue pill (y=640). -->
+    <rect class="label-pill" x="470" y="600" width="147" height="23" rx="11.5"/>
+    <text class="edge-text" x="543.5" y="616">claim · fair schedule</text>
+
+    <!-- Leaves the worker left of the semaphore node (x=645) so the results bus
+         never crosses its label. -->
+    <path class="bus" d="M635 545V655H900"/>
+    <circle class="junction" cx="900" cy="655" r="4.5"/>
+    <path class="flow" d="M900 655V785H875"/>
+    <path class="flow" d="M900 655H1058V735"/>
+    <rect class="label-pill" x="805" y="638" width="126" height="23" rx="11.5"/>
+    <text class="edge-text" x="868" y="654">persist results</text>
+
+    <!-- External model service -->
+    <rect class="group external-group" x="1280" y="350" width="280" height="365" rx="22"/>
+    <text class="group-title" x="1420" y="379">External Services</text>
+
+    <rect class="node model-node" x="1310" y="405" width="220" height="105" rx="16"/>
+    <use href="#icon-shield" x="1328" y="428" width="46" height="46" class="icon-model"/>
+    <text class="node-title" x="1386" y="447">Circuit breaker</text>
+    <text class="node-sub" x="1386" y="473">(wraps every call)</text>
+    <text class="node-sub-small" x="1386" y="493">(failure isolation)</text>
+
+    <rect class="node model-node" x="1310" y="550" width="220" height="140" rx="16"/>
+    <use href="#icon-vllm" x="1328" y="574" width="48" height="48" class="icon-model"/>
+    <text class="node-title" x="1388" y="591">vLLM</text>
+    <text class="node-sub-small" x="1388" y="614">(Qwen2.5-3B-Instruct)</text>
+    <text class="node-sub-small" x="1328" y="634">(+ Inclusify QLoRA adapter)</text>
+    <text class="node-sub-small" x="1328" y="658">(Modal GPU · serverless)</text>
+    <text class="node-sub-small" x="1328" y="679">(scale-to-zero · HTTPS)</text>
+
+    <path class="flow" d="M1195 470H1230V392H1420V405"/>
+    <rect class="label-pill" x="1190" y="359" width="140" height="23" rx="11.5"/>
+    <text class="edge-text" x="1260" y="375">HTTPS · Bearer key</text>
+
+    <path class="flow" d="M1420 510V550"/>
+    <rect class="label-pill" x="1429" y="518" width="88" height="22" rx="11"/>
+    <text class="edge-text" x="1473" y="533">guarded call</text>
+
+    <!-- nginx serves Grafana without exposing Grafana on a host port. -->
+    <path class="flow-soft" d="M820 310V320H1258V995"/>
+    <rect class="label-pill" x="1054" y="304" width="91" height="23" rx="11.5"/>
+    <text class="edge-text" x="1099.5" y="320">/grafana/</text>
+
+    <!-- Always-on observability -->
+    <rect class="group observe-group" x="40" y="925" width="1520" height="295" rx="24"/>
+    <text class="group-title" x="800" y="953">Always-on Observability</text>
+    <text class="group-note" x="800" y="974">Compose include · backend and worker both export</text>
+
+    <rect class="node observe-node" x="72" y="995" width="220" height="88" rx="15"/>
+    <use href="#icon-otel" x="89" y="1015" width="45" height="45" class="icon-observe"/>
+    <text class="node-title" x="146" y="1032">OTel Collector</text>
+    <text class="node-sub" x="146" y="1058">(receives OTLP)</text>
+
+    <rect class="node observe-node" x="322" y="995" width="195" height="88" rx="15"/>
+    <use href="#icon-tempo" x="340" y="1016" width="44" height="44" class="icon-edge"/>
+    <text class="node-title" x="396" y="1032">Tempo</text>
+    <text class="node-sub" x="396" y="1058">(traces)</text>
+
+    <rect class="node observe-node" x="547" y="995" width="215" height="88" rx="15"/>
+    <use href="#icon-prometheus" x="565" y="1016" width="44" height="44" class="icon-orange"/>
+    <text class="node-title" x="621" y="1032">Prometheus</text>
+    <text class="node-sub" x="621" y="1058">(metrics)</text>
+
+    <rect class="node observe-node" x="792" y="995" width="240" height="88" rx="15"/>
+    <use href="#icon-logs" x="810" y="1016" width="44" height="44" class="icon-observe"/>
+    <text class="node-title" x="866" y="1032">Loki + Promtail</text>
+    <text class="node-sub" x="866" y="1058">(logs)</text>
+
+    <rect class="node observe-node" x="1080" y="995" width="290" height="88" rx="15"/>
+    <use href="#icon-grafana" x="1098" y="1016" width="44" height="44" class="icon-orange"/>
+    <text class="node-title" x="1154" y="1032">Grafana</text>
+    <text class="node-sub-small" x="1225" y="1052" text-anchor="middle">(provisioned dashboards)</text>
+    <text class="node-sub-small" x="1225" y="1073" text-anchor="middle">(no host port · served at /grafana)</text>
+
+    <path class="telemetry-flow" d="M760 880V908H182V995"/>
+    <rect class="label-pill" x="494" y="892" width="258" height="23" rx="11.5"/>
+    <text class="edge-text" x="623" y="908">backend + worker export OTLP</text>
+
+    <!-- The trace statement and trace path occupy separate rows. -->
+    <rect x="72" y="1103" width="1456" height="91" rx="16" fill="#f5f2ff" stroke="#d8cff6" stroke-width="1.2"/>
+    <text class="trace-heading" x="95" y="1128">One OpenTelemetry trace spans the entire report path</text>
+    <path d="M105 1160H1470" fill="none" stroke="#aa98fa" stroke-width="2"/>
+    <path d="M1470 1160l-9-5v10Z" fill="#7b61ff"/>
+
+    <g>
+      <circle cx="126" cy="1160" r="6" fill="#ff53a1"/>
+      <text class="trace-label" x="126" y="1183">upload</text>
+      <circle cx="322" cy="1160" r="6" fill="#7b61ff"/>
+      <text class="trace-label" x="322" y="1183">FastAPI</text>
+      <circle cx="512" cy="1160" r="6" fill="#ff8c42"/>
+      <text class="trace-label" x="512" y="1183">Redis queue</text>
+      <circle cx="714" cy="1160" r="6" fill="#3fa9f5"/>
+      <text class="trace-label" x="714" y="1183">fair worker</text>
+      <circle cx="905" cy="1160" r="6" fill="#28d17c"/>
+      <text class="trace-label" x="905" y="1183">Modal vLLM</text>
+      <circle cx="1118" cy="1160" r="6" fill="#ff8c42"/>
+      <text class="trace-label" x="1118" y="1183">Postgres + blob</text>
+      <circle cx="1363" cy="1160" r="6" fill="#ff53a1"/>
+      <text class="trace-label" x="1363" y="1183">WebSocket push</text>
+    </g>
+  </svg>
+</body>
+</html>
