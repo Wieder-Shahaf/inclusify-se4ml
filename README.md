@@ -312,7 +312,7 @@ _📄 **[View the full poster (PDF, B1 700×1000mm)](docs/Inclusify-Poster-SE4ML
 
 </div>
 
-<sub>Authored as HTML at [`docs/poster/poster.html`](docs/poster/poster.html) — regenerate the PDF and preview with `node docs/poster/render.mjs`. The earlier B.Sc. poster is kept at `docs/Inclusify-Poster.pdf` for reference; its author list, QR codes, and infrastructure panels describe the original project, not this fork.</sub>
+<sub>Authored as HTML at [`docs/poster/poster.html`](docs/poster/poster.html) — regenerate the PDF and preview with `node docs/poster/render.mjs`.</sub>
 
 ---
 

@@ -22,7 +22,7 @@ _SEED = 42
 # --- Repo root (this file is ml/training/config_h100.py) ---
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
-# --- External work root on /data (see ml/retrain_run/EXTERNAL_PATHS.md) ---
+# --- External work root on /data (machine-local, outside the repo) ---
 EXT_ROOT = "/data/shahafw_home/inclusify_retrain"
 BASE_MODEL_PATH = os.path.join(EXT_ROOT, "base_model", "Qwen2.5-3B-Instruct")
 OUTPUT_DIR = os.path.join(EXT_ROOT, "adapters_new")        # final candidate adapters
