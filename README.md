@@ -30,9 +30,32 @@ _▶️ **[Watch the full 50-second walkthrough](docs/media/inclusify-demo.mp4)*
 
 ---
 
-## Quick Start
+## Try It Live
 
-**No GPU, no cloud account, and no API keys required.** The whole stack — Postgres, Redis, blob storage, the FastAPI backend, the queue worker, the Next.js frontend, an nginx edge, and the observability stack — runs on Docker Compose.
+> ### 🔗 [sweng-group-07.eastus.cloudapp.azure.com](https://sweng-group-07.eastus.cloudapp.azure.com)
+>
+> **The deployed environment is running, GPU-backed, and fully functional.**
+
+| | URL |
+|---|---|
+| **App** | https://sweng-group-07.eastus.cloudapp.azure.com |
+| **API docs** (Swagger) | https://sweng-group-07.eastus.cloudapp.azure.com/docs |
+| **Health** | https://sweng-group-07.eastus.cloudapp.azure.com/health |
+| **Model status** | https://sweng-group-07.eastus.cloudapp.azure.com/api/v1/health/model |
+
+This is the **real system**: the QLoRA fine-tuned Qwen2.5-3B model served by vLLM on a Modal GPU, the live job queue, and the moderated forum. Register an account, upload a few papers at once, and watch them analyze in parallel.
+
+> **⚠️ Evaluate the analysis here, not on a local stack.** Inclusify's core feature — actually detecting non-inclusive language, and doing it across many documents concurrently — **requires GPU inference**. A local checkout has no GPU, so it substitutes a mock provider that is a hardcoded 8-phrase substring matcher (see [Run It Locally](#run-it-locally)). The local stack faithfully demonstrates the *engineering* — topology, queue fairness, forum moderation, WebSockets, observability — but it **cannot** demonstrate analysis quality or real parallel model throughput. For that, use the deployed URL above.
+
+**First request after an idle period takes ~2–3 minutes.** The GPU runs scale-to-zero on Modal, so a cold start loads the model before the first analysis; subsequent requests return in seconds. This is a deliberate cost trade-off, not a fault — the app-side `MODEL_SCALE_TO_ZERO` guard keeps the recurring health poll from pinning an idle GPU warm.
+
+<sub>Deployed on the course-provided Azure VM. Caddy terminates Let's Encrypt TLS in front of the nginx edge, and an external uptime monitor watches `/health`.</sub>
+
+---
+
+## Run It Locally
+
+Use this to inspect the **architecture and engineering**: the scalable topology, the fair multi-document queue, the moderated forum, WebSocket notifications, and the full observability stack. The whole system — Postgres, Redis, blob storage, the FastAPI backend, the queue worker, the Next.js frontend, an nginx edge, and six observability services — comes up on Docker Compose with **no GPU, no cloud account, and no API keys**.
 
 **Prerequisites:** Docker Desktop (or Docker Engine + Compose v2) and `openssl`. Give Docker ~8 GB of RAM.
 
@@ -46,7 +69,7 @@ cp .env.example .env
 # 2. Generate the ONE required secret (compose refuses to start without it)
 printf 'JWT_SECRET=%s\n' "$(openssl rand -base64 48)" >> .env
 
-# 3. Run without a GPU: use the deterministic mock analysis model
+# 3. No GPU locally: substitute the mock analysis provider (see caveat below)
 printf 'LLM_PROVIDER=mock\nMOCK_LLM_DELAY_MS=500\n' >> .env
 
 # 4. Start everything (first build takes a while — the backend image is large)
@@ -72,13 +95,30 @@ curl http://localhost/health              # {"status":"healthy",...}
 curl http://localhost/api/v1/config       # {"queue":true,"forum":true}
 ```
 
-Register an account at <http://localhost>, paste or upload a document, and analyze it. With `LLM_PROVIDER=mock` you get deterministic findings with a simulated 500 ms model latency — enough to exercise the full pipeline, the job queue, and the WebSocket notifications.
+Register an account at <http://localhost>, then upload several documents at once to watch the queue schedule them, stream live per-document status over WebSockets, and light up the Grafana dashboards.
+
+### ⚠️ What the local mock is, and is not
+
+`LLM_PROVIDER=mock` does **not** run the model. `MockLLMProvider` (`backend/app/modules/analysis/provider.py`) is a deterministic substring scan over **8 hardcoded phrases** — 6 English (`"sexual preference"`, `"transgendered"`, `"sex change"`, …) and 2 Hebrew (`"העדפה מינית"`, `"שינוי מין"`) — with an artificial `MOCK_LLM_DELAY_MS` delay so queue scheduling and fairness are observable.
+
+It exists so the *engineering* is testable without a GPU: the queue, the shared model-call semaphore, forum moderation, WebSockets, and the concurrency tests all exercise real code paths. It tells you **nothing** about detection quality. Text containing none of those 8 phrases returns zero findings — that is the fixture working as designed, not a bug.
+
+**To run real analysis locally**, point the stack at a GPU-backed OpenAI-compatible vLLM endpoint instead of the mock:
+
+```bash
+# Drop the LLM_PROVIDER=mock line, then set:
+VLLM_URL=https://<your-vllm-endpoint>
+VLLM_API_KEY=<token>          # if the endpoint requires Bearer auth
+MODEL_SCALE_TO_ZERO=true      # if it is serverless — stops the 30s health poll
+                              # from cold-starting and pinning the GPU warm
+```
+
+Otherwise, evaluate analysis on the [deployed environment](#try-it-live), which is already wired to exactly that.
 
 ### Notes on configuration
 
 - **`JWT_SECRET` is the only variable you must set.** Every other backend setting has a working default in `docker-compose.yml`. The app deliberately rejects empty and placeholder secrets at startup rather than booting insecurely.
 - **Google OAuth and email are optional.** Leave `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and the `SMTP_*` variables empty; sign-in with email/password still works and the app logs a warning instead of failing when it cannot send mail. (Email uses plain SMTP — for Gmail you need an App Password, not your account password.)
-- **To use the real model** instead of the mock, drop the `LLM_PROVIDER=mock` line and point `VLLM_URL` at any OpenAI-compatible vLLM endpoint.
 
 ---
 
@@ -144,7 +184,7 @@ Full right-to-left layout with a bilingual interface.
         └────── worker ×M (Arq job queue, same image as backend) ─────
 ```
 
-The backend and worker are stateless and share one image, so both scale horizontally; nginx round-robins across backend replicas via Docker DNS. Analysis runs behind a pluggable provider interface, so the deterministic mock and the real vLLM endpoint are a single environment variable apart — local and cloud are the same code path with different configuration.
+The backend and worker are stateless and share one image, so both scale horizontally; nginx round-robins across backend replicas via Docker DNS. Analysis runs behind a pluggable provider interface, so the local mock and the production GPU endpoint are a single environment variable apart — the same code path with different configuration.
 
 **Engineering highlights**
 
@@ -153,6 +193,7 @@ The backend and worker are stateless and share one image, so both scale horizont
 - **Security** — Redis-backed rate limiting that holds across replicas, a strict CORS allowlist, security headers, OAuth CSRF protection, and real refresh-token revocation on logout. A `gitleaks` scan over the full git history gates every commit.
 - **Moderated forum** — posts, comments, reactions, and real-time DMs over per-user WebSocket channels. Every write is screened before publish (lexicon plus a one-shot classifier sharing the same GPU semaphore as the document queue) and shielded by per-user caps, a burst guard, and a media size cap.
 - **Observability** — OpenTelemetry traces and metrics from both backend and worker flow to an OTel Collector, then Tempo / Prometheus / Loki, with provisioned Grafana dashboards. One connected trace follows a document from upload, through the async queue, to its WebSocket notification.
+- **Cost-aware GPU** — inference is remote and serverless (scale-to-zero), so an idle system bills nothing. The `MODEL_SCALE_TO_ZERO` guard makes the recurring model-health poll infer state from the circuit breaker rather than pinging the endpoint, which would otherwise cold-start and pin the GPU warm around the clock.
 - **Feature flags** — `GET /api/v1/config` reports which post-baseline features are live, so the frontend degrades cleanly rather than calling endpoints that are switched off.
 
 ---
@@ -166,7 +207,7 @@ The backend and worker are stateless and share one image, so both scale horizont
 | **Queue & caching** | Redis 7 — Arq job queue, rate limiting, refresh tokens |
 | **Database** | PostgreSQL 16 |
 | **Storage** | Azure Blob, with the Azurite emulator locally, behind a storage port |
-| **ML / AI** | QLoRA fine-tuned Qwen2.5-3B-Instruct served by vLLM — serverless on Modal (scale-to-zero) in the deployed environment, or any OpenAI-compatible endpoint via `VLLM_URL`; Docling + Tesseract OCR for document parsing |
+| **ML / AI** | QLoRA fine-tuned Qwen2.5-3B-Instruct served by vLLM — serverless on a Modal GPU (scale-to-zero) in the deployed environment, or any OpenAI-compatible endpoint via `VLLM_URL`; Docling + Tesseract OCR for document parsing |
 | **Observability** | OpenTelemetry, OTel Collector, Tempo, Prometheus, Loki, Grafana |
 | **Edge & infra** | Caddy (Let's Encrypt TLS) → nginx edge, Docker multi-stage builds, GitHub Actions → GHCR → SSH auto-deploy |
 
@@ -215,7 +256,11 @@ npx tsc --noEmit                  # typecheck (no npm script — this is the pat
 npm test                          # jest + Testing Library + jest-axe
 ```
 
-CI runs on **every push and pull request**: backend lint and tests, `pip-audit`, frontend lint and `npm audit`, frontend typecheck, a repo-structure check, a **queue stress test** against a real Compose stack with the mock model, and a **`gitleaks`** scan over the full git history. On green pushes to `main`, images are built to GHCR and auto-deployed over SSH, then the public endpoint is health-checked.
+### CI/CD
+
+CI runs on **every push and pull request**: backend lint and tests, `pip-audit`, frontend lint and `npm audit`, frontend typecheck, a repo-structure check, a **queue stress test** against a real Compose stack with the mock model, and a **`gitleaks`** scan over the full git history.
+
+On green pushes to `main`, images are built to GHCR (tagged `latest` plus short-SHA) and **auto-deployed to the Azure VM over SSH** (`docker compose pull && up -d` — the VM never builds), after which the public HTTPS endpoint is health-checked.
 
 `main` only moves via reviewed pull requests, enforced locally by a `pre-push` hook — enable it once per clone:
 
@@ -232,20 +277,6 @@ BUILD_TARGET=runtime docker compose build
 `BUILD_TARGET` selects the Dockerfile stage for both services. The default (`development`) ships hot-reload and full dependencies; `runtime` produces the optimized, slim production images.
 
 The backend installs **CPU-only PyTorch** on purpose. Inference runs remotely over HTTP (`VLLM_URL`), so the CUDA build of torch — pulled transitively by Docling — would add ~3.5 GB of `nvidia`/`triton` libraries that are never executed in this container. Do not "upgrade" to the default torch wheel.
-
----
-
-## Live Deployment
-
-| | URL |
-|---|---|
-| **App** | https://sweng-group-07.eastus.cloudapp.azure.com |
-| **API docs** | https://sweng-group-07.eastus.cloudapp.azure.com/docs |
-| **Health** | https://sweng-group-07.eastus.cloudapp.azure.com/health |
-
-Deployment is fully automated: a green push to `main` builds images to GHCR and deploys them over SSH (`docker compose pull && up -d` — the host never builds), with Caddy issuing Let's Encrypt certificates in front of the nginx edge and an external uptime monitor watching `/health`.
-
-The GPU inference service runs **scale-to-zero** on Modal, so the first analysis after an idle period takes ~2–3 minutes while the model loads. Subsequent requests return in seconds.
 
 ---
 
