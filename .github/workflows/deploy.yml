@@ -68,9 +68,8 @@ jobs:
 
   # Course-VM deploy (staff assignment R5–R7): SSH in, VM pulls from GHCR and
   # restarts via compose — the VM never builds. Gated on the VM_DEPLOY_ENABLED
-  # repo variable, flipped on VM day after the key exchange (see
-  # backlog/epic-D/STAFF-CI-RECONCILIATION.md checklist). PRs never reach this
-  # workflow (push-to-main trigger only), satisfying R1.3.
+  # repo variable, flipped on VM day once the deploy key is in place. PRs never
+  # reach this workflow (push-to-main trigger only), satisfying R1.3.
   deploy-vm:
     name: Deploy to Course VM
     needs: build-and-push

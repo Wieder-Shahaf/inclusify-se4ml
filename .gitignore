@@ -9,8 +9,28 @@ __pycache__/
 *.db
 .venv/
 venv/
+
+# Secrets & credentials — must hold in a FRESH CLONE, so these live here and
+# not in .git/info/exclude. Patterns, not filenames: a new key or env file
+# nobody has thought of yet is still caught by `git add -A`.
+# Copy .env.example to .env and fill it in; .env.example is the only one kept.
 .env
-.env.team
+.env.*
+!.env.example
+env
+env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+id_rsa*
+id_ed25519*
+*_key*.txt
+*_key*.json
+*secret*
+*credential*
+az*.txt
 
 # Node
 node_modules/
@@ -26,41 +46,13 @@ build/
 ml/data/raw/
 ml/data/private/
 
-.claude
-CLAUDE.md
-
-Azure_env_key.txt
-admin-request-email-SHORT.txt
-# Training checkpoints (too large for git)
+# Training checkpoints and logs (too large for git)
 ml/adapters/*/checkpoint-*/
 ml/adapters/*/runs/
 ml/logs/
-
-# Training cache
 unsloth_compiled_cache/
 
-CLAUDE.md
-az.txt
-
-PRETRAINING.md
-lamma_tasks.json
-env.team
-
-# Claude Code / AI tooling
-.agents/
-skills-lock.json
-
-# Course submission/instruction files (not part of the codebase)
-Project Submmisions and Instractions Files/
-
-# Local scratch / personal working files (not part of the codebase)
-docs/DELIVERABLES.md
-docs/poster-testing.html
-infra/scripts/azure-idle-postgres.sh
-
-public_key_ssh.txt
-
-# Azurite storage emulator runtime files (created by `docker compose up` locally)
+# Azurite storage emulator runtime files (created by `docker compose up`)
 AzuriteConfig
 __azurite_db_*.json
 __blobstorage__/

@@ -1,6 +1,6 @@
 # Inclusify LoRA Retrain — RUN LOG (branch `retrain/achva-v2`)
 
-> Running log of the Achva-v2 retrain per `ml/RETRAIN_PLAN.md`. Every command outcome,
+> Running log of the Achva-v2 retrain. Every command outcome,
 > metric, and deviation is recorded here. The human reads this to trust the result.
 
 ## 🛑 HANDOFF SUMMARY (final gate — awaiting human decision)
@@ -41,7 +41,7 @@ Both r8 and r16 passed; r8 chosen (better on the harder real-document eval, smal
 
 ### Cost / time
 - GPU: ~6.1 GPU-hours on one H100 (2 candidates × ~3.0h, GPU 1). Judge: ~16k remote Gemma calls (cached).
-- All heavy artifacts on `/data/shahafw_home/inclusify_retrain` — see EXTERNAL_PATHS.md; teardown =
+- All heavy artifacts on `/data/shahafw_home/inclusify_retrain` (machine-local, outside the repo); teardown =
   `rm -rf /data/shahafw_home/inclusify_retrain`.
 - Branch `retrain/achva-v2` pushed to origin (weights via Git LFS).
 

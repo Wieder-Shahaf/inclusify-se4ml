@@ -44,8 +44,7 @@ data/
 *.gguf
 *.bin
 
-# Planning / build metadata
-.planning/
+# Build metadata
 *.egg-info/
 
 # Documentation
