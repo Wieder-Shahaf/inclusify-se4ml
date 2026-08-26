@@ -165,7 +165,7 @@
 <body>
   <svg id="architecture" viewBox="0 0 1600 1260" role="img" aria-labelledby="diagram-title diagram-desc" xmlns="http://www.w3.org/2000/svg">
     <title id="diagram-title">Inclusify system architecture</title>
-    <desc id="diagram-desc">A browser reaches nginx through deployment-only Caddy TLS. Nginx routes the Next.js frontend, FastAPI replicas, WebSockets and Grafana. Document analysis is queued in Redis, fairly scheduled to Arq workers, sent through a configurable analysis port, a shared semaphore and a circuit breaker to vLLM on Modal, then persisted to PostgreSQL and blob storage before a report-ready WebSocket is pushed to the user. An always-on OpenTelemetry stack observes the complete path.</desc>
+    <desc id="diagram-desc">A browser reaches nginx through deployment-only Caddy TLS. Nginx routes the Next.js frontend, FastAPI replicas, WebSockets and Grafana. Document analysis is queued in Redis, fairly scheduled to Arq workers, sent through a configurable analysis port, a per-process model-call semaphore and a circuit breaker to vLLM on Modal, then persisted to PostgreSQL and blob storage before a report-ready WebSocket is pushed to the user. An always-on OpenTelemetry stack observes the complete path.</desc>
 
     <defs>
       <linearGradient id="paper-wash" x1="0" y1="0" x2="1" y2="1">
@@ -388,7 +388,7 @@
     <rect class="semaphore-node" x="645" y="570" width="300" height="51" rx="15"/>
     <use href="#icon-semaphore" x="661" y="578" width="36" height="36" class="icon-edge"/>
     <text class="node-title" x="708" y="593">Model-call semaphore</text>
-    <text class="node-sub-small" x="708" y="613">(per process · analysis + moderation)</text>
+    <text class="node-sub-small" x="708" y="613">(separate instance per process)</text>
 
     <!-- Upload and real-time return use separate corridors. -->
     <path class="flow" d="M705 310V340H445V415"/>
