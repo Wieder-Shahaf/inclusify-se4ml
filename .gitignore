@@ -10,11 +10,27 @@ __pycache__/
 .venv/
 venv/
 
-# Environment files — copy .env.example to .env and fill it in
+# Secrets & credentials — must hold in a FRESH CLONE, so these live here and
+# not in .git/info/exclude. Patterns, not filenames: a new key or env file
+# nobody has thought of yet is still caught by `git add -A`.
+# Copy .env.example to .env and fill it in; .env.example is the only one kept.
 .env
-.env.team
-env.dev
-env.prod
+.env.*
+!.env.example
+env
+env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+id_rsa*
+id_ed25519*
+*_key*.txt
+*_key*.json
+*secret*
+*credential*
+az*.txt
 
 # Node
 node_modules/
