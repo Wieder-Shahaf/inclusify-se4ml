@@ -2,11 +2,11 @@
 
 <img src="frontend/public/Inclusify.png" alt="Inclusify" width="220" />
 
-**LGBTQ+ Inclusive Language Analyzer for Academic Texts — SE4ML Engineering Hardening**
+**LGBTQ+ Inclusive Language Analyzer for Academic Texts**
 
-Inclusify is an NLP-powered web platform developed in partnership with the **Achva LGBT Organization**. It detects LGBTQphobic, outdated, biased, or pathologizing language in academic texts — Hebrew and English — and returns severity-graded findings, educational explanations, and inclusive alternatives.
+Inclusify is an NLP-powered web platform developed in partnership with the **Achva LGBT Organization**. It helps researchers, editors, and authors identify LGBTQphobic, outdated, biased, or pathologizing language in academic texts — in both Hebrew and English — and suggests inclusive alternatives.
 
-This repository is the **SE4ML fork** (Software Engineering for ML, Technion Spring 2026): it takes the working Inclusify product as an immutable baseline and builds production-grade software engineering on top — scalable topology, a fair multi-document job queue, resilience, security hardening, and cloud CI/CD.
+Built at the Technion and delivered as a working product to Achva, then hardened into a horizontally scalable, fully deployed system with a fair multi-document job queue, a moderated community forum, end-to-end observability, and automated CI/CD.
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-blue?logo=typescript&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
@@ -14,54 +14,112 @@ This repository is the **SE4ML fork** (Software Engineering for ML, Technion Spr
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-316192?logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+
+<br/>
+
+<img src="docs/media/inclusify-demo.gif" alt="Inclusify demo — upload a paper, get severity-graded inclusive-language findings with explanations and alternatives" width="800" />
+
+_▶️ **[Watch the full 50-second walkthrough](docs/media/inclusify-demo.mp4)**_
+
+<!-- To embed an inline video PLAYER (instead of a link): open this README in the GitHub web
+     editor and drag docs/media/inclusify-demo.mp4 into it — GitHub uploads it and inserts a
+     player automatically. The GIF above already autoplays inline. -->
 
 </div>
 
 ---
 
-## What this repo is
+## Quick Start
 
-Two layers, one codebase:
+**No GPU, no cloud account, and no API keys required.** The whole stack — Postgres, Redis, blob storage, the FastAPI backend, the queue worker, the Next.js frontend, an nginx edge, and the observability stack — runs on Docker Compose.
 
-1. **The baseline product** (`github.com/Wieder-Shahaf/Inclusify`) — the B.Sc. capstone NLP webapp, delivered to Achva. Its model quality and core product are *given*; this fork does not retrain or re-grade the model, and never breaks baseline behavior.
-2. **The SE4ML work** — everything this fork adds is *software engineering on top*: the graded deliverable is concurrency, deployment, resilience, and CI — not NLP.
+**Prerequisites:** Docker Desktop (or Docker Engine + Compose v2) and `openssl`. Give Docker ~8 GB of RAM.
 
-The plan lives in the repo: **`sw4ml docs/`** holds the PRDs (read `SE4ML_PRD_0_Overview.md` first), and **`backlog/`** is the dependency-aware execution spine — epics → stories → 55 task briefs, frozen interface contracts, and a wave plan, with per-task delivery status.
+```bash
+git clone https://github.com/Wieder-Shahaf/inclusify-se4ml.git
+cd inclusify-se4ml
 
-## What it does
+# 1. Create your env file
+cp .env.example .env
 
-**Baseline product:**
+# 2. Generate the ONE required secret (compose refuses to start without it)
+printf 'JWT_SECRET=%s\n' "$(openssl rand -base64 48)" >> .env
+
+# 3. Run without a GPU: use the deterministic mock analysis model
+printf 'LLM_PROVIDER=mock\nMOCK_LLM_DELAY_MS=500\n' >> .env
+
+# 4. Start everything (first build takes a while — the backend image is large)
+docker compose --profile dev up
+```
+
+Then open **<http://localhost>** — the nginx edge is the single public entry point.
+
+| What | Where |
+|---|---|
+| **App** | <http://localhost> |
+| **API docs** (Swagger) | <http://localhost/docs> |
+| **Health check** | <http://localhost/health> |
+| **Feature flags** | <http://localhost/api/v1/config> |
+| **Grafana** | <http://localhost/grafana> |
+
+The database schema and seed data (`db/schema.sql`, `db/seed.sql`) are applied **automatically** on the first Postgres start — you never run `psql` by hand. To re-seed from scratch: `docker compose down -v`.
+
+### Is it working?
+
+```bash
+curl http://localhost/health              # {"status":"healthy",...}
+curl http://localhost/api/v1/config       # {"queue":true,"forum":true}
+```
+
+Register an account at <http://localhost>, paste or upload a document, and analyze it. With `LLM_PROVIDER=mock` you get deterministic findings with a simulated 500 ms model latency — enough to exercise the full pipeline, the job queue, and the WebSocket notifications.
+
+### Notes on configuration
+
+- **`JWT_SECRET` is the only variable you must set.** Every other backend setting has a working default in `docker-compose.yml`. The app deliberately rejects empty and placeholder secrets at startup rather than booting insecurely.
+- **Google OAuth and email are optional.** Leave `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and the `SMTP_*` variables empty; sign-in with email/password still works and the app logs a warning instead of failing when it cannot send mail. (Email uses plain SMTP — for Gmail you need an App Password, not your account password.)
+- **To use the real model** instead of the mock, drop the `LLM_PROVIDER=mock` line and point `VLLM_URL` at any OpenAI-compatible vLLM endpoint.
+
+---
+
+## What It Does
+
 - Detects problematic language with **severity grading** (High / Medium / Low)
-- **Educational explanations** and **inclusive alternatives** per finding
-- **Hebrew + English** academic texts, full RTL layout
-- **Downloadable PDF reports** (including Hebrew bidi)
-- **Private mode** — analysis with no text stored, enforced down to a DB constraint
-- **Admin dashboard** — usage analytics, glossary management, model metrics
+- Provides **educational explanations** and **inclusive alternatives** per finding
+- Supports **Hebrew and English** academic texts with full RTL layout
+- Parses **PDF / DOCX / PPTX / TXT**, with OCR fallback for scanned PDFs
+- Generates **downloadable reports** for authors and editors
+- **Private mode**: analysis without storing any text to the database, enforced down to a DB constraint
+- **Admin dashboard**: usage analytics, user + role management, model performance monitoring, user feedback
+- **Multi-document queue**: upload N documents and get N independently tracked jobs, scheduled fairly so one user's large batch cannot starve another user's single file
+- **Community forum**: posts, comments, reactions, and direct messages, with every write scanned by LLM moderation before it is published
 
-**Added by this fork (SE4ML):**
-- **Multi-document upload → fair priority queue**: N documents become N jobs, scheduled by a two-level scheduler — weighted-fair-queueing across clients (anti-starvation: one client's 100-doc batch cannot bury another's single document) and urgent/shortest-job-first/aging within a client — processed by scalable Arq workers, with per-user WebSocket "report ready" notifications and live per-document status in the personal dashboard
-- **Single-entry, horizontally scaled topology**: an nginx edge fronts N stateless backend replicas (`--scale backend=N`)
-- **Resilience**: pluggable analysis provider with instant HybridDetector fallback; circuit-breaker outages return a clean 503 + banner instead of silent false negatives
-- **Security hardening**: Redis-backed cross-replica rate limiting, strict CORS allowlist, security headers, OAuth CSRF protection, real logout revocation
-- **Grounded findings seam**: citations persisted and rendered when the analysis provider supplies them; findings without one are explicitly marked *unverified* (the audit-agent that fills them is a separate, later project)
-- **Community forum with pre-publish LLM moderation**: posts, comments, reactions, real-time DMs and live notifications over per-user WebSocket channels — every write scanned before publish (lexicon + one-shot classifier on the *same* GPU semaphore as the document queue) and shielded by layered anti-spam (per-user caps, burst guard, 50MB media cap)
-- **Observability**: OpenTelemetry traces + metrics from backend and worker, exported to an independent Collector→Tempo/Prometheus→Grafana stack on the shared container network; one connected trace follows a document from upload through the async queue to its WebSocket notification, and provisioned dashboards make queue fairness visible per client
-- **Feature-flagged delivery** (`GET /api/v1/config`): every post-baseline feature can be switched off, leaving the unchanged baseline product
+---
 
-## The build plan (epics → status)
+## Screenshots
 
-| Epic | What | Points | Status |
-|---|---|---|---|
-| **A** | Faithful proposal delivery — topology, personal area, security, citation seam | ~60–70 | ✅ **complete** |
-| **B** | Parallelization I — multi-document priority queue (fairness + scalability stress-proven) | 10 | ✅ **complete** |
-| **C** | Parallelization II — online forum with pre-publish LLM moderation + anti-spam | 10 | ✅ **complete** |
-| **D** | Deployment & CI/CD (course Azure VM) | 10 | ✅ **complete** — CI gates every commit + **auto-deploys to the course VM** (SSH → GHCR pull, Let's Encrypt HTTPS, external uptime monitor with a demonstrated down→up) |
-| **E** | Grade protection — bug hunt, report, demo, release freeze | protects all | 🔁 continuous |
-| **F** | Observability — OpenTelemetry traces/metrics → Grafana (evidence for B/C claims) | 0 (support) | ✅ **complete** |
+### Analysis Results
+The document on the left, severity-graded findings and an LGBTQ+ inclusivity score on the right.
+![Analysis Results](docs/screenshots/analysis.png)
 
-Epic D is **live**. On a green push to `main`, GitHub Actions builds images to GHCR and deploys to the course-staff Azure VM over SSH (`docker compose pull && up -d` — the VM never builds), where **Caddy issues Let's Encrypt HTTPS** in front of the nginx edge and an external uptime monitor watches `/health` (a down→up incident was demonstrated for the staff R9 requirement). The app runs publicly at **https://sweng-group-07.eastus.cloudapp.azure.com**. The earlier self-managed Azure Container Apps target was **removed** in favour of the instructor-provisioned VM — the full staff requirement map (R1–R10, all satisfied) is in `backlog/epic-D/STAFF-CI-RECONCILIATION.md`.
+### Finding Detail
+Click any finding for the explanation, model confidence, inclusive alternative, and references.
+![Finding detail side panel](docs/screenshots/analysis-detail.png)
 
-Ways of working: **contract-first** (shared seams — the storage port, WS protocol, job schema, rate limiter, model-call semaphore, provider interface — are frozen and merged before dependent work fans out), **PR-only main** (every change lands via a reviewed pull request; CI gates each one), and a delivery log in `backlog/README.md` mapping every merged PR to its task.
+### Hebrew / RTL
+Full right-to-left layout with a bilingual interface.
+![Hebrew RTL results](docs/screenshots/analysis-he.png)
+
+### Landing Page
+![Landing Page](docs/screenshots/landing.png)
+
+### Glossary
+![Glossary](docs/screenshots/glossary.png)
+
+### Admin Dashboard
+![Admin Dashboard](docs/screenshots/admin.png)
+
+---
 
 ## Architecture
 
@@ -86,74 +144,84 @@ Ways of working: **contract-first** (shared seams — the storage port, WS proto
         └────── worker ×M (Arq job queue, same image as backend) ─────
 ```
 
-- **Local-first**: the entire stack runs on Docker Compose with no GPU or cloud keys — `LLM_PROVIDER=mock` gives a deterministic model with configurable latency for concurrency testing; the real model is one env var away (`vllm`). Cloud deployment (Epic D) is an env-var swap, not a rewrite: the deployed course VM runs the same compose with **Caddy terminating Let's Encrypt TLS in front of the nginx edge**, and `LLM_PROVIDER=vllm` pointed at a **serverless Modal vLLM** (Qwen2.5-3B + the inclusify LoRA, scales the GPU to zero — the app-side `MODEL_SCALE_TO_ZERO` guardrail keeps a health poll from pinning it warm).
-- Full service map and topology decisions: `report/epic-A-service-map.md`. Queue algorithm and fairness/scalability justification: `report/epic-B-queue.md`.
+The backend and worker are stateless and share one image, so both scale horizontally; nginx round-robins across backend replicas via Docker DNS. Analysis runs behind a pluggable provider interface, so the deterministic mock and the real vLLM endpoint are a single environment variable apart — local and cloud are the same code path with different configuration.
 
-## Tech stack
+**Engineering highlights**
+
+- **Fair multi-document queue** — a two-level scheduler: weighted fair queueing across users so one client's 100-document batch cannot bury another's single file, plus urgency / shortest-job-first / aging within each user. Processed by scalable Arq workers, with per-user WebSocket "report ready" notifications and live per-document status.
+- **Resilience** — a circuit breaker wraps every model call; when the upstream model is down, requests fail fast with a clear error and a UI banner instead of silently returning "no issues found".
+- **Security** — Redis-backed rate limiting that holds across replicas, a strict CORS allowlist, security headers, OAuth CSRF protection, and real refresh-token revocation on logout. A `gitleaks` scan over the full git history gates every commit.
+- **Moderated forum** — posts, comments, reactions, and real-time DMs over per-user WebSocket channels. Every write is screened before publish (lexicon plus a one-shot classifier sharing the same GPU semaphore as the document queue) and shielded by per-user caps, a burst guard, and a media size cap.
+- **Observability** — OpenTelemetry traces and metrics from both backend and worker flow to an OTel Collector, then Tempo / Prometheus / Loki, with provisioned Grafana dashboards. One connected trace follows a document from upload, through the async queue, to its WebSocket notification.
+- **Feature flags** — `GET /api/v1/config` reports which post-baseline features are live, so the frontend degrades cleanly rather than calling endpoints that are switched off.
+
+---
+
+## Tech Stack
 
 | Layer | Technologies |
 |-------|-------------|
 | **Frontend** | Next.js 16 (App Router), TypeScript, Tailwind v4, Framer Motion, next-intl (HE/EN, RTL), SWR |
 | **Backend** | FastAPI, Python 3.11, Pydantic v2, asyncpg |
-| **Queue & caching** | Redis 7 — Arq job queue (WFQ dispatcher + priority scheduler), rate limiting, refresh tokens |
+| **Queue & caching** | Redis 7 — Arq job queue, rate limiting, refresh tokens |
 | **Database** | PostgreSQL 16 |
-| **Storage** | Azure Blob (Azurite emulator locally) behind a storage port |
-| **ML/AI** | QLoRA fine-tuned Qwen2.5-3B-Instruct served by vLLM — **serverless on Modal (scale-to-zero)** in the deployed env, or any OpenAI-compatible vLLM via `VLLM_URL`; Docling + Tesseract OCR for parsing |
-| **Observability** | OpenTelemetry (traces + metrics, auto-instrumented FastAPI/asyncpg/redis/httpx), OTel Collector, Tempo, Prometheus, Grafana (provisioned dashboards) |
-| **Edge & infra** | Caddy (Let's Encrypt TLS) → nginx edge, Docker multi-stage builds, GitHub Actions → GHCR → SSH auto-deploy to an Azure VM |
+| **Storage** | Azure Blob, with the Azurite emulator locally, behind a storage port |
+| **ML / AI** | QLoRA fine-tuned Qwen2.5-3B-Instruct served by vLLM — serverless on Modal (scale-to-zero) in the deployed environment, or any OpenAI-compatible endpoint via `VLLM_URL`; Docling + Tesseract OCR for document parsing |
+| **Observability** | OpenTelemetry, OTel Collector, Tempo, Prometheus, Loki, Grafana |
+| **Edge & infra** | Caddy (Let's Encrypt TLS) → nginx edge, Docker multi-stage builds, GitHub Actions → GHCR → SSH auto-deploy |
 
-## Local development
+---
+
+## Development
+
+### Scaling the stateless tiers
+
+`backend` and `worker` publish no host ports, so both can be replicated freely:
 
 ```bash
-# Copy env template and fill JWT / Google OAuth / Resend / VLLM_URL
-cp .env.example .env
-
-# Start everything with hot-reload. Single entry: http://localhost (nginx edge).
-docker compose --profile dev up
-
-# Scale the stateless tiers
 docker compose --profile dev up --scale backend=3 --scale worker=4
-
-# No GPU? Run the analysis pipeline on the deterministic mock model:
-#   LLM_PROVIDER=mock (optionally MOCK_LLM_DELAY_MS=500 to simulate latency)
-
-# Optional: add the observability stack (Grafana :3001, Prometheus :9090, Tempo)
-# — four independent containers joining the same network; base stack runs
-# unchanged without it. Telemetry is off unless OTEL_EXPORTER_OTLP_ENDPOINT is set.
-docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile dev up
 ```
 
-**Live-load demo (Grafana → "Live Demo" dashboard, :3001).** For a split-screen "flood
-the forum" demo, run the observability stack with the analysis LLM mocked and the backend
-scaled so the per-replica panels show load spreading:
+### Observability
+
+The observability stack is **included automatically** — `docker-compose.yml` pulls in `docker-compose.observability.yml`, so `docker compose --profile dev up` already starts the OTel Collector, Tempo, Prometheus, Loki, Promtail, and Grafana. Telemetry is on by default under Compose.
+
+Grafana is served **behind the edge at <http://localhost/grafana>** (it deliberately publishes no host port, because a direct port would 404 under the subpath). Prometheus is on `:9090` and Tempo on `:3200`.
+
+For a split-screen load demo, mock the model and scale the backend so the per-replica panels visibly diverge:
 
 ```bash
 LLM_PROVIDER=mock MOCK_LLM_DELAY_MS=250 \
-  docker compose -f docker-compose.yml -f docker-compose.observability.yml \
-  --profile dev up --scale backend=3
+  docker compose --profile dev up --scale backend=3
 ```
 
-Mock keeps forum moderation off the external vLLM while still exercising the shared
-model-call semaphore, so every panel moves under load *without* stressing the model.
-The dashboard auto-refreshes every 5s: HTTP RED metrics per replica, forum writes/sec by
-action (post/comment/DM/reaction), semaphore saturation, and rate-limit rejections.
+The mock keeps forum moderation off the external model while still exercising the shared model-call semaphore, so every panel moves under load without stressing a GPU.
 
-DB schema + seed (`db/schema.sql`, `db/seed.sql`) auto-apply on first Postgres start. The canonical schema is `db/schema.sql`; incremental changes live in `db/migrations/`.
-
-### Tests & CI
+### Tests
 
 ```bash
-# Backend (from backend/): lint + tests
-ruff check . && python -m pytest tests/ -v
+# Backend (from backend/)
+pip install -r requirements-dev.txt
+pip install ruff==0.16.4          # ruff is pinned in CI but not in requirements-dev.txt
+ruff check .
+python -m pytest tests/ -v \
+  --ignore=tests/test_vllm_deployment.py \
+  --ignore=tests/test_vllm_integration.py   # these two need a live GPU endpoint
 
-# Frontend (from frontend/): lint + types + tests
-npm run lint && npx tsc --noEmit && npm test
-
-# Queue stress harness (≥50 docs, fairness + scalability assertions)
-# see backend/loadtests/locustfile_queue_stress.py
+# Frontend (from frontend/)
+npm ci
+npm run lint
+npx tsc --noEmit                  # typecheck (no npm script — this is the path CI uses)
+npm test                          # jest + Testing Library + jest-axe
 ```
 
-CI runs all of the above on **every push and pull request** (`.github/workflows/ci.yml`), plus two required gates: the **queue stress test** (the harness above against a real compose stack with the mock model) and a **gitleaks secret scan** over the full git history. On green pushes to `main`, `.github/workflows/deploy.yml` builds images to GHCR (tagged `latest` + short-SHA) and **auto-deploys to the course VM** over SSH (`docker compose pull && up -d`; the VM never builds), then health-checks the public HTTPS endpoint. `main` only moves via reviewed PRs (enforced by a `pre-push` hook — enable once per clone: `git config core.hooksPath .githooks`).
+CI runs on **every push and pull request**: backend lint and tests, `pip-audit`, frontend lint and `npm audit`, frontend typecheck, a repo-structure check, a **queue stress test** against a real Compose stack with the mock model, and a **`gitleaks`** scan over the full git history. On green pushes to `main`, images are built to GHCR and auto-deployed over SSH, then the public endpoint is health-checked.
+
+`main` only moves via reviewed pull requests, enforced locally by a `pre-push` hook — enable it once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
 
 ### Production images
 
@@ -161,28 +229,45 @@ CI runs all of the above on **every push and pull request** (`.github/workflows/
 BUILD_TARGET=runtime docker compose build
 ```
 
-| Image | Dev | Prod (`runtime`) |
-|-------|-----|------------------|
-| backend | ~9.6 GB | **~2 GB** |
-| frontend | ~1.7 GB | **~250 MB** |
+`BUILD_TARGET` selects the Dockerfile stage for both services. The default (`development`) ships hot-reload and full dependencies; `runtime` produces the optimized, slim production images.
 
-The backend installs **CPU-only PyTorch** on purpose: inference is remote over HTTP, so the CUDA torch wheel (pulled transitively by Docling, ~3.5 GB of `nvidia`/`triton`) would never be executed here. Do not "upgrade" it.
+The backend installs **CPU-only PyTorch** on purpose. Inference runs remotely over HTTP (`VLLM_URL`), so the CUDA build of torch — pulled transitively by Docling — would add ~3.5 GB of `nvidia`/`triton` libraries that are never executed in this container. Do not "upgrade" to the default torch wheel.
 
-## Timeline
+---
 
-| Date | Milestone |
-|------|-----------|
-| **Apr 15, 2026** | Second results presentation |
-| **Jul 8, 2026** | Final presentation (Part B) |
-| **Aug 6, 2026** | All documents & fixes submitted |
+## Live Deployment
+
+| | URL |
+|---|---|
+| **App** | https://sweng-group-07.eastus.cloudapp.azure.com |
+| **API docs** | https://sweng-group-07.eastus.cloudapp.azure.com/docs |
+| **Health** | https://sweng-group-07.eastus.cloudapp.azure.com/health |
+
+Deployment is fully automated: a green push to `main` builds images to GHCR and deploys them over SSH (`docker compose pull && up -d` — the host never builds), with Caddy issuing Let's Encrypt certificates in front of the nginx edge and an external uptime monitor watching `/health`.
+
+The GPU inference service runs **scale-to-zero** on Modal, so the first analysis after an idle period takes ~2–3 minutes while the model loads. Subsequent requests return in seconds.
+
+---
+
+## Project Poster
+
+<div align="center">
+
+_📄 **[View the full poster (PDF)](docs/Inclusify-Poster.pdf)**_
+
+</div>
+
+---
 
 ## Team
 
 **Shahaf Wieder · Barak Sharon · Maxim Budnev**
-Technion — Israel Institute of Technology · SE4ML, Spring 2026
+Technion — Israel Institute of Technology
+
+---
 
 ## Acknowledgments
 
-- [Achva LGBT Organization](https://achva-lgbt.org.il/) — partner organization and domain expertise
-- The original **Inclusify** B.Sc. team — the baseline product this work builds on
-- [Qwen](https://huggingface.co/Qwen) — base model · [Docling](https://github.com/DS4SD/docling) — document parsing
+- [Achva LGBT Organization](https://www.achvalgbt.org.il) — partner organization and domain expertise
+- [Qwen](https://huggingface.co/Qwen) — base model
+- [Docling](https://github.com/DS4SD/docling) — document parsing
