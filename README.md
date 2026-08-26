@@ -177,6 +177,27 @@ Full right-to-left layout with a bilingual interface.
 ### Admin Dashboard
 ![Admin Dashboard](docs/screenshots/admin.png)
 
+### My Analyses — per-document status, score and findings
+Every uploaded document with its inclusivity score and severity breakdown. Multi-document uploads become independently tracked jobs that appear here as they finish.
+![My Analyses](docs/screenshots/dashboard.png)
+
+### Community Forum
+Threads with reactions and comment counts. Every write is screened before it publishes.
+![Community forum](docs/screenshots/forum.png)
+
+### Thread Detail
+![Forum thread with comments](docs/screenshots/forum-post.png)
+
+### Direct Messages
+Real-time DMs over a per-user WebSocket channel, with unread state.
+![Direct messages](docs/screenshots/forum-messages.png)
+
+### Observability — Grafana
+Live request rate and latency. Provisioned dashboards also cover queue fairness per client, per-replica HTTP, moderation cost, and logs.
+![Grafana traffic dashboard](docs/screenshots/grafana-traffic.png)
+
+<sub>Screenshots are captured from a running local stack by [`scripts/capture-screenshots.mjs`](scripts/capture-screenshots.mjs) so they can be regenerated rather than hand-collected. The forum and analysis content is seeded demo data.</sub>
+
 ---
 
 ## Architecture
