@@ -167,6 +167,8 @@ Switch model provider: set `LLM_PROVIDER=mock` (deterministic, no GPU) or `vllm`
 | TLS not valid | `docker compose -f docker-compose.vm.yml logs caddy` — look for ACME errors; ensure ports 80/443 open (NSG) and `FQDN` set in `.env`. |
 | Uptime monitor red | UptimeRobot keyword monitor on `/health` (keyword `healthy`). Confirm the site is actually up; check backend. |
 | CI status | `gh run list --workflow "Build & Deploy" --branch main --limit 5`; `gh run view <ID> --log-failed` |
+| Deploy fails with `no space left on device` | The 29 GB root disk filled with superseded deploy images (~2.3 GB per backend build; only *untagged* images are dangling, so Docker's GC never reclaimed the replaced tags). `docker image prune -af` keeps only what the running stack references. The deploy job now does this automatically after the health check, so this should not recur. Check with `df -h /` and `docker system df`. |
+| Tempted to move `/var/lib/docker` to the 147 GB `/mnt` | **Don't.** `/mnt` is the Azure *ephemeral* temp disk — wiped on deallocate/resize. The Postgres named volume lives under the Docker root, so relocating it there loses the database on the next VM stop. |
 
 ---
 

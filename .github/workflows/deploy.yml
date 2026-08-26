@@ -122,3 +122,27 @@ jobs:
           # wait out the cert-provisioning window.
           curl --fail --retry 20 --retry-delay 5 --retry-all-errors \
             "https://${{ vars.SSH_HOST }}/health"
+
+      - name: Reclaim disk — drop superseded images
+        run: |
+          # Every deploy pulls a new SHA-tagged image, and the tag it replaces
+          # stays pinned to the old one. Docker's own GC only collects
+          # *untagged* images, so nothing ever removed them: at ~2.3 GB per
+          # backend build the 29 GB VM disk filled up after about a dozen
+          # merges and the deploy died with "no space left on device"
+          # (run 33010690739 — 61 images, 26.7 GB, 13 of them in use).
+          #
+          # Deliberately placed AFTER the health check, and left at the job's
+          # default if:success(): a failed deploy keeps its predecessor image
+          # on disk, so the OPERATIONS.md rollback (compose up --pull never
+          # <previous tag>) still works without a network round-trip. Once the
+          # new release is confirmed serving, the old one is only needed from
+          # GHCR, which retains every tag.
+          #
+          # `-a` removes every image no container references — i.e. keeps
+          # exactly the running stack. It cannot touch a running container.
+          ssh deploy@'${{ vars.SSH_HOST }}' '
+            docker image prune -af
+            echo "--- disk after prune ---"
+            df -h / | tail -1
+          '
