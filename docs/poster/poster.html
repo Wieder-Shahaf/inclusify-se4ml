@@ -1936,7 +1936,20 @@
             <span class="adapter-name">qwen_r8_d0.2_achva_v2 · active v2.0.0</span>
             <span class="status">deployed / active</span>
           </div>
-          <div class="adapter-meta">achva_v2_curated_14k · frozen expert set (78 strict) · promoted 2026-06 · baked into the Modal image</div>
+          <!-- PROVENANCE — do not "correct" these figures against this repo's
+               ml/adapters/ tree. That tree is a deliberate pre-promotion
+               snapshot: ml/RETRAIN_PLAN.md:235 says "do not edit
+               ml/adapters/active.json", and ml/retrain_run/RUN_LOG.md:11
+               records "Nothing was deployed". So this fork's active.json still
+               names qwen_r8_d0.2 and achva_v2/version.json still carries a
+               CANDIDATE status line.
+               Upstream promoted achva_v2 afterwards: its active.json names it
+               v2.0.0 (2026-06) and infra/modal/vllm_app.py sets
+               ADAPTER_LOCAL_DIR to it — that is the adapter baked into the
+               Modal image this fork's VLLM_URL points at. Hence achva_v2's
+               metrics are the live figures. Upstream's own VERSIONING.md table
+               is stale too; the image build is the authority. -->
+          <div class="adapter-meta">achva_v2_curated_14k · frozen expert set (78 strict) · promoted upstream 2026-06 · the adapter baked into the Modal image this deployment calls (<code>ADAPTER_LOCAL_DIR</code>)</div>
           <div class="adapter-score"><strong>83.3%</strong><span>expert accuracy</span></div>
           <div class="metric-grid active-metrics">
             <div><strong>0.706</strong>macro-F1</div>
