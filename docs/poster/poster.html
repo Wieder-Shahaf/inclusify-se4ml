@@ -1,0 +1,2114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inclusify - SE4ML Conference Poster</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&amp;family=Raleway:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      --purple: #7b61ff;
+      --pink: #ff53a1;
+      --blue: #3fa9f5;
+      --green: #28d17c;
+      --orange: #ff8c42;
+      --yellow: #ffd166;
+      --ink-50: #f7f7fb;
+      --ink-100: #eeeff7;
+      --ink-200: #d9dbeb;
+      --ink-300: #b8bcd6;
+      --ink-400: #8b90b6;
+      --ink-500: #676c97;
+      --ink-600: #4f5377;
+      --ink-700: #3e415e;
+      --ink-800: #2b2d41;
+      --ink-900: #1b1c29;
+      --ink-950: #111119;
+      --paper: #faf9fe;
+      --paper-2: #f7f5fd;
+      --pink-fill: #fff0f7;
+      --pink-line: #ff9ac8;
+      --purple-fill: #f3f0ff;
+      --purple-line: #b5a7ff;
+      --blue-fill: #eef4ff;
+      --blue-line: #89baf1;
+      --green-fill: #edfbf3;
+      --green-line: #83dda9;
+      --orange-fill: #fff2e9;
+      --orange-line: #ffad76;
+      --panel-radius: 8mm;
+    }
+
+    @page {
+      size: 700mm 1000mm;
+      margin: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 700mm;
+      height: 1000mm;
+      min-width: 700mm;
+      min-height: 1000mm;
+      max-width: 700mm;
+      max-height: 1000mm;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: var(--paper);
+    }
+
+    body {
+      color: var(--ink-900);
+      font-family: "Raleway", Arial, sans-serif;
+      font-size: 5mm;
+      font-weight: 500;
+      line-height: 1.3;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      text-rendering: geometricPrecision;
+    }
+
+    .poster {
+      position: relative;
+      isolation: isolate;
+      width: 700mm;
+      height: 1000mm;
+      padding: 8mm;
+      overflow: hidden;
+      background:
+        radial-gradient(340mm 220mm at 100% 0%, rgba(123, 97, 255, .10), transparent 66%),
+        radial-gradient(300mm 250mm at 0% 40%, rgba(255, 83, 161, .075), transparent 68%),
+        linear-gradient(145deg, #fbfaff 0%, #f8f7fd 54%, #fffafd 100%);
+    }
+
+    .poster::before,
+    .poster::after {
+      position: absolute;
+      z-index: -1;
+      content: "";
+      border-radius: 999mm;
+      opacity: .42;
+      filter: blur(.1mm);
+    }
+
+    .poster::before {
+      top: 9mm;
+      right: 20mm;
+      width: 42mm;
+      height: 4mm;
+      background: linear-gradient(90deg, var(--pink), var(--purple), var(--blue));
+    }
+
+    .poster::after {
+      bottom: 9mm;
+      left: 20mm;
+      width: 36mm;
+      height: 4mm;
+      background: linear-gradient(90deg, var(--green), var(--yellow), var(--orange));
+    }
+
+    h1,
+    h2,
+    h3,
+    p,
+    figure {
+      margin: 0;
+    }
+
+    ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    strong {
+      font-weight: 800;
+      color: var(--ink-950);
+    }
+
+    .hero {
+      position: relative;
+      display: grid;
+      grid-template-columns: 88mm minmax(0, 1fr) 88mm;
+      align-items: center;
+      width: 100%;
+      height: 84mm;
+      padding: 5mm 7mm;
+      overflow: hidden;
+      border: .6mm solid #ddd4fa;
+      border-radius: 10mm;
+      background: rgba(255, 255, 255, .82);
+      box-shadow: 0 3mm 8mm rgba(79, 83, 119, .07);
+    }
+
+    .hero::before {
+      position: absolute;
+      inset: 0;
+      content: "";
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, rgba(255, 83, 161, .09), transparent 24%, transparent 76%, rgba(123, 97, 255, .09)),
+        linear-gradient(90deg, var(--pink) 0 20%, var(--orange) 20% 38%, var(--yellow) 38% 52%, var(--green) 52% 68%, var(--blue) 68% 83%, var(--purple) 83% 100%) bottom / 100% 3mm no-repeat;
+    }
+
+    .hero-center {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5mm;
+    }
+
+    .brand-mark {
+      width: 42mm;
+      height: 42mm;
+      object-fit: contain;
+      filter: drop-shadow(0 1.4mm 1.8mm rgba(43, 45, 65, .11));
+    }
+
+    h1 {
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 24mm;
+      font-weight: 700;
+      line-height: .92;
+      letter-spacing: .7mm;
+      color: var(--ink-950);
+    }
+
+    .subtitle {
+      margin-top: 3mm;
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 8.1mm;
+      font-weight: 500;
+      line-height: 1.12;
+      letter-spacing: .12mm;
+      color: var(--ink-700);
+    }
+
+    .authors {
+      margin-top: 5mm;
+      font-size: 4.8mm;
+      font-weight: 700;
+      color: var(--ink-800);
+    }
+
+    .affiliation {
+      color: var(--ink-600);
+      font-weight: 600;
+    }
+
+    .qr-block {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.8mm;
+    }
+
+    .qr-block img {
+      display: block;
+      width: 60mm;
+      height: 60mm;
+      padding: 2mm;
+      border: .55mm solid var(--purple-line);
+      border-radius: 5mm;
+      background: #fff;
+      box-shadow: 0 2mm 5mm rgba(79, 83, 119, .10);
+    }
+
+    .qr-block.live img {
+      border-color: var(--pink-line);
+    }
+
+    .qr-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 1.8mm;
+      padding: 1.8mm 4.3mm;
+      border-radius: 999mm;
+      background: #ede9ff;
+      color: #6548d7;
+      font-size: 4mm;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .qr-block.live .qr-label {
+      background: #ffe5f1;
+      color: #b82f70;
+    }
+
+    .qr-label::before {
+      width: 2.6mm;
+      height: 2.6mm;
+      content: "";
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .content-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      /* Rows 2-3 held ~25% void at 230mm, so they are trimmed to 190mm and the
+         reclaimed height goes to a full-width analysis-pipeline row (74mm),
+         which the poster was missing entirely. Row 1 stays 362mm: the
+         architecture diagram is width-constrained, so extra height there
+         becomes whitespace rather than a bigger diagram.
+         362+190+190+74+56 = 872mm (+4 row gaps = 896mm). */
+      grid-template-rows: 362mm 190mm 190mm 74mm 56mm;
+      align-content: start;
+      column-gap: 10mm;
+      row-gap: 6mm;
+      width: 100%;
+      height: 896mm;
+      margin-top: 4mm;
+    }
+
+    .panel {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      padding: 9mm;
+      border: .55mm solid var(--panel-line, #d8cff6);
+      border-radius: var(--panel-radius);
+      background: var(--panel-fill, rgba(255, 255, 255, .86));
+      box-shadow: 0 2.5mm 6mm rgba(79, 83, 119, .075);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .panel::after {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 28mm;
+      height: 3mm;
+      content: "";
+      border-radius: 0 0 0 3mm;
+      background: var(--accent, var(--purple));
+      opacity: .9;
+    }
+
+    .panel-pink {
+      --panel-fill: rgba(255, 246, 250, .92);
+      --panel-line: var(--pink-line);
+      --accent: var(--pink);
+    }
+
+    .panel-purple {
+      --panel-fill: rgba(247, 245, 255, .94);
+      --panel-line: var(--purple-line);
+      --accent: var(--purple);
+    }
+
+    .panel-blue {
+      --panel-fill: rgba(245, 250, 255, .94);
+      --panel-line: var(--blue-line);
+      --accent: var(--blue);
+    }
+
+    .panel-green {
+      --panel-fill: rgba(244, 253, 248, .94);
+      --panel-line: var(--green-line);
+      --accent: var(--green);
+    }
+
+    .panel-orange {
+      --panel-fill: rgba(255, 249, 245, .95);
+      --panel-line: var(--orange-line);
+      --accent: var(--orange);
+    }
+
+    .section-title {
+      display: inline-flex;
+      align-items: center;
+      min-height: 13mm;
+      max-width: calc(100% - 12mm);
+      margin-bottom: 5mm;
+      padding: 2.3mm 5.3mm 2.5mm;
+      border: .5mm solid #ffafd1;
+      border-radius: 999mm;
+      background: #ffe5f1;
+      color: var(--ink-950);
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 7.2mm;
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: .08mm;
+    }
+
+    .section-title.compact {
+      font-size: 6.65mm;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 2mm;
+      margin-bottom: 1.4mm;
+      color: var(--accent, var(--purple));
+      font-size: 3.55mm;
+      font-weight: 800;
+      letter-spacing: .34mm;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      width: 3mm;
+      height: 3mm;
+      content: "";
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .body-copy {
+      color: var(--ink-700);
+    }
+
+    .body-copy + .body-copy {
+      margin-top: 3.2mm;
+    }
+
+    .micro {
+      font-size: 3.45mm;
+      line-height: 1.28;
+      color: var(--ink-600);
+    }
+
+    .purpose {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .purpose .body-copy {
+      font-size: 4.35mm;
+      line-height: 1.28;
+    }
+
+    .audience {
+      margin-top: 4mm;
+      padding: 3.6mm 4.4mm;
+      border: .45mm solid #ead7e1;
+      border-radius: 4mm;
+      background: rgba(255, 255, 255, .78);
+      color: var(--ink-700);
+      font-size: 3.55mm;
+      line-height: 1.35;
+    }
+
+    .partner {
+      display: inline-flex;
+      align-items: center;
+      gap: 2mm;
+      margin-top: 3mm;
+      padding: 1.8mm 3.5mm;
+      border-radius: 999mm;
+      background: var(--green-fill);
+      color: #14784a;
+      font-size: 3.45mm;
+      font-weight: 800;
+    }
+
+    .partner::before {
+      width: 3mm;
+      height: 3mm;
+      content: "";
+      border-radius: 50%;
+      background: var(--green);
+    }
+
+    .product-collage {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 103mm 52mm;
+      gap: 3mm;
+      margin-top: 4.2mm;
+    }
+
+    .finding-taxonomy {
+      margin-top: 4mm;
+      padding: 3.4mm 3.8mm;
+      border: .42mm solid #ead7e1;
+      border-radius: 4mm;
+      background: rgba(255, 255, 255, .76);
+    }
+
+    .finding-taxonomy figcaption {
+      margin-bottom: 2.4mm;
+      color: var(--ink-900);
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 4mm;
+      font-weight: 600;
+    }
+
+    .taxonomy-label {
+      margin-bottom: 1.4mm;
+      color: var(--ink-600);
+      font-size: 2.75mm;
+      font-weight: 800;
+      letter-spacing: .16mm;
+      text-transform: uppercase;
+    }
+
+    .finding-categories {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1.2mm;
+    }
+
+    .finding-chip,
+    .severity-chip {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999mm;
+      color: var(--ink-800);
+      font-weight: 800;
+      line-height: 1;
+      text-align: center;
+    }
+
+    .finding-chip {
+      min-height: 8.6mm;
+      padding: 1.5mm 1.2mm;
+      border: .38mm solid var(--category-line);
+      background: var(--category-fill);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 2.55mm;
+      overflow-wrap: anywhere;
+    }
+
+    .finding-chip:nth-child(1) {
+      --category-fill: #fff4d6;
+      --category-line: #e6bd53;
+    }
+
+    .finding-chip:nth-child(2) {
+      --category-fill: #eee9ff;
+      --category-line: #a895f1;
+    }
+
+    .finding-chip:nth-child(3) {
+      --category-fill: #ffe8f3;
+      --category-line: #e68bb7;
+    }
+
+    .finding-chip:nth-child(4) {
+      --category-fill: #e6f4ff;
+      --category-line: #79b6df;
+    }
+
+    .taxonomy-mapping {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 2mm;
+      margin: 2.4mm 0 1.8mm;
+      color: var(--ink-600);
+      font-size: 2.7mm;
+      font-weight: 800;
+      text-align: center;
+    }
+
+    .taxonomy-mapping::before,
+    .taxonomy-mapping::after {
+      height: .32mm;
+      content: "";
+      background: var(--ink-200);
+    }
+
+    .severity-row {
+      display: grid;
+      grid-template-columns: 26mm repeat(3, minmax(0, 1fr));
+      align-items: center;
+      gap: 1.2mm;
+    }
+
+    .severity-row .taxonomy-label {
+      margin: 0;
+    }
+
+    .severity-chip {
+      min-height: 7.5mm;
+      border: .36mm solid #bcaee7;
+      font-size: 2.9mm;
+    }
+
+    .severity-chip:nth-of-type(1) {
+      background: #f4f1fb;
+    }
+
+    .severity-chip:nth-of-type(2) {
+      background: #e9e2f8;
+    }
+
+    .severity-chip:nth-of-type(3) {
+      background: #d9cdf3;
+    }
+
+    .shot {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      border: .45mm solid var(--ink-200);
+      border-radius: 4mm;
+      background: #fff;
+      box-shadow: 0 1.5mm 3mm rgba(43, 45, 65, .08);
+    }
+
+    .shot img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .shot.main {
+      grid-column: 1 / -1;
+    }
+
+    .shot.main img {
+      object-position: center top;
+    }
+
+    .shot.he img {
+      object-position: center 18%;
+    }
+
+    .shot.glossary img {
+      object-position: center 22%;
+    }
+
+    .shot-label {
+      position: absolute;
+      left: 2.3mm;
+      bottom: 2.3mm;
+      padding: 1.2mm 2.5mm;
+      border-radius: 999mm;
+      background: rgba(27, 28, 41, .86);
+      color: #fff;
+      font-size: 2.9mm;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .architecture {
+      grid-column: 2 / 4;
+      grid-row: 1;
+      padding: 7mm;
+      background: rgba(250, 249, 254, .93);
+    }
+
+    .architecture::after {
+      display: none;
+    }
+
+    .architecture figure {
+      display: grid;
+      grid-template-rows: 325mm 1fr;
+      gap: 3.5mm;
+      width: 100%;
+      height: 100%;
+    }
+
+    .architecture img {
+      display: block;
+      width: 100%;
+      height: 325mm;
+      object-fit: contain;
+      border-radius: 5.5mm;
+      background: var(--paper);
+    }
+
+    .architecture figcaption {
+      align-self: center;
+      padding: 0 4mm;
+      color: var(--ink-600);
+      font-size: 4.1mm;
+      font-weight: 600;
+      line-height: 1.24;
+      text-align: center;
+    }
+
+    .architecture figcaption strong {
+      color: #6848dc;
+    }
+
+    .parallel-one {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
+    .parallel-two {
+      grid-column: 2;
+      grid-row: 2;
+    }
+
+    .model {
+      grid-column: 3;
+      grid-row: 2;
+    }
+
+    .parallel-one,
+    .parallel-two,
+    .model,
+    .deployment,
+    .observability,
+    .testing {
+      padding: 7.5mm;
+    }
+
+    .queue-map {
+      display: grid;
+      grid-template-columns: 1fr 12mm 1fr 12mm 1fr;
+      align-items: center;
+      gap: 2mm;
+      margin: 5mm 0 4.5mm;
+    }
+
+    .queue-node {
+      display: flex;
+      min-height: 30mm;
+      align-items: center;
+      justify-content: center;
+      padding: 3mm;
+      border: .45mm solid var(--blue-line);
+      border-radius: 4mm;
+      background: rgba(255, 255, 255, .78);
+      color: var(--ink-800);
+      font-size: 3.35mm;
+      font-weight: 800;
+      line-height: 1.18;
+      text-align: center;
+    }
+
+    .queue-node.redis {
+      border-color: var(--orange-line);
+      background: var(--orange-fill);
+    }
+
+    .queue-node.worker {
+      border-color: var(--purple-line);
+      background: var(--purple-fill);
+    }
+
+    .arrow {
+      color: var(--purple);
+      font-size: 7mm;
+      font-weight: 800;
+      text-align: center;
+    }
+
+    .feature-list {
+      display: grid;
+      gap: 2.7mm;
+    }
+
+    .feature-list li {
+      position: relative;
+      padding-left: 6mm;
+      color: var(--ink-700);
+      font-size: 4.1mm;
+      line-height: 1.25;
+    }
+
+    .feature-list li::before {
+      position: absolute;
+      top: 1.35mm;
+      left: 0;
+      width: 3mm;
+      height: 3mm;
+      content: "";
+      border-radius: 50%;
+      background: var(--accent, var(--purple));
+      box-shadow: 0 0 0 1.1mm rgba(123, 97, 255, .10);
+    }
+
+    .fairness-schematic {
+      margin: 4.5mm 0 3.5mm;
+      padding: 3.5mm 3.8mm;
+      border: .42mm solid #cbdff2;
+      border-radius: 4mm;
+      background: rgba(255, 255, 255, .76);
+    }
+
+    .fairness-schematic figcaption {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 3mm;
+      margin-bottom: 3mm;
+      color: var(--ink-900);
+      font-size: 3.25mm;
+      font-weight: 800;
+    }
+
+    .schematic-key {
+      color: var(--ink-600);
+      font-size: 2.55mm;
+      letter-spacing: .12mm;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .fair-lanes {
+      display: grid;
+      gap: 1.8mm;
+    }
+
+    .fair-lane {
+      display: grid;
+      grid-template-columns: 31mm repeat(6, minmax(0, 1fr));
+      align-items: center;
+      gap: 1.2mm;
+      min-height: 10mm;
+    }
+
+    .lane-label {
+      color: var(--ink-700);
+      font-size: 2.75mm;
+      font-weight: 800;
+      line-height: 1.12;
+    }
+
+    .fair-job {
+      display: grid;
+      min-height: 8.5mm;
+      place-items: center;
+      border-radius: 2.2mm;
+      color: var(--ink-900);
+      font-size: 2.8mm;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .fair-job.a {
+      border: .35mm solid #7fb8df;
+      background: #dff1fc;
+    }
+
+    .fair-job.b {
+      border: .35mm solid #c19be8;
+      background: #efe3fb;
+    }
+
+    .slot-1 { grid-column: 2; }
+    .slot-2 { grid-column: 3; }
+    .slot-3 { grid-column: 4; }
+    .slot-4 { grid-column: 5; }
+    .slot-5 { grid-column: 6; }
+    .slot-6 { grid-column: 7; }
+
+    .schematic-caption {
+      margin-top: 2.6mm;
+      padding-top: 2.3mm;
+      border-top: .3mm solid var(--ink-200);
+      color: var(--ink-700);
+      font-size: 2.85mm;
+      font-weight: 700;
+      line-height: 1.22;
+    }
+
+    .compact-evidence {
+      font-size: 2.85mm;
+    }
+
+    .compact-evidence p + p {
+      margin-top: 1.5mm;
+      padding-top: 1.5mm;
+    }
+
+    .job-lifecycle {
+      margin-top: 3.5mm;
+      padding: 2.8mm 3.2mm;
+      border: .42mm solid #cbdff2;
+      border-radius: 3.8mm;
+      background: rgba(255, 255, 255, .76);
+    }
+
+    .job-lifecycle header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 3mm;
+      margin-bottom: 2mm;
+      color: #286fae;
+      font-size: 3.1mm;
+      font-weight: 850;
+      line-height: 1.2;
+    }
+
+    .job-lifecycle header span {
+      color: var(--ink-600);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 2.45mm;
+      font-weight: 750;
+    }
+
+    .lifecycle-main,
+    .lifecycle-branches {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1.7mm;
+    }
+
+    .lifecycle-branches {
+      margin-top: 1.8mm;
+    }
+
+    .lifecycle-chip {
+      display: inline-flex;
+      min-height: 7mm;
+      align-items: center;
+      justify-content: center;
+      padding: 1.2mm 2.5mm;
+      border: .36mm solid var(--blue-line);
+      border-radius: 999mm;
+      background: var(--blue-fill);
+      color: var(--ink-800);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 2.55mm;
+      font-weight: 850;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .lifecycle-chip.done {
+      border-color: var(--green-line);
+      background: var(--green-fill);
+    }
+
+    .lifecycle-chip.failed,
+    .lifecycle-chip.cancelled {
+      border-color: var(--orange-line);
+      background: var(--orange-fill);
+    }
+
+    .lifecycle-arrow,
+    .branch-label {
+      color: var(--purple);
+      font-size: 3.2mm;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .branch-label {
+      color: var(--ink-600);
+      font-size: 2.45mm;
+    }
+
+    .evidence-note {
+      margin-top: 3.5mm;
+      padding: 3mm 3.6mm;
+      border: .42mm solid color-mix(in srgb, var(--accent, var(--purple)) 38%, white);
+      border-radius: 3.8mm;
+      background: rgba(255, 255, 255, .76);
+      color: var(--ink-700);
+      font-size: 3.2mm;
+      line-height: 1.27;
+    }
+
+    .evidence-note p + p {
+      margin-top: 2mm;
+      padding-top: 2mm;
+      border-top: .3mm solid var(--ink-200);
+    }
+
+    .forum-shot {
+      position: relative;
+      width: 100%;
+      height: 74mm;
+      margin: 4.5mm 0 4mm;
+      overflow: hidden;
+      border: .45mm solid #e9d4df;
+      border-radius: 4.5mm;
+      background: #fff;
+      box-shadow: 0 1.5mm 3mm rgba(43, 45, 65, .08);
+    }
+
+    .forum-shot img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 34%;
+    }
+
+    .guardrails {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2mm;
+    }
+
+    .member-writes {
+      margin-top: 3.5mm;
+      padding: 2.8mm 3.2mm;
+      border: .42mm solid #e9d4df;
+      border-radius: 3.8mm;
+      background: rgba(255, 255, 255, .76);
+    }
+
+    .member-writes h3 {
+      margin-bottom: 1.6mm;
+      color: #b82f70;
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 3.1mm;
+      font-weight: 600;
+      line-height: 1.15;
+    }
+
+    .write-row {
+      display: flex;
+      align-items: center;
+      gap: 1.6mm;
+    }
+
+    .write-item {
+      display: inline-flex;
+      min-height: 7mm;
+      align-items: center;
+      justify-content: center;
+      padding: 1.2mm 2.3mm;
+      border: .36mm solid var(--pink-line);
+      border-radius: 999mm;
+      background: var(--pink-fill);
+      color: var(--ink-800);
+      font-size: 2.5mm;
+      font-weight: 850;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .member-writes .guardrails {
+      margin-top: 2.2mm;
+    }
+
+    .member-writes .chip {
+      min-height: 7mm;
+      padding: 1.2mm 2.3mm;
+      font-size: 2.5mm;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      min-height: 7mm;
+      padding: 1.3mm 2.8mm;
+      border: .4mm solid var(--ink-200);
+      border-radius: 999mm;
+      background: rgba(255, 255, 255, .80);
+      color: var(--ink-700);
+      font-size: 3.15mm;
+      font-weight: 800;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .model-kicker {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 12mm;
+      gap: 3mm;
+      margin-bottom: 3.5mm;
+      padding: 2.4mm 3.8mm;
+      border: .45mm solid #d8cff6;
+      border-radius: 4mm;
+      background: rgba(255, 255, 255, .75);
+      color: var(--ink-700);
+      font-size: 3.05mm;
+      font-weight: 700;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .model-kicker strong {
+      color: #6848dc;
+    }
+
+    .adapter {
+      padding: 3.4mm 3.8mm;
+      border: .48mm solid var(--ink-200);
+      border-radius: 4.5mm;
+      background: rgba(255, 255, 255, .82);
+    }
+
+    .adapter + .adapter {
+      margin-top: 3mm;
+    }
+
+    .adapter.active {
+      /* min-height, not height: the card must grow rather than spill its
+         border when the metric grid or the score row wraps. */
+      min-height: 52mm;
+      border-color: var(--green-line);
+      background: rgba(237, 251, 243, .88);
+    }
+
+    .adapter.history {
+      display: flex;
+      height: 11mm;
+      align-items: center;
+      padding: 2.2mm 3.8mm;
+      border-color: #dfd8d2;
+      background: rgba(255, 255, 255, .68);
+    }
+
+    .history-line {
+      color: var(--ink-700);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 3.05mm;
+      font-weight: 800;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .model .section-title {
+      width: auto;
+      height: 13mm;
+      min-height: 13mm;
+    }
+
+    .adapter-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3mm;
+      margin-bottom: 2.4mm;
+    }
+
+    .adapter-name {
+      overflow-wrap: anywhere;
+      color: var(--ink-950);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 3.55mm;
+      font-weight: 800;
+    }
+
+    .status {
+      flex: 0 0 auto;
+      padding: 1.3mm 2.5mm;
+      border-radius: 999mm;
+      background: #d9f7e7;
+      color: #117346;
+      font-size: 2.75mm;
+      font-weight: 900;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    .status.superseded {
+      background: #eeeaf0;
+      color: var(--ink-700);
+    }
+
+    .adapter-meta {
+      color: var(--ink-600);
+      font-size: 3mm;
+      font-weight: 700;
+    }
+
+    .adapter-score {
+      display: flex;
+      align-items: baseline;
+      gap: 2mm;
+      margin-top: 2mm;
+    }
+
+    .adapter-score strong {
+      color: #137c4b;
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 8mm;
+      line-height: 1;
+    }
+
+    /* Two-class selector so this beats the later .metric-grid rule; without it
+       the three F1 values wrap onto a second row and overflow the card. */
+    .metric-grid.active-metrics {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.8mm 3mm;
+      margin-top: 2.8mm;
+    }
+
+    .metric-grid div {
+      min-width: 0;
+      color: var(--ink-700);
+      font-size: 3.05mm;
+      line-height: 1.2;
+    }
+
+    .metric-grid strong {
+      display: block;
+      font-size: 3.55mm;
+    }
+
+    .history-summary {
+      display: flex;
+      align-items: baseline;
+      gap: 2.2mm;
+      margin-top: 1.8mm;
+      color: var(--ink-700);
+      font-size: 2.85mm;
+      font-weight: 750;
+    }
+
+    .history-summary strong {
+      color: var(--ink-800);
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 5.6mm;
+      line-height: 1;
+    }
+
+    .eval-snapshot {
+      width: 100%;
+      margin-top: 3.2mm;
+      overflow: hidden;
+      border: .42mm solid #ebc7ad;
+      border-radius: 4mm;
+      background: #fff;
+    }
+
+    .eval-snapshot figcaption {
+      display: flex;
+      height: 7mm;
+      align-items: center;
+      justify-content: center;
+      padding: 1.2mm 2.5mm;
+      color: var(--ink-600);
+      font-size: 2.7mm;
+      font-weight: 800;
+      line-height: 1;
+      text-align: center;
+    }
+
+    .transfer-note {
+      margin-top: 2.4mm;
+      padding: 2.4mm 3.8mm;
+      border: .48mm solid var(--ink-200);
+      border-radius: 4.5mm;
+      background: rgba(255, 255, 255, .82);
+    }
+
+    .transfer-title {
+      display: block;
+      margin-bottom: 2mm;
+      color: #6848dc;
+      font-size: 3.2mm;
+      font-weight: 700;
+    }
+
+    .transfer-row {
+      display: grid;
+      grid-template-columns: 34mm 1fr 12mm;
+      align-items: center;
+      gap: 2.4mm;
+      margin-bottom: 1.2mm;
+    }
+
+    .transfer-label {
+      color: var(--ink-600);
+      font-size: 2.9mm;
+      font-weight: 700;
+    }
+
+    .transfer-track {
+      height: 3.4mm;
+      border-radius: 1.7mm;
+      background: var(--ink-100);
+      overflow: hidden;
+    }
+
+    .transfer-fill {
+      display: block;
+      height: 100%;
+      border-radius: 1.7mm;
+    }
+
+    .transfer-fill.expert { background: #28d17c; }
+    .transfer-fill.gold { background: #ff8c42; }
+
+    .transfer-val {
+      color: var(--ink-900);
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 3.6mm;
+      text-align: right;
+    }
+
+    .transfer-foot {
+      display: block;
+      margin-top: 1.4mm;
+      color: var(--ink-500);
+      font-size: 2.7mm;
+      font-weight: 600;
+    }
+
+    .eval-snapshot img {
+      display: block;
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      max-height: 112mm;
+      margin: 0 auto;
+      object-fit: contain;
+    }
+
+    .deployment {
+      grid-column: 1;
+      grid-row: 3;
+    }
+
+    .observability {
+      grid-column: 2;
+      grid-row: 3;
+    }
+
+    .testing {
+      grid-column: 3;
+      grid-row: 3;
+    }
+
+    .pipeline-panel {
+      grid-column: 1 / -1;
+      grid-row: 4;
+      padding: 6mm 9mm;
+    }
+
+    .flow-steps {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 3.4mm;
+      margin-top: 3.6mm;
+    }
+
+    .flow-steps li {
+      position: relative;
+      display: grid;
+      grid-template-columns: 10mm minmax(0, 1fr);
+      grid-template-rows: auto auto;
+      align-items: center;
+      gap: 0 2.4mm;
+      min-height: 41mm;
+      align-content: center;
+      padding: 4mm 4mm;
+      border: .48mm solid var(--blue-line);
+      border-radius: 4.5mm;
+      background: rgba(255, 255, 255, .86);
+    }
+
+    /* Chevron between stages, drawn in the gap so it never overlaps a card. */
+    .flow-steps li:not(:last-child)::after {
+      position: absolute;
+      top: 50%;
+      right: -3.1mm;
+      width: 2.4mm;
+      height: 2.4mm;
+      content: "";
+      transform: translateY(-50%) rotate(45deg);
+      border-top: .62mm solid var(--purple);
+      border-right: .62mm solid var(--purple);
+    }
+
+    .flow-n {
+      grid-row: 1 / span 2;
+      display: flex;
+      width: 10mm;
+      height: 10mm;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: #ede9ff;
+      color: #6548d7;
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 4.4mm;
+    }
+
+    .flow-t {
+      color: var(--ink-950);
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 5.6mm;
+      line-height: 1.05;
+    }
+
+    .flow-s {
+      color: var(--ink-600);
+      font-size: 3.2mm;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+
+    .limitations {
+      grid-column: 1 / -1;
+      grid-row: 5;
+      padding: 7.5mm 9mm;
+    }
+
+    .limitations .section-title {
+      margin-bottom: 3.5mm;
+    }
+
+    .limitations-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 2mm;
+    }
+
+    .limitation-item {
+      position: relative;
+      min-width: 0;
+      padding: 2.5mm 3mm 2.5mm 10mm;
+      border: .4mm solid #e4d9f4;
+      border-radius: 3.5mm;
+      background: rgba(255, 255, 255, .76);
+      color: var(--ink-700);
+      font-size: 3.45mm;
+      line-height: 1.25;
+    }
+
+    .limitation-item::before {
+      position: absolute;
+      top: 2.5mm;
+      left: 3mm;
+      display: grid;
+      width: 4.8mm;
+      height: 4.8mm;
+      place-items: center;
+      content: attr(data-index);
+      border-radius: 50%;
+      background: #ffe5f1;
+      color: #b82f70;
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 2.7mm;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      align-items: stretch;
+      gap: 2mm;
+      margin: 4.5mm 0 3.8mm;
+    }
+
+    .pipeline-step {
+      position: relative;
+      display: flex;
+      min-height: 24mm;
+      align-items: center;
+      justify-content: center;
+      padding: 3mm 2mm;
+      border: .4mm solid var(--purple-line);
+      border-radius: 3.5mm;
+      background: rgba(255, 255, 255, .78);
+      color: var(--ink-800);
+      font-size: 3mm;
+      font-weight: 800;
+      line-height: 1.15;
+      text-align: center;
+    }
+
+    .pipeline-step:not(:last-child)::after {
+      position: absolute;
+      z-index: 2;
+      top: 50%;
+      right: -3.2mm;
+      content: "›";
+      transform: translateY(-52%);
+      color: var(--purple);
+      font-size: 6mm;
+      font-weight: 900;
+    }
+
+    .workflow-row {
+      display: flex;
+      gap: 2.4mm;
+      margin-bottom: 4mm;
+    }
+
+    .workflow-row .chip {
+      border-color: var(--purple-line);
+      background: var(--purple-fill);
+      color: #6146cc;
+    }
+
+    .admin-shot {
+      position: relative;
+      width: 100%;
+      height: 54mm;
+      overflow: hidden;
+      border: .45mm solid var(--ink-200);
+      border-radius: 4mm;
+      background: #fff;
+    }
+
+    .admin-shot img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 27%;
+    }
+
+    .admin-shot .shot-label {
+      background: rgba(104, 72, 220, .9);
+    }
+
+    .stack-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 2mm;
+      margin: 4.5mm 0;
+    }
+
+    .stack-node {
+      display: flex;
+      min-height: 20mm;
+      align-items: center;
+      justify-content: center;
+      padding: 2mm;
+      border: .4mm solid var(--blue-line);
+      border-radius: 3.5mm;
+      background: rgba(255, 255, 255, .78);
+      color: #286fae;
+      font-size: 3mm;
+      font-weight: 850;
+      line-height: 1.1;
+      text-align: center;
+    }
+
+    .trace {
+      margin-top: 4mm;
+      padding: 4mm;
+      border: .45mm solid #d8cff6;
+      border-radius: 4mm;
+      background: rgba(245, 242, 255, .88);
+    }
+
+    .trace-title {
+      margin-bottom: 4mm;
+      color: #6848dc;
+      font-size: 3.35mm;
+      font-weight: 850;
+    }
+
+    .trace-line {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2mm;
+    }
+
+    .trace-line::before {
+      position: absolute;
+      top: 50%;
+      right: 3mm;
+      left: 3mm;
+      height: .7mm;
+      content: "";
+      transform: translateY(-50%);
+      background: linear-gradient(90deg, var(--pink), var(--purple), var(--blue), var(--green), var(--orange));
+    }
+
+    .trace-dot {
+      position: relative;
+      z-index: 1;
+      width: 5mm;
+      height: 5mm;
+      border: 1mm solid #f6f3ff;
+      border-radius: 50%;
+      background: var(--dot, var(--purple));
+    }
+
+    .trace-labels {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 2mm;
+      color: var(--ink-600);
+      font-size: 2.55mm;
+      font-weight: 800;
+    }
+
+    .observability .body-copy {
+      font-size: 3.65mm;
+      line-height: 1.27;
+    }
+
+    .observability .stack-row {
+      margin: 3.4mm 0;
+    }
+
+    .observability .stack-node {
+      min-height: 17mm;
+    }
+
+    .observability .trace {
+      margin-top: 3mm;
+      padding: 3mm;
+    }
+
+    .observability .trace-title {
+      margin-bottom: 2.5mm;
+      font-size: 3.05mm;
+    }
+
+    .dashboard-heading {
+      margin: 3.5mm 0 2.2mm;
+      color: #286fae;
+      font-size: 3.2mm;
+      font-weight: 850;
+    }
+
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 2.2mm;
+    }
+
+    .dashboard-card {
+      min-width: 0;
+      padding: 2.3mm 2.6mm;
+      border: .38mm solid #cddff3;
+      border-radius: 3.2mm;
+      background: rgba(255, 255, 255, .74);
+    }
+
+    .dashboard-card h3 {
+      margin-bottom: 1.2mm;
+      color: var(--ink-900);
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 3.15mm;
+      font-weight: 600;
+      line-height: 1.12;
+    }
+
+    .dashboard-card p {
+      color: var(--ink-600);
+      font-size: 2.55mm;
+      font-weight: 650;
+      line-height: 1.24;
+    }
+
+    .test-composition {
+      margin-bottom: 4mm;
+      padding: 3.4mm;
+      border: .42mm solid #ccebd9;
+      border-radius: 3.8mm;
+      background: rgba(255, 255, 255, .75);
+    }
+
+    .test-composition figcaption {
+      display: flex;
+      align-items: baseline;
+      gap: 2.4mm;
+      margin-bottom: 2.7mm;
+      color: var(--ink-600);
+      font-size: 3mm;
+      font-weight: 800;
+    }
+
+    .test-composition figcaption strong {
+      color: #137c4b;
+      font-family: "Oswald", "Arial Narrow", sans-serif;
+      font-size: 8.5mm;
+      line-height: 1;
+    }
+
+    .composition-bar {
+      display: flex;
+      gap: 1mm;
+      width: 100%;
+      min-height: 15mm;
+    }
+
+    .test-segment {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      justify-content: center;
+      padding: 2mm;
+      border-radius: 2.5mm;
+      color: var(--ink-900);
+      font-size: 3mm;
+      font-weight: 900;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .test-segment.backend {
+      flex: 238 1 0;
+      background: #ccefdc;
+    }
+
+    .test-segment.frontend {
+      flex: 46 1 0;
+      background: #dcecff;
+    }
+
+    .jobs {
+      margin-bottom: 3.6mm;
+      padding: 3.5mm;
+      border: .42mm solid #ccebd9;
+      border-radius: 3.8mm;
+      background: rgba(255, 255, 255, .75);
+    }
+
+    .jobs strong,
+    .harnesses strong {
+      display: block;
+      margin-bottom: 2mm;
+      color: var(--ink-800);
+      font-size: 3.15mm;
+    }
+
+    .job-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.7mm;
+    }
+
+    .job-list span {
+      padding: 1.1mm 2mm;
+      border-radius: 999mm;
+      background: var(--blue-fill);
+      color: var(--ink-700);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 2.4mm;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .ci-note {
+      margin-top: 2.5mm;
+      color: var(--ink-600);
+      font-size: 2.75mm;
+      line-height: 1.22;
+    }
+
+    .harnesses {
+      padding: 3.5mm;
+      border: .42mm solid #ccebd9;
+      border-radius: 3.8mm;
+      background: rgba(255, 255, 255, .75);
+    }
+
+    .harness-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.7mm;
+    }
+
+    .harness-list span {
+      display: inline-flex;
+      align-items: center;
+      min-height: 6mm;
+      padding: 1.1mm 2.2mm;
+      border: .34mm solid #e5c09e;
+      border-radius: 999mm;
+      background: var(--orange-fill);
+      color: var(--ink-700);
+      font-size: 2.55mm;
+      font-weight: 800;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    @media print {
+      html,
+      body,
+      .poster {
+        width: 700mm !important;
+        height: 1000mm !important;
+        min-width: 700mm !important;
+        min-height: 1000mm !important;
+        max-width: 700mm !important;
+        max-height: 1000mm !important;
+        overflow: hidden !important;
+      }
+
+      .poster {
+        break-after: avoid-page;
+        page-break-after: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="poster" aria-labelledby="poster-title">
+    <header class="hero">
+      <figure class="qr-block">
+        <img src="qr-repo.png" alt="QR code for the Inclusify SE4ML GitHub repository">
+        <figcaption class="qr-label">View on GitHub</figcaption>
+      </figure>
+
+      <div class="hero-center">
+        <div class="brand-row">
+          <img class="brand-mark" src="../../frontend/public/Inclusify.png" alt="Inclusify rainbow mark">
+          <h1 id="poster-title">INCLUSIFY</h1>
+        </div>
+        <p class="subtitle">LGBTQ+ Inclusive Language Analyzer for Academic Texts</p>
+        <p class="authors">
+          Shahaf Wieder · Barak Sharon · Maxim Budnev
+          <span class="affiliation">— Technion, Israel Institute of Technology</span>
+        </p>
+      </div>
+
+      <figure class="qr-block live">
+        <img src="qr-live.png" alt="QR code for the live Inclusify platform">
+        <figcaption class="qr-label">Try Inclusify live</figcaption>
+      </figure>
+    </header>
+
+    <section class="content-grid" aria-label="Inclusify project overview">
+      <article class="panel panel-pink purpose">
+        <h2 class="section-title">Purpose</h2>
+        <div class="eyebrow">The problem</div>
+        <p class="body-copy">Academic texts can unintentionally carry outdated, biased or exclusionary language about sexual orientation and gender identity. General writing tools cover grammar and style, not inclusive-language guidance.</p>
+        <div class="eyebrow" style="margin-top:3.2mm">Our solution</div>
+        <p class="body-copy">A bilingual Hebrew + English web platform that detects problematic phrases, grades severity, explains why, and suggests inclusive alternatives.</p>
+        <p class="audience"><strong>Users:</strong> students, researchers, lecturers, academic institutions, and LGBTQ+ organisations.</p>
+        <div class="partner">Partner: the Achva LGBT Organization</div>
+
+        <div class="product-collage" aria-label="Inclusify product screenshots">
+          <figure class="shot main">
+            <img src="../screenshots/analysis.png" alt="English academic document analysis with highlighted findings">
+            <figcaption class="shot-label">Prioritised analysis</figcaption>
+          </figure>
+          <figure class="shot he">
+            <img src="../screenshots/analysis-he.png" alt="Hebrew document analysis interface">
+            <figcaption class="shot-label">Hebrew + RTL</figcaption>
+          </figure>
+          <figure class="shot glossary">
+            <img src="../screenshots/glossary.png" alt="Inclusify LGBTQ+ glossary">
+            <figcaption class="shot-label">Educational glossary</figcaption>
+          </figure>
+        </div>
+
+        <figure class="finding-taxonomy" aria-label="Finding categories and stored severity grades">
+          <figcaption>Finding taxonomy</figcaption>
+          <div class="taxonomy-label">API category</div>
+          <div class="finding-categories">
+            <span class="finding-chip">outdated</span>
+            <span class="finding-chip">biased</span>
+            <span class="finding-chip">potentially_offensive</span>
+            <span class="finding-chip">factually_incorrect</span>
+          </div>
+          <div class="taxonomy-mapping">each finding stores one severity</div>
+          <div class="severity-row">
+            <span class="taxonomy-label">Severity</span>
+            <span class="severity-chip">low</span>
+            <span class="severity-chip">medium</span>
+            <span class="severity-chip">high</span>
+          </div>
+        </figure>
+      </article>
+
+      <article class="panel architecture" aria-label="System architecture">
+        <figure>
+          <img src="../architecture.png" alt="Inclusify system architecture from public edge through asynchronous workers, storage, remote vLLM and observability">
+          <figcaption><strong>One nginx public entry on port 80.</strong> Deployment-only Caddy terminates Let's Encrypt TLS. Stateless FastAPI backends ×N (Python 3.11) and Arq workers ×M share one image and, as the only services without published host ports, scale horizontally. PostgreSQL 16 and Redis 7 back the system; blob storage is accessed through a storage port, and vLLM runs remotely.</figcaption>
+        </figure>
+      </article>
+
+      <article class="panel panel-blue parallel-one">
+        <h2 class="section-title compact">Parallelization I</h2>
+        <div class="eyebrow">Multi-document priority queue</div>
+        <p class="body-copy"><strong>N uploads become N independently tracked jobs.</strong> A two-level scheduler protects responsiveness under mixed workloads.</p>
+
+        <div class="queue-map" aria-label="Queue scheduling flow">
+          <div class="queue-node">Per-user<br>job sets</div>
+          <div class="arrow">→</div>
+          <div class="queue-node redis">Redis 7<br>fair queue</div>
+          <div class="arrow">→</div>
+          <div class="queue-node worker">Arq<br>workers ×M</div>
+        </div>
+
+        <figure class="fairness-schematic" aria-label="Schematic weighted-fair queue service order for two clients">
+          <figcaption>
+            <span>Weighted-fair service</span>
+            <span class="schematic-key">Schematic · service order →</span>
+          </figcaption>
+          <div class="fair-lanes">
+            <div class="fair-lane">
+              <span class="lane-label">Client A<br>large batch</span>
+              <span class="fair-job a slot-1">A</span>
+              <span class="fair-job a slot-2">A</span>
+              <span class="fair-job a slot-4">A</span>
+              <span class="fair-job a slot-5">A</span>
+              <span class="fair-job a slot-6">A</span>
+            </div>
+            <div class="fair-lane">
+              <span class="lane-label">Client B<br>one document</span>
+              <span class="fair-job b slot-3">B job</span>
+            </div>
+          </div>
+          <p class="schematic-caption">Weighted fair queueing serves B while A's batch is still in progress, avoiding whole-batch head-of-line blocking.</p>
+        </figure>
+
+        <div class="evidence-note compact-evidence">
+          <p><strong>Measured fairness:</strong> <em>Queue Fairness</em> reports wait-time p50/p95 per client.</p>
+          <p><strong>Commit gate:</strong> <code>queue-stress</code> runs against a real Compose stack on every commit.</p>
+        </div>
+
+        <section class="job-lifecycle" aria-label="Analysis job lifecycle: queued to running to done, with failed and cancelled terminal branches from running">
+          <header>Job lifecycle <span>analysis_jobs.status</span></header>
+          <div class="lifecycle-main">
+            <span class="lifecycle-chip">queued</span>
+            <span class="lifecycle-arrow">→</span>
+            <span class="lifecycle-chip">running</span>
+            <span class="lifecycle-arrow">→</span>
+            <span class="lifecycle-chip done">done</span>
+          </div>
+          <div class="lifecycle-branches">
+            <span class="branch-label">from running ↳</span>
+            <span class="lifecycle-chip failed">failed</span>
+            <span class="lifecycle-chip cancelled">cancelled</span>
+          </div>
+        </section>
+      </article>
+
+      <article class="panel panel-pink parallel-two">
+        <h2 class="section-title compact">Parallelization II</h2>
+        <div class="eyebrow">Moderated community forum</div>
+        <p class="body-copy">Posts, comments, reactions and real-time direct messages run over per-user WebSocket channels. Every write is screened before publication by a lexicon plus a one-shot classifier.</p>
+
+        <figure class="forum-shot">
+          <img src="../screenshots/forum.png" alt="Inclusify community forum">
+          <figcaption class="shot-label">Inclusive-language community</figcaption>
+        </figure>
+
+        <section class="member-writes" aria-label="What a forum member can write and the applicable safety guardrails">
+          <h3>What a member can write</h3>
+          <div class="write-row">
+            <span class="write-item">posts</span>
+            <span class="write-item">comments</span>
+            <span class="write-item">reactions: like / dislike</span>
+            <span class="write-item">direct messages</span>
+          </div>
+          <div class="guardrails" aria-label="Forum safety guardrails">
+            <span class="chip">per-user caps</span>
+            <span class="chip">burst guard</span>
+            <span class="chip">50 MB media cap</span>
+            <span class="chip">screen before publish</span>
+          </div>
+        </section>
+
+        <div class="evidence-note"><strong>Measured moderation cost:</strong> the <em>Moderation</em> dashboard tracks blocked rate by stage and moderation semaphore wait p95, so pre-publish screening cost is observable rather than assumed.</div>
+      </article>
+
+      <article class="panel panel-orange model">
+        <h2 class="section-title compact">Model &amp; evaluation</h2>
+        <div class="model-kicker">
+          <span><strong>Qwen2.5-3B-Instruct</strong> / QLoRA r=8 alpha=16 dropout=0.2 / vLLM / Modal GPU</span>
+        </div>
+
+        <section class="adapter active" aria-label="Deployed active model adapter">
+          <div class="adapter-heading">
+            <span class="adapter-name">qwen_r8_d0.2_achva_v2 · active v2.0.0</span>
+            <span class="status">deployed / active</span>
+          </div>
+          <div class="adapter-meta">achva_v2_curated_14k · frozen expert set (78 strict) · promoted 2026-06 · baked into the Modal image</div>
+          <div class="adapter-score"><strong>83.3%</strong><span>expert accuracy</span></div>
+          <div class="metric-grid active-metrics">
+            <div><strong>0.706</strong>macro-F1</div>
+            <div><strong>0.795</strong>EN macro-F1</div>
+            <div><strong>0.559</strong>HE macro-F1</div>
+          </div>
+          <div class="adapter-score"><strong>1.000 → 0.118</strong><span>use-mention false positives vs base</span></div>
+        </section>
+
+        <section class="adapter history" aria-label="Superseded first model adapter">
+          <div class="history-line">qwen_r8_d0.2&nbsp;&nbsp;v1.0.0 - 79.11% - superseded 2026-06</div>
+        </section>
+
+        <figure class="eval-snapshot">
+          <figcaption>Frozen expert set - vs. base Qwen2.5-3B</figcaption>
+          <img src="assets/eval-charts.png" alt="Two evaluation charts comparing the deployed Achva v2 adapter with base Qwen2.5-3B: accuracy by language and performance gains">
+        </figure>
+
+        <!-- The generalisation caveat belongs beside the headline number it
+             qualifies, not only in the Limitations panel. Values from
+             ml/adapters/qwen_r8_d0.2_achva_v2/version.json. -->
+        <div class="transfer-note" aria-label="Curated versus real-prose generalisation">
+          <span class="transfer-title">Curated set → real prose · macro-F1</span>
+          <div class="transfer-row">
+            <span class="transfer-label">Frozen expert set</span>
+            <span class="transfer-track"><span class="transfer-fill expert" style="width:70.6%"></span></span>
+            <span class="transfer-val">0.706</span>
+          </div>
+          <div class="transfer-row">
+            <span class="transfer-label">Gold set (real prose)</span>
+            <span class="transfer-track"><span class="transfer-fill gold" style="width:22.1%"></span></span>
+            <span class="transfer-val">0.221</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel panel-purple deployment">
+        <h2 class="section-title compact">Deployment &amp; CI/CD</h2>
+        <p class="body-copy">The course-provided Azure VM serves <strong>https://sweng-group-07.eastus.cloudapp.azure.com</strong>. Caddy issues Let's Encrypt certificates in front of the nginx edge.</p>
+        <p class="body-copy">On a green push to <strong>main</strong>, GitHub Actions builds GHCR images tagged <strong>latest + short SHA</strong>, deploys over SSH with <strong>docker compose pull &amp;&amp; up -d</strong>, then health-checks public HTTPS. The VM never builds.</p>
+
+        <div class="pipeline" aria-label="Deployment pipeline">
+          <div class="pipeline-step">green<br>main</div>
+          <div class="pipeline-step">build<br>to GHCR</div>
+          <div class="pipeline-step">SSH pull<br>+ up -d</div>
+          <div class="pipeline-step">HTTPS<br>health check</div>
+        </div>
+        <div class="workflow-row">
+          <span class="chip">ci.yml</span>
+          <span class="chip">deploy.yml</span>
+          <span class="chip">latest + short SHA</span>
+        </div>
+        <figure class="admin-shot">
+          <img src="../screenshots/admin.png" alt="Inclusify administrative quality dashboard">
+          <figcaption class="shot-label">Operational product view</figcaption>
+        </figure>
+      </article>
+
+      <article class="panel panel-blue observability">
+        <h2 class="section-title">Observability</h2>
+        <p class="body-copy">Backend and worker export OpenTelemetry traces and metrics to an OTel Collector, then to <strong>Tempo</strong> (traces), <strong>Prometheus</strong> (metrics), <strong>Loki + Promtail</strong> (logs), and provisioned <strong>Grafana</strong> dashboards behind the edge at <strong>/grafana</strong>.</p>
+
+        <div class="stack-row" aria-label="Observability stack">
+          <div class="stack-node">OTel<br>Collector</div>
+          <div class="stack-node">Tempo<br>Prometheus</div>
+          <div class="stack-node">Loki + Promtail<br>Grafana</div>
+        </div>
+
+        <p class="body-copy"><strong>Always on:</strong> the Compose definition includes the entire stack.</p>
+
+        <div class="trace" aria-label="Connected document analysis trace">
+          <div class="trace-title">One connected trace follows the complete document path</div>
+          <div class="trace-line">
+            <span class="trace-dot" style="--dot:var(--pink)"></span>
+            <span class="trace-dot" style="--dot:var(--purple)"></span>
+            <span class="trace-dot" style="--dot:var(--orange)"></span>
+            <span class="trace-dot" style="--dot:var(--blue)"></span>
+            <span class="trace-dot" style="--dot:var(--green)"></span>
+            <span class="trace-dot" style="--dot:var(--pink)"></span>
+          </div>
+          <div class="trace-labels">
+            <span>upload</span><span>API</span><span>queue</span><span>worker</span><span>persist</span><span>push</span>
+          </div>
+        </div>
+
+        <div class="dashboard-heading">Six provisioned Grafana dashboards</div>
+        <div class="dashboard-grid" aria-label="Provisioned Grafana dashboards and panels">
+          <section class="dashboard-card">
+            <h3>Main — Traffic &amp; Activity</h3>
+            <p>Requests/sec · In-flight requests · Latency p95 · Connected users · Forum writes/sec by action · Model-call semaphore in-use vs capacity · Rate-limit rejections/sec · Most liked posts · Top contributors</p>
+          </section>
+          <section class="dashboard-card">
+            <h3>Queue Fairness</h3>
+            <p>Wait time p50/p95 by client · Max wait by client · Jobs completed by client · Urgent vs normal wait p95</p>
+          </section>
+          <section class="dashboard-card">
+            <h3>HTTP by Replica</h3>
+            <p>Request rate / Latency p95 / Error rate 5xx / Active requests, each <strong>by process</strong> — showing load spreading across replicas</p>
+          </section>
+          <section class="dashboard-card">
+            <h3>Scalability</h3>
+            <p>Throughput (jobs completed/sec) · Queue depth · Semaphore in-use vs capacity · Job processing time p95</p>
+          </section>
+          <section class="dashboard-card">
+            <h3>Moderation</h3>
+            <p>Moderation latency p50/p95 by outcome · Blocked rate by stage · Moderation semaphore wait p95 · Rejected writes (ratelimit by scope + oversize)</p>
+          </section>
+          <section class="dashboard-card">
+            <h3>Logs</h3>
+            <p>Errors / Warnings / Total lines / Services reporting / Log volume by level, filterable by service, level, <code>user_id</code>, <code>run_id</code></p>
+          </section>
+        </div>
+      </article>
+
+      <article class="panel panel-green testing">
+        <h2 class="section-title compact">Testing &amp; quality</h2>
+        <figure class="test-composition" aria-label="Composition of 284 automated tests: 238 backend and 46 frontend">
+          <figcaption><strong>284</strong><span>automated tests across the bilingual system</span></figcaption>
+          <div class="composition-bar">
+            <div class="test-segment backend">238 backend</div>
+            <div class="test-segment frontend">46 frontend</div>
+          </div>
+        </figure>
+
+        <section class="jobs">
+          <strong>7 CI jobs in ci.yml</strong>
+          <div class="job-list">
+            <span>backend-lint</span><span>backend-test</span><span>frontend-lint</span><span>frontend-typecheck</span><span>sanity</span><span>queue-stress</span><span>secret-scan</span>
+          </div>
+          <p class="ci-note"><strong>queue-stress</strong> runs a real Compose stack with the mock model; <strong>secret-scan</strong> runs gitleaks over the full git history.</p>
+        </section>
+
+        <section class="harnesses">
+          <strong>5 load harnesses</strong>
+          <div class="harness-list">
+            <span>queue stress</span>
+            <span>forum stress</span>
+            <span>analyze EN</span>
+            <span>analyze mixed</span>
+            <span>upload</span>
+          </div>
+        </section>
+      </article>
+
+      <!-- Analysis pipeline. Every step verified in backend/app/modules:
+           ingestion/service.py (Docling + HybridChunker, Tesseract fallback),
+           analysis/hybrid_detector.py (_find_references_start,
+           _repair_phrase, the CJK/cyrillic code-switch filter). -->
+      <article class="panel panel-blue pipeline-panel">
+        <h2 class="section-title compact">How a document becomes findings</h2>
+        <ol class="flow-steps" aria-label="Analysis pipeline, seven stages">
+          <li><span class="flow-n">1</span><span class="flow-t">Upload</span><span class="flow-s">PDF · DOCX · PPTX · TXT</span></li>
+          <li><span class="flow-n">2</span><span class="flow-t">Parse</span><span class="flow-s">Docling · OCR fallback</span></li>
+          <li><span class="flow-n">3</span><span class="flow-t">Trim</span><span class="flow-s">bibliography excluded</span></li>
+          <li><span class="flow-n">4</span><span class="flow-t">Split</span><span class="flow-s">sentences keep offsets</span></li>
+          <li><span class="flow-n">5</span><span class="flow-t">Analyse</span><span class="flow-s">vLLM · bounded calls</span></li>
+          <li><span class="flow-n">6</span><span class="flow-t">Anchor</span><span class="flow-s">offsets repaired · script filter</span></li>
+          <li><span class="flow-n">7</span><span class="flow-t">Findings</span><span class="flow-s">severity · why · alternative</span></li>
+        </ol>
+      </article>
+
+      <article class="panel panel-purple limitations">
+        <h2 class="section-title compact">Limitations &amp; future work</h2>
+        <div class="limitations-grid">
+          <div class="limitation-item" data-index="1"><strong>Language gap.</strong> Hebrew macro-F1 (<strong>0.559</strong>) trails English (<strong>0.795</strong>) on the frozen expert set.</div>
+          <div class="limitation-item" data-index="2"><strong>Known hard case.</strong> Use-mention false positives remain high on real prose (gold set <strong>0.607</strong>): the model can flag a term a text is <em>discussing</em> rather than <em>using</em>.</div>
+          <div class="limitation-item" data-index="3"><strong>Gold-set generalisation.</strong> Macro-F1 on the gold set is <strong>0.221</strong> versus <strong>0.706</strong> on the frozen expert set, so real-prose performance is materially below curated-set performance.</div>
+          <div class="limitation-item" data-index="4"><strong>No global model-call cap.</strong> The semaphore is per process; a hard cross-replica bound needs a Redis-backed distributed semaphore.</div>
+          <div class="limitation-item" data-index="5"><strong>Training imbalance.</strong> “Outdated” is the weakest-trained category in the deployed adapter's own notes.</div>
+        </div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

@@ -285,9 +285,13 @@ The backend installs **CPU-only PyTorch** on purpose. Inference runs remotely ov
 
 <div align="center">
 
-_📄 **[View the full poster (PDF)](docs/Inclusify-Poster.pdf)**_
+<img src="docs/poster/poster-preview.png" width="620" alt="Inclusify conference poster: purpose, system architecture, the multi-document priority queue, the moderated forum, model and evaluation, deployment and CI/CD, observability, testing, the analysis pipeline, and limitations." />
+
+_📄 **[View the full poster (PDF, B1 700×1000mm)](docs/Inclusify-Poster-SE4ML.pdf)**_
 
 </div>
+
+<sub>Authored as HTML at [`docs/poster/poster.html`](docs/poster/poster.html) — regenerate the PDF and preview with `node docs/poster/render.mjs`. The earlier B.Sc. poster is kept at `docs/Inclusify-Poster.pdf` for reference; its author list, QR codes, and infrastructure panels describe the original project, not this fork.</sub>
 
 ---
 
