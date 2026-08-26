@@ -11,14 +11,25 @@ __pycache__/
 venv/
 
 # Secrets & credentials — must hold in a FRESH CLONE, so these live here and
-# not in .git/info/exclude. Patterns, not filenames: a new key or env file
-# nobody has thought of yet is still caught by `git add -A`.
-# Copy .env.example to .env and fill it in; .env.example is the only one kept.
+# not in .git/info/exclude, which only ever protects the machine that wrote it.
+#
+# Deliberately narrow. A gitignore pattern with no slash matches a BASENAME AT
+# ANY DEPTH, so a bare `*secret*` would swallow backend/app/core/secrets.py and
+# `env.*` would swallow frontend/lib/env.ts — silently, which is worse than not
+# ignoring at all. Anything that could collide with a source filename is either
+# anchored to the repo root with a leading `/` or restricted to an extension no
+# source file uses. Secret *content* is caught separately by the gitleaks
+# Secret Scan job in CI; this list only has to cover secret *filenames*.
+
+# Env files. Dotted forms are safe unanchored — nothing is named `.env.<lang>`,
+# and frontend/.env.local must stay covered. Undotted forms are root-only.
 .env
 .env.*
 !.env.example
-env
-env.*
+/env
+/env.*
+
+# Private keys and certificate bundles
 *.pem
 *.key
 *.p12
@@ -26,11 +37,37 @@ env.*
 *.ppk
 id_rsa*
 id_ed25519*
+
+# Credential dumps and OAuth/cloud credential files, by their conventional
+# names. .txt/.json are not source extensions here, so these stay unanchored;
+# the one-off root file is anchored because `az*.txt` would eat docs/az*.txt.
+#
+# `token.json` is deliberately exact and NOT `*token*.json` -- the latter would
+# swallow the eight tracked adapter files (tokenizer.json, added_tokens.json,
+# special_tokens_map.json, tokenizer_config.json in both ml/adapters/ dirs).
 *_key*.txt
 *_key*.json
-*secret*
-*credential*
-az*.txt
+*-key*.txt
+*-key*.json
+secrets.json
+secrets.yaml
+secrets.yml
+*credentials.json
+client_secret*.json
+service-account*.json
+service_account*.json
+gha-creds-*.json
+token.json
+/az.txt
+
+# Provider CLI credential stores, if one is ever copied into the tree
+.netrc
+_netrc
+.htpasswd
+.modal.toml
+.aws/
+.azure/
+.gcloud/
 
 # Node
 node_modules/
