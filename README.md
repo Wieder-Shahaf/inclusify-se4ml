@@ -181,26 +181,9 @@ Full right-to-left layout with a bilingual interface.
 
 ## Architecture
 
-```
-                       ┌─────────────────────────────┐
- browser ── :80 ──────▶│  nginx edge                 │  single public entry
-                       │  rate limit, WS upgrade     │
-                       └──────┬──────────────┬───────┘
-             /api, /auth, /users, /health    │  everything else
-                       ┌──────▼───────┐  ┌───▼───────────┐
-                       │ backend ×N   │  │ frontend      │
-                       │ FastAPI      │  │ Next.js       │
-                       │ (stateless)  │  └───────────────┘
-                       └┬────┬────┬───┘
-        ┌───────────────┘    │    └──────────┬──────────────┐
-        ▼                    ▼               ▼              ▼
-  ┌───────────┐       ┌───────────┐   ┌────────────┐ ┌──────────────┐
-  │ postgres  │       │ redis     │   │ blob store │ │ vLLM (remote)│
-  │           │       │ queue+auth│   │ Azurite/   │ │ Qwen2.5-3B + │
-  └───────────┘       │ +ratelimit│   │ Azure Blob │ │ LoRA (Modal) │
-        ▲             └───────────┘   └────────────┘ └──────────────┘
-        └────── worker ×M (Arq job queue, same image as backend) ─────
-```
+<img src="docs/architecture.png" width="900" alt="Inclusify system architecture: a browser reaches an nginx edge (Caddy terminates TLS in the deployed environment) which routes the Next.js frontend, the scaled FastAPI backends and WebSockets. Document analysis is enqueued in Redis, fairly scheduled to Arq workers, and sent through a swappable analysis port and a circuit breaker to vLLM on a serverless Modal GPU, then persisted to PostgreSQL and blob storage before a report-ready WebSocket push. An always-on OpenTelemetry stack traces the whole path." />
+
+<sub>Source: [`docs/diagrams/architecture.html`](docs/diagrams/architecture.html) — regenerate with `node docs/diagrams/render.mjs`.</sub>
 
 The backend and worker are stateless and share one image, so both scale horizontally; nginx round-robins across backend replicas via Docker DNS. Analysis runs behind a pluggable provider interface, so the local mock and the production GPU endpoint are a single environment variable apart — the same code path with different configuration.
 
