@@ -88,7 +88,7 @@ REACTION_COLS_SQL = """
 @router.get("/posts", response_model=PostsListResponse)
 async def list_posts(
     limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=1_000_000),
     user: dict = Depends(current_user),
     pool=Depends(db_pool),
 ):

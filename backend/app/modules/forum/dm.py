@@ -255,7 +255,7 @@ async def search_users(
 async def get_thread(
     other_user_id: str,
     limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=1_000_000),
     user: dict = Depends(current_user),
     pool=Depends(db_pool),
 ):

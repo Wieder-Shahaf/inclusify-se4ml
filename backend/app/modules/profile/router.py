@@ -263,7 +263,7 @@ async def get_history(
     request: Request,
     user: dict = Depends(get_current_user_from_token),
     limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
 ):
     pool = _pool(request)
     user_id = uuid.UUID(user["sub"])
