@@ -267,9 +267,7 @@ The mock keeps forum moderation off the external model while still exercising th
 pip install -r requirements-dev.txt
 pip install ruff==0.16.4          # ruff is pinned in CI but not in requirements-dev.txt
 ruff check .
-python -m pytest tests/ -v \
-  --ignore=tests/test_vllm_deployment.py \
-  --ignore=tests/test_vllm_integration.py   # these two need a live GPU endpoint
+python -m pytest tests/ -v         # tests needing a live GPU endpoint skip themselves
 
 # Frontend (from frontend/)
 npm ci

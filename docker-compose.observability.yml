@@ -18,7 +18,7 @@ services:
     volumes:
       - ./observability/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
     ports:
-      - "4318:4318"   # OTLP HTTP — published for host-side dev/smoke curl
+      - "127.0.0.1:4318:4318"   # OTLP HTTP — published for host-side dev/smoke curl
     expose:
       - "4317"   # OTLP gRPC (inter-container only)
       - "8889"   # prometheus exporter, scraped by the prometheus service below
@@ -36,7 +36,7 @@ services:
       - ./observability/tempo.yaml:/etc/tempo.yaml:ro
       - tempo_data:/var/tempo
     ports:
-      - "3200:3200"   # Tempo query API — published for direct/smoke queries
+      - "127.0.0.1:3200:3200"   # Tempo query API — published for direct/smoke queries
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:3200/ready"]
       interval: 10s
@@ -51,7 +51,7 @@ services:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
     ports:
-      - "9090:9090"   # dev convenience
+      - "127.0.0.1:9090:9090"   # dev convenience
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
       interval: 10s
@@ -72,7 +72,7 @@ services:
       - ./observability/loki-config.yaml:/etc/loki/config.yaml:ro
       - loki_data:/loki
     ports:
-      - "3100:3100"   # dev convenience / smoke push+query (VM: NSG-blocked)
+      - "127.0.0.1:3100:3100"   # dev convenience / smoke push+query (VM: NSG-blocked)
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:3100/ready"]
       interval: 10s

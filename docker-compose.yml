@@ -127,7 +127,7 @@ services:
       # Redis
       - REDIS_URL=redis://redis:6379
       # Authentication
-      - JWT_SECRET=${JWT_SECRET:?generate one with openssl rand -base64 48}
+      - JWT_SECRET=${JWT_SECRET:?not set — follow the README section Run It Locally (cp .env.example .env, then append a JWT_SECRET generated with openssl rand -base64 48)}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
