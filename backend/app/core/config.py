@@ -103,6 +103,17 @@ class Settings(BaseSettings):
     # path worst-case outlives nginx's 300s read timeout, which only guests
     # pasting huge texts could hit.
     ANALYSIS_TIMEOUT_S: float = 420.0
+
+    # Hard ceiling on the text one /analyze request may carry. The detector
+    # fans out one model call per sentence, so without this the only bound was
+    # nginx's 50 MB body limit -- a single request bought ~1.25M model calls
+    # (measured: 5 MB of text returned 200 after 39.5s). The largest document
+    # the upload path accepts is 50 pages (~1,800 sentences, ~215k chars), so
+    # this leaves better than 2x headroom over any real document.
+    ANALYSIS_MAX_TEXT_CHARS: int = 500_000
+    # Upper bound on the pre-split chunk list an upload may hand back to
+    # /analyze; the 50-page ceiling produces low thousands at most.
+    ANALYSIS_MAX_CHUNKS: int = 5_000
     # Max concurrent GPU calls across ALL users. Must match --max-num-seqs in vllm.service.
     # Current VM: T4 + Qwen2.5-3B, max-num-seqs=16. Raise when adding GPU capacity.
     VLLM_MAX_CONCURRENT: int = 16
