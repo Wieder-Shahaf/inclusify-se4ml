@@ -121,6 +121,13 @@ CREATE TABLE analysis_jobs (
 );
 CREATE INDEX idx_jobs_status ON analysis_jobs(status);
 CREATE INDEX idx_jobs_client ON analysis_jobs(client_id, status);
+-- At most one queued/running job per document (migration 014). A double-clicked
+-- "Re-analyze" fired four concurrent requests and created four jobs; the
+-- handler's check-then-insert cannot close that race on its own, so the
+-- guarantee is here and the handler turns the violation into a 409.
+CREATE UNIQUE INDEX uq_active_job_per_document
+  ON analysis_jobs (document_id)
+  WHERE status IN ('queued', 'running');
 
 -- 5) Guideline Sources (must precede rules and suggestions which FK into it)
 CREATE TABLE guideline_sources (
