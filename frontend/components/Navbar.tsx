@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils';
 import ContactModal from '@/components/ContactModal';
 import { useConfig } from '@/hooks/useConfig';
 import { NotificationBell } from '@/components/forum/NotificationBell';
-import { NotificationListener } from '@/components/forum/NotificationListener';
+import { UserChannelListener } from '@/components/UserChannelListener';
 import { Button } from '@/components/ids';
 import {
   Sheet,
@@ -161,9 +161,14 @@ export default function Navbar() {
               </Link>
             )}
 
-            {/* Single per-user notification WS listener (sound + one toast),
-                mounted once so the two responsive bells don't double-fire. */}
-            {!isLoading && user && config.forum && <NotificationListener />}
+            {/* The single per-user WS listener (sound + one toast), mounted once
+                so the two responsive bells don't double-fire. It carries forum
+                notifications AND queue report_ready, so it is gated on either
+                feature -- gating it on config.forum alone killed the queue's
+                "your report is ready" notification whenever the forum was off. */}
+            {!isLoading && user && (config.forum || config.queue) && (
+              <UserChannelListener forum={config.forum} queue={config.queue} />
+            )}
 
             {/* Mobile-only: bell (logged in) + hamburger drawer */}
             {!isLoading && user && config.forum && (
