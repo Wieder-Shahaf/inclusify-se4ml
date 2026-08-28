@@ -141,3 +141,40 @@ def test_fastapi_instrument_lands_in_already_built_stack():
         assert "OpenTelemetryMiddleware" in chain, chain
     finally:
         FastAPIInstrumentor.uninstrument_app(app)
+
+
+def test_route_details_survives_included_router_method_mismatch():
+    """Regression: fastapi >= 0.137 nests include_router() routes under
+    _IncludedRouter (a BaseRoute with no .path). opentelemetry-instrumentation-fastapi
+    0.62b1 read .path unguarded on a Match.PARTIAL, so ANY method mismatch — a CORS
+    preflight or a plain 405 — raised AttributeError and became a 500 instead of a
+    clean CORS/405 response. Fixed by the 0.65b0 bump (upstream's _flatten_routes()).
+
+    Pure function call: no global provider, no server, so it runs under CI's unset
+    OTEL_EXPORTER_OTLP_ENDPOINT — the gap that hid this from Backend Tests, since
+    that job never installs the instrumentor that owns this code path."""
+    from fastapi import APIRouter, FastAPI
+    from opentelemetry.instrumentation.fastapi import _get_route_details
+
+    app = FastAPI()
+    router = APIRouter()
+
+    @router.post("/analyze")
+    async def _analyze():
+        return {}
+
+    # include_router() is load-bearing: a route declared directly on the
+    # app is a plain Route and never reproduces this.
+    app.include_router(router, prefix="/api/v1/analysis")
+
+    scope = {
+        "app": app,
+        "type": "http",
+        "method": "OPTIONS",   # mismatch -> Match.PARTIAL -> the bug
+        "path": "/api/v1/analysis/analyze",
+        "headers": [],
+        "root_path": "",
+    }
+
+    # Was: AttributeError. Not raising is the load-bearing assertion.
+    assert _get_route_details(scope) == "/api/v1/analysis/analyze"

@@ -14,8 +14,11 @@
 # The observability stack (OTel Collector + Tempo + Prometheus + Loki + Promtail
 # + Grafana) is pulled in via `include` below, so `docker compose --profile dev
 # up` starts it automatically on the same network. Grafana is reached at
-# http://localhost/grafana (via the nginx edge). Set LOG_FORMAT=console or an
-# empty OTEL_EXPORTER_OTLP_ENDPOINT to opt back out.
+# http://localhost/grafana (via the nginx edge). Set LOG_FORMAT=console for
+# human-readable logs. Compose always enables telemetry — the `:-default`
+# substitution below treats an empty OTEL_EXPORTER_OTLP_ENDPOINT in .env the
+# same as unset, so there is no opt-out via .env under compose; run bare
+# uvicorn (outside compose) for that, matching the tests/CI environment.
 
 include:
   - docker-compose.observability.yml
@@ -167,8 +170,10 @@ services:
       # OpenTelemetry (T-F1.2) — the collector is now always in the compose
       # project (see `include` at the top), so default the endpoint to it and
       # traces/metrics flow into the Main dashboard out of the box. OTLP export
-      # still fails soft; set this empty to run backend+worker exporter-free
-      # (matches bare uvicorn/tests).
+      # still fails soft. NOTE: `${VAR:-default}` substitutes on unset OR
+      # empty, so leaving this empty in .env still resolves to the collector
+      # under compose — there is no opt-out here; run bare uvicorn/pytest
+      # (outside compose, where the var is genuinely absent) for that.
       - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
       # Structured JSON logs so Loki/the Logs dashboard can filter by
       # user_id/run_id. Set LOG_FORMAT=console for the old human format.
