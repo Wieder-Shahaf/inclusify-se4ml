@@ -125,3 +125,28 @@ class TestJWTStrategy:
                 algorithms=["HS256"],
                 audience="fastapi-users:auth",
             )
+
+
+class TestUserUpdateSchema:
+    """The self-service update schema must not carry privileged columns.
+
+    Regression for the audit finding: PATCH /users/me with {"role":"site_admin"}
+    returned 200 and the caller's existing token then opened /api/v1/admin/*.
+    """
+
+    def test_role_is_not_a_field(self):
+        """UserUpdate must not declare the persisted role column."""
+        from app.auth.schemas import UserUpdate
+
+        assert "role" not in UserUpdate.model_fields
+
+    def test_role_never_reaches_the_update_dict(self):
+        """A role supplied by the client is dropped, not written to the row.
+
+        create_update_dict() is what FastAPI Users applies to the user record on
+        a self-update, so this is the value that actually decides the outcome.
+        """
+        from app.auth.schemas import UserUpdate
+
+        update = UserUpdate(**{"role": "site_admin"})
+        assert "role" not in update.create_update_dict()

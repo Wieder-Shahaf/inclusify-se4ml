@@ -6,7 +6,6 @@ Uses FastAPI Users base schemas with custom validation rules:
 - Password minimum 8 characters
 """
 import uuid
-from typing import Optional
 
 from fastapi_users import schemas
 
@@ -50,6 +49,13 @@ class UserCreate(schemas.BaseUserCreate):
 
 
 class UserUpdate(schemas.BaseUserUpdate):
-    """Schema for updating user data."""
+    """Schema for a user updating their own account.
 
-    role: Optional[str] = None
+    Deliberately carries no ``role`` field. FastAPI Users strips its own
+    privileged fields (is_superuser/is_active/is_verified) from a self-update,
+    but a custom column declared here is passed straight through by
+    ``create_update_dict()`` — so declaring ``role`` made ``PATCH /users/me``
+    with ``{"role": "site_admin"}`` a one-request path to the admin dashboard.
+    Role changes belong to PATCH /api/v1/admin/users/{user_id}/role, which is
+    behind require_admin and refuses self-demotion.
+    """
