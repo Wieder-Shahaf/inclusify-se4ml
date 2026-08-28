@@ -36,8 +36,14 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    # Bound to loopback: the datastores must not be reachable from another
+    # machine. Only the nginx edge is a public entry point (CONTRACT-TOPO, and
+    # the course requirement that clients cannot talk to the database or the
+    # model directly). The mapping is kept, rather than dropped, because the
+    # queue-stress harness and psql run on the host -- see docker-compose.vm.yml,
+    # which publishes nothing but the edge.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       # -d targets the app DB: pg_isready defaults its probe db to the username
       # ("postgres"), which this cluster never creates (POSTGRES_DB=inclusify),
@@ -55,8 +61,14 @@ services:
     image: redis:7-alpine
     profiles:
       - dev
+    # Bound to loopback: the datastores must not be reachable from another
+    # machine. Only the nginx edge is a public entry point (CONTRACT-TOPO, and
+    # the course requirement that clients cannot talk to the database or the
+    # model directly). The mapping is kept, rather than dropped, because the
+    # queue-stress harness and psql run on the host -- see docker-compose.vm.yml,
+    # which publishes nothing but the edge.
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -71,8 +83,14 @@ services:
     profiles:
       - dev
     command: azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --skipApiVersionCheck
+    # Bound to loopback: the datastores must not be reachable from another
+    # machine. Only the nginx edge is a public entry point (CONTRACT-TOPO, and
+    # the course requirement that clients cannot talk to the database or the
+    # model directly). The mapping is kept, rather than dropped, because the
+    # queue-stress harness and psql run on the host -- see docker-compose.vm.yml,
+    # which publishes nothing but the edge.
     ports:
-      - "10000:10000"
+      - "127.0.0.1:10000:10000"
     volumes:
       - azurite_data:/data
     healthcheck:
