@@ -3,6 +3,37 @@ import os
 # 48-char literal is fine here, it's test-only and never a live secret.
 os.environ.setdefault("JWT_SECRET", "MeSCtFGicG+gC44HNTnrCEaDI9lqqf5aH/t8JdlmZOZcJgs2")
 
+# Guard against accidentally hitting a real Postgres during a test run. The
+# app-data tables (documents, forum_posts, ...) are mocked via the pool
+# fixtures below, but the FastAPI-Users auth engine (app/auth/users.py) reads
+# settings.DATABASE_URL directly and, if unset, auto-constructs one from
+# PGHOST/PGUSER/... (app/core/config.py's construct_database_url). Running
+# pytest from a shell/container that has those PG* vars exported (e.g. inside
+# the dev compose stack, which sets PGHOST=postgres for the app itself) makes
+# every test that imports app.main bind that engine to the REAL dev database
+# on first import — and test_auth.py/test_oauth.py/test_password_reset.py's
+# own per-file DATABASE_URL overrides arrive too late to matter, since the
+# engine is a module-level singleton created once. The real DB then refuses
+# `Base.metadata.drop_all()` (DependentObjectsStillExistError: other real
+# tables FK-reference `users`), surfacing as 25 unrelated-looking ERRORs only
+# when the full suite runs in that environment — never in CI, which has no
+# PGHOST. setdefault (not a plain assignment) so an explicit DATABASE_URL
+# from the environment or a specific test module still wins.
+os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///./_test_default.db")
+
+# Same singleton-timing problem, different setting: settings.FRONTEND_URL feeds
+# OAuth callback redirects, and test_oauth.py's own module-level override
+# ("http://localhost:3000") arrives too late once an earlier-collected test
+# file has already imported app.core.config and frozen the ambient value —
+# which, inside the dev compose stack, is FRONTEND_URL=http://localhost (no
+# port; that's the real nginx-fronted URL). Unlike DATABASE_URL above, the
+# dev stack sets FRONTEND_URL directly (not assembled from other vars), so
+# it's already present in os.environ by the time this module runs and
+# setdefault would be a no-op — plain assignment is required to actually
+# override it. Tests must never depend on the ambient deployment's frontend
+# URL, so this always wins.
+os.environ["FRONTEND_URL"] = "http://localhost:3000"
+
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
