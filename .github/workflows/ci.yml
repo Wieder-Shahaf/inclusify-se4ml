@@ -227,6 +227,14 @@ jobs:
           cd backend
           python loadtests/locustfile_queue_stress.py --label worker=1
 
+      # The default run partitions by guest label. Real users are partitioned by
+      # account id (the web client sends no client_id at all), so AC-B2 is also
+      # asserted across genuine registered accounts -- the path a browser takes.
+      - name: Run queue stress test (authenticated clients)
+        run: |
+          cd backend
+          python loadtests/locustfile_queue_stress.py --label authenticated --authenticated
+
       - name: Clean up
         if: always()
         run: docker compose down -v

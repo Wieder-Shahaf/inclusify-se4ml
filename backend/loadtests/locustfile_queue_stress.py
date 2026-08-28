@@ -52,8 +52,10 @@ import logging
 import os
 import sys
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import Optional
 
 import aiohttp
 import asyncpg
@@ -86,14 +88,42 @@ def _synthetic_doc(client_id: str, idx: int) -> bytes:
     ).encode("utf-8")
 
 
+async def register_client(session: aiohttp.ClientSession, host: str, label: str) -> str:
+    """Register + log in one real account; returns its bearer token.
+
+    Used by --authenticated, where each logical client is a genuine user rather
+    than a form label. The server derives the queue partition from the account
+    (see ingestion/router.py), so this is the path a real browser takes.
+    """
+    email = f"stress-{label}-{uuid.uuid4().hex[:8]}@example.com"
+    password = "Str0ngPassw0rd!x"
+    async with session.post(
+        f"{host}/auth/jwt/register", json={"email": email, "password": password}
+    ) as resp:
+        if resp.status not in (200, 201, 400):
+            raise RuntimeError(f"register failed for {label}: {resp.status} {await resp.text()}")
+    async with session.post(
+        f"{host}/auth/jwt/login", data={"username": email, "password": password}
+    ) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"login failed for {label}: {resp.status} {await resp.text()}")
+        return (await resp.json())["access_token"]
+
+
 async def submit_batch(
-    session: aiohttp.ClientSession, host: str, client_id: str, count: int, urgent: bool
+    session: aiohttp.ClientSession, host: str, client_id: str, count: int, urgent: bool,
+    token: Optional[str] = None,
 ) -> list[str]:
     """POST one multipart batch of `count` synthetic .txt docs; returns job_ids.
 
     .txt is a Docling passthrough (see ingestion/service.py) — fast and
     deterministic, keeping test wall-time dominated by queue behavior rather
     than document parsing.
+
+    With `token`, the batch is submitted the way the web client does: a bearer
+    token and NO client_id field, so the server derives the fair-share partition
+    from the account. Without one, the legacy guest path sends a client_id label
+    (namespaced server-side as guest:<label>).
     """
     data = aiohttp.FormData()
     for i in range(count):
@@ -103,9 +133,13 @@ async def submit_batch(
             filename=f"{client_id}-{i}.txt",
             content_type="text/plain",
         )
-    data.add_field("client_id", client_id)
+    if token is None:
+        data.add_field("client_id", client_id)
     data.add_field("urgent", "true" if urgent else "false")
-    async with session.post(f"{host}/api/v1/ingestion/upload/batch", data=data) as resp:
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    async with session.post(
+        f"{host}/api/v1/ingestion/upload/batch", data=data, headers=headers
+    ) as resp:
         body = await resp.json()
         if resp.status != 200:
             raise RuntimeError(f"batch submit failed for client={client_id}: {resp.status} {body}")
@@ -165,21 +199,40 @@ async def submit_scenario(
     # Unique per-run client ids so a rerun (or an aborted previous run's
     # leftover queued jobs) can't contaminate this run's dispatch order.
     nonce = f"{int(time.time()):x}"
-    heavy_fut = submit_batch(session, host, f"heavy-client-{nonce}", cfg.heavy_docs, False)
-    light_fut = submit_batch(session, host, f"light-client-{nonce}", cfg.light_docs, False)
+
+    # --authenticated: every logical client is a real account, and the batches
+    # carry a bearer token with NO client_id field -- exactly what the browser
+    # sends. The server derives the fair-share partition from the account, so
+    # this exercises AC-B2 across the partitions REAL users actually land in.
+    # The default (guest labels) is kept because it needs no auth and is the
+    # cheaper CI path.
+    labels = ["heavy", "light", "urgent-test"] + [f"filler-{i}" for i in range(cfg.filler_clients)]
+    tokens: dict[str, Optional[str]] = {lbl: None for lbl in labels}
+    if getattr(cfg, "authenticated", False):
+        minted = await asyncio.gather(*[register_client(session, host, lbl) for lbl in labels])
+        tokens = dict(zip(labels, minted))
+        logger.info("Registered %d real accounts (--authenticated)", len(minted))
+
+    heavy_fut = submit_batch(session, host, f"heavy-client-{nonce}", cfg.heavy_docs, False,
+                             token=tokens["heavy"])
+    light_fut = submit_batch(session, host, f"light-client-{nonce}", cfg.light_docs, False,
+                             token=tokens["light"])
     filler_futs = [
-        submit_batch(session, host, f"filler-client-{i}-{nonce}", cfg.filler_docs, False)
+        submit_batch(session, host, f"filler-client-{i}-{nonce}", cfg.filler_docs, False,
+                     token=tokens[f"filler-{i}"])
         for i in range(cfg.filler_clients)
     ]
 
     async def _urgent_client_sequence() -> tuple[list[str], str, datetime]:
         siblings = await submit_batch(
-            session, host, f"urgent-test-client-{nonce}", cfg.urgent_sibling_docs, False
+            session, host, f"urgent-test-client-{nonce}", cfg.urgent_sibling_docs, False,
+            token=tokens["urgent-test"],
         )
         # Same client, second request — urgent=True. Submitted AFTER its 8
         # queued siblings, so beating them is purely the scheduler's urgent
         # tier at work.
-        urgent_ids = await submit_batch(session, host, f"urgent-test-client-{nonce}", 1, True)
+        urgent_ids = await submit_batch(session, host, f"urgent-test-client-{nonce}", 1, True,
+                                        token=tokens["urgent-test"])
         # Redis TIME (server clock — the same clock the dispatcher's enqueue_time
         # is stamped from; NOT the host's, which would skew against a container
         # clock) captured AFTER the urgent submit returns, so the cutoff marks
@@ -260,6 +313,10 @@ def _build_argparser() -> argparse.ArgumentParser:
     p.add_argument("--pg-user", default=os.environ.get("PGUSER", "postgres"))
     p.add_argument("--pg-password", default=os.environ.get("PGPASSWORD", "devpassword"))
     p.add_argument("--redis-url", default=os.environ.get("REDIS_URL", "redis://localhost:6379"))
+    p.add_argument("--authenticated", action="store_true",
+                   help="Submit as real registered users with bearer tokens and no client_id "
+                        "field, the way the web client does. Proves AC-B2 fairness across the "
+                        "partitions real users land in, rather than across guest labels.")
     p.add_argument("--heavy-docs", type=int, default=40, help="AC-B2: the big backlog client.")
     p.add_argument("--light-docs", type=int, default=2, help="AC-B2: the client that must not starve.")
     p.add_argument("--urgent-sibling-docs", type=int, default=8, help="AC-B1: non-urgent siblings submitted first.")
