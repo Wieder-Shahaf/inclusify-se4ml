@@ -518,7 +518,16 @@ async def feedback_target_owned_by_user(conn: asyncpg.Connection, run_id, findin
     )
 
 
-async def soft_delete_run(conn: asyncpg.Connection, run_id, user_id) -> bool:
+async def soft_delete_document_by_run(conn: asyncpg.Connection, run_id, user_id) -> bool:
+    """Soft-delete the DOCUMENT the given run belongs to, hiding all of its runs.
+
+    Named for what it does. The old name (soft_delete_run) read as a per-run
+    delete, but the statement stamps documents.deleted_at, and the history query
+    filters on that -- so deleting one run of a re-analysed document hid every
+    run of it. That is the behaviour the UI wants (the history page renders one
+    row per document, not per run: frontend/app/[locale]/history/page.tsx), so
+    the fix is the name and this note, not the SQL.
+    """
     result = await conn.execute(
         """
         UPDATE documents SET deleted_at = NOW()
