@@ -2,7 +2,7 @@
 
 Ops for the **SE4ML course deployment**: a single **Azure VM** running the whole
 stack via Docker Compose, fronted by Caddy (Let's Encrypt TLS), with the model on
-a **serverless Modal vLLM**. CI/CD auto-deploys on green pushes to `main`.
+a **serverless Modal vLLM**. CI/CD deploys `main` only after its CI run reports success.
 
 > **Legacy note:** an earlier self-managed **Azure Container Apps** deployment
 > (resource group `Group07`, ACR, managed Postgres, a T4 GPU VM) existed for the

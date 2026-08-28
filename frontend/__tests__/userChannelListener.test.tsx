@@ -32,7 +32,13 @@ jest.mock('@/lib/notificationSound', () => ({
 }));
 
 const mockRefresh = jest.fn();
-jest.mock('@/lib/api/forum', () => ({ useNotifications: () => ({ refresh: mockRefresh }) }));
+const mockUseNotifications = jest.fn();
+jest.mock('@/lib/api/forum', () => ({
+  useNotifications: (enabled?: boolean) => {
+    mockUseNotifications(enabled);
+    return { refresh: mockRefresh };
+  },
+}));
 
 jest.mock('@/components/forum/NotificationBell', () => ({
   notificationText: () => 'a forum notification',
@@ -67,6 +73,19 @@ describe('UserChannelListener', () => {
     capturedHandlers.report_ready({ event: 'report_ready', document_id: 'doc-1' });
 
     expect(mockMutate).toHaveBeenCalledWith('my-documents');
+  });
+
+  it('does not poll the forum notifications endpoint in queue-only mode', () => {
+    // That endpoint is behind FEATURE_FORUM and 404s when the flag is off.
+    // This component mounts whenever EITHER feature is on, so widening the
+    // mount gate must not drag the forum poll along with it.
+    render(<UserChannelListener forum={false} queue />);
+    expect(mockUseNotifications).toHaveBeenCalledWith(false);
+  });
+
+  it('polls forum notifications when the forum is on', () => {
+    render(<UserChannelListener forum queue={false} />);
+    expect(mockUseNotifications).toHaveBeenCalledWith(true);
   });
 
   it('ignores each event when its own feature is off', () => {

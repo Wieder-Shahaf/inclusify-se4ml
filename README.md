@@ -280,7 +280,7 @@ npm test                          # jest + Testing Library + jest-axe
 
 CI runs on **every push and pull request**: backend lint and tests, `pip-audit`, frontend lint and `npm audit`, frontend typecheck, a repo-structure check, a **queue stress test** against a real Compose stack with the mock model, and a **`gitleaks`** scan over the full git history.
 
-On green pushes to `main`, images are built to GHCR (tagged `latest` plus short-SHA) and **auto-deployed to the Azure VM over SSH** (`docker compose pull && up -d` — the VM never builds), after which the public HTTPS endpoint is health-checked.
+Deployment is **gated on that CI run**: `Build & Deploy` triggers on the CI workflow *completing* for `main` and refuses to run unless its conclusion is `success`, so a commit whose tests failed — or whose run was cancelled — never ships. On a green run, images are built to GHCR (tagged `latest` plus short-SHA) and **auto-deployed to the Azure VM over SSH** (`docker compose pull && up -d` — the VM never builds), after which the public HTTPS endpoint is health-checked.
 
 `main` only moves via reviewed pull requests, enforced locally by a `pre-push` hook — enable it once per clone:
 
