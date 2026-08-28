@@ -19,7 +19,10 @@ import { notificationText } from '@/components/forum/NotificationBell';
 export function UserChannelListener({ forum, queue }: { forum: boolean; queue: boolean }) {
   const isHe = useLocale() === 'he';
   const locale = isHe ? 'he' : 'en';
-  const { refresh } = useNotifications();
+  // Gated: this hook polls /api/v1/forum/notifications every 30s, and that
+  // endpoint 404s while FEATURE_FORUM is off. This component mounts whenever
+  // either feature is on, so in queue-only mode it must not start the poll.
+  const { refresh } = useNotifications(forum);
 
   // Unlock the notification sound on the first user gesture (autoplay policy).
   useEffect(() => { armNotificationSound(); }, []);

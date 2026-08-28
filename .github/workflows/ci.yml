@@ -5,10 +5,14 @@ on:
   push:
     branches: [main]
 
-# Cancel superseded runs on the same ref (e.g. rapid pushes to a PR branch).
+# Cancel superseded runs on a PR branch (rapid pushes) but NEVER on main.
+# Both are pushes to the same ref, so blanket cancellation meant a second merge
+# landing minutes after a first killed the first's run mid-flight -- leaving a
+# commit on main with no completed CI of its own. Observed on 003c3df (#114),
+# cancelled 2m53s in by the merge of #115.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend-lint:

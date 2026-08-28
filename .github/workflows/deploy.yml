@@ -1,7 +1,22 @@
 name: Build & Deploy
 
+# Deploys only AFTER CI has gone green for that commit.
+#
+# This used to trigger on `push: branches: [main]`, independently of ci.yml.
+# The two raced: a merge built and shipped while its own tests were still
+# running -- and if a second merge landed first, the first commit's CI was
+# cancelled outright and it deployed with no passing run at all (003c3df /
+# #114). The course requirement is that the pipeline runs the tests on each
+# commit and deploys only if they pass, so the trigger is now the CI run's
+# completion and the conclusion is checked below.
+#
+# workflow_run always reads this file from the default branch, and its checkout
+# defaults to the default-branch tip rather than the commit that was tested --
+# so every job pins itself to workflow_run.head_sha (DEPLOY_SHA).
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -12,10 +27,14 @@ concurrency:
 env:
   # Images go to GHCR (free on this private repo; no ACR). Owner must be lowercase.
   IMAGE_PREFIX: ghcr.io/wieder-shahaf
+  # The commit CI just validated; falls back to the ref's head on a manual run.
+  DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
   build-and-push:
     name: Build & Push Images
+    # A failed, cancelled or skipped CI run must not ship anything.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -24,10 +43,12 @@ jobs:
       image_tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
 
       - name: Set image tag
         id: tag
-        run: echo "tag=${GITHUB_SHA::8}" >> "$GITHUB_OUTPUT"
+        run: echo "tag=${DEPLOY_SHA::8}" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -69,7 +90,7 @@ jobs:
   # Course-VM deploy (staff assignment R5–R7): SSH in, VM pulls from GHCR and
   # restarts via compose — the VM never builds. Gated on the VM_DEPLOY_ENABLED
   # repo variable, flipped on VM day once the deploy key is in place. PRs never
-  # reach this workflow (push-to-main trigger only), satisfying R1.3.
+  # reach this workflow (it only runs off a CI run on main), satisfying R1.3.
   deploy-vm:
     name: Deploy to Course VM
     needs: build-and-push
@@ -81,6 +102,8 @@ jobs:
       packages: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
 
       - name: Load deploy key
         uses: webfactory/ssh-agent@v0.9.0

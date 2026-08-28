@@ -222,9 +222,18 @@ export interface NotificationsResponse {
   unread_count: number;
 }
 
-export function useNotifications() {
+/**
+ * Forum notifications, polled every 30s.
+ *
+ * `enabled` exists because this endpoint is behind FEATURE_FORUM and 404s when
+ * the flag is off. UserChannelListener mounts whenever EITHER the forum or the
+ * queue is on (it owns the one per-user socket for both), so in queue-only mode
+ * it must not start this poll. A null SWR key disables the fetch and the
+ * interval outright; `mutate` is still returned and is a no-op.
+ */
+export function useNotifications(enabled = true) {
   const { data, error, isLoading, mutate } = useSWR<NotificationsResponse>(
-    `${API_BASE_URL}/api/v1/forum/notifications`,
+    enabled ? `${API_BASE_URL}/api/v1/forum/notifications` : null,
     fetcher,
     { revalidateOnFocus: false, refreshInterval: 30000 }
   );
