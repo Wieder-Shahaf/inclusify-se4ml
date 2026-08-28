@@ -46,7 +46,7 @@ async def test_missing_smtp_creds_returns_500(monkeypatch):
 @pytest.mark.asyncio
 async def test_sends_to_configured_recipient(monkeypatch):
     _smtp_env(monkeypatch, recipient="team-inbox@gmail.com")
-    with patch("app.modules.contact.router.smtplib.SMTP") as mock_smtp:
+    with patch("app.core.email.smtplib.SMTP") as mock_smtp:
         smtp_instance = MagicMock()
         mock_smtp.return_value.__enter__.return_value = smtp_instance
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -69,7 +69,7 @@ async def test_sends_to_configured_recipient(monkeypatch):
 @pytest.mark.asyncio
 async def test_falls_back_to_smtp_user_when_no_recipient(monkeypatch):
     _smtp_env(monkeypatch, recipient=None)  # CONTACT_RECIPIENT unset
-    with patch("app.modules.contact.router.smtplib.SMTP") as mock_smtp:
+    with patch("app.core.email.smtplib.SMTP") as mock_smtp:
         smtp_instance = MagicMock()
         mock_smtp.return_value.__enter__.return_value = smtp_instance
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -81,7 +81,7 @@ async def test_falls_back_to_smtp_user_when_no_recipient(monkeypatch):
 @pytest.mark.asyncio
 async def test_recipient_from_env_not_user_input(monkeypatch):
     _smtp_env(monkeypatch, recipient="team-inbox@gmail.com")
-    with patch("app.modules.contact.router.smtplib.SMTP") as mock_smtp:
+    with patch("app.core.email.smtplib.SMTP") as mock_smtp:
         smtp_instance = MagicMock()
         mock_smtp.return_value.__enter__.return_value = smtp_instance
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -98,7 +98,7 @@ async def test_recipient_from_env_not_user_input(monkeypatch):
 @pytest.mark.asyncio
 async def test_pdf_attachment_included(monkeypatch):
     _smtp_env(monkeypatch, recipient="team-inbox@gmail.com")
-    with patch("app.modules.contact.router.smtplib.SMTP") as mock_smtp:
+    with patch("app.core.email.smtplib.SMTP") as mock_smtp:
         smtp_instance = MagicMock()
         mock_smtp.return_value.__enter__.return_value = smtp_instance
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:

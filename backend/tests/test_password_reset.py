@@ -237,7 +237,7 @@ class TestSmtpSend:
         smtp_cls = MagicMock()
         smtp_cls.return_value.__enter__ = MagicMock(return_value=smtp_server)
         smtp_cls.return_value.__exit__ = MagicMock(return_value=None)
-        monkeypatch.setattr("app.auth.manager.smtplib.SMTP", smtp_cls)
+        monkeypatch.setattr("app.core.email.smtplib.SMTP", smtp_cls)
 
         user = MagicMock()
         user.id = "00000000-0000-0000-0000-000000000001"
@@ -262,7 +262,7 @@ class TestSmtpSend:
         monkeypatch.delenv("SMTP_USER", raising=False)
         monkeypatch.delenv("SMTP_PASSWORD", raising=False)
         smtp_cls = MagicMock()
-        monkeypatch.setattr("app.auth.manager.smtplib.SMTP", smtp_cls)
+        monkeypatch.setattr("app.core.email.smtplib.SMTP", smtp_cls)
 
         user = MagicMock()
         user.id = "00000000-0000-0000-0000-000000000002"
