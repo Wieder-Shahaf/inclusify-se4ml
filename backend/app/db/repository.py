@@ -496,6 +496,28 @@ async def run_owned_by_user(conn: asyncpg.Connection, run_id, user_id) -> bool:
     )
 
 
+async def feedback_target_owned_by_user(conn: asyncpg.Connection, run_id, finding_id, user_id) -> bool:
+    """True when the caller owns the run a vote is being attached to.
+
+    Also requires finding_id (when given) to belong to that same run, so a
+    finding from someone else's analysis cannot be smuggled in alongside an
+    owned run_id.
+    """
+    if run_id is None:
+        return False
+    if not await run_owned_by_user(conn, run_id, user_id):
+        return False
+    if finding_id is None:
+        return True
+    return bool(
+        await conn.fetchval(
+            "SELECT 1 FROM findings WHERE finding_id = $1 AND run_id = $2",
+            finding_id,
+            run_id,
+        )
+    )
+
+
 async def soft_delete_run(conn: asyncpg.Connection, run_id, user_id) -> bool:
     result = await conn.execute(
         """
