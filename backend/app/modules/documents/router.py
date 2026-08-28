@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.auth.users import current_active_user
@@ -119,11 +120,27 @@ async def reanalyze_document(
                 doc_length = len(text)
             elif not file_ref:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot re-analyze: stored text unavailable.")
+        # One active job per document. The pre-check gives a clear 409 for the
+        # ordinary "clicked it twice" case; the unique index (migration 014) is
+        # what actually holds when the clicks arrive together -- four truly
+        # concurrent requests each returned 200 before it existed, leaving the
+        # document with five runs off one user action.
+        if await repo.get_active_job_for_document(conn, document_id) is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This document is already queued or being analyzed.",
+            )
         client_id = str(user.id)
-        job_id = await repo.create_job(
-            conn=conn, client_id=client_id, document_id=document_id,
-            doc_length=doc_length, urgent=False,
-        )
+        try:
+            job_id = await repo.create_job(
+                conn=conn, client_id=client_id, document_id=document_id,
+                doc_length=doc_length, urgent=False,
+            )
+        except asyncpg.UniqueViolationError:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This document is already queued or being analyzed.",
+            )
     await enqueue_job(redis_client, job_id, client_id, time.time(), urgent=False)
     return {"job_id": str(job_id), "document_id": str(document_id), "status": "queued"}
 

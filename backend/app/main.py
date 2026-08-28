@@ -140,6 +140,40 @@ async def _migrate_analysis_run_score(pool) -> None:
         logger.warning("analysis_runs.score migration skipped: %s", e)
 
 
+async def _migrate_one_active_job(pool) -> None:
+    """Idempotent: at most one queued/running job per document (migration 014).
+
+    Collapses any pre-existing duplicates first so the unique index can be
+    built on a database that already has them.
+    """
+    if pool is None:
+        return
+    try:
+        async with pool.acquire(timeout=5.0) as conn:
+            await conn.execute(
+                """
+                UPDATE analysis_jobs j
+                   SET status = 'cancelled',
+                       error_message = 'superseded by a newer job for the same document',
+                       finished_at = COALESCE(j.finished_at, NOW())
+                 WHERE j.status IN ('queued', 'running')
+                   AND EXISTS (
+                         SELECT 1 FROM analysis_jobs k
+                          WHERE k.document_id = j.document_id
+                            AND k.status IN ('queued', 'running')
+                            AND (k.submitted_at, k.job_id) > (j.submitted_at, j.job_id)
+                       )
+                """
+            )
+            await conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_active_job_per_document "
+                "ON analysis_jobs (document_id) WHERE status IN ('queued', 'running')"
+            )
+        logger.info("one-active-job-per-document migration applied (idempotent)")
+    except Exception as e:
+        logger.warning("one-active-job-per-document migration skipped: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage application lifespan - pool creation and cleanup."""
@@ -165,6 +199,7 @@ async def lifespan(app: FastAPI):
     await _migrate_dm_read_receipts(app.state.db_pool)
     await _migrate_dm_soft_delete(app.state.db_pool)
     await _migrate_analysis_run_score(app.state.db_pool)
+    await _migrate_one_active_job(app.state.db_pool)
 
     # Startup: create SQLAlchemy tables (for FastAPI Users)
     try:

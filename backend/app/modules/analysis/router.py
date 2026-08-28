@@ -23,7 +23,7 @@ import hashlib
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional, Literal
 
 from app.auth.users import current_user_optional
@@ -55,7 +55,11 @@ _ANALYZE_RATE_WINDOW = 60
 # =============================================================================
 
 class AnalysisRequest(BaseModel):
-    text: str = Field(..., min_length=1)
+    # Bounded so one request cannot buy unlimited model calls: the detector
+    # issues a call per sentence, and before this cap the only limit was
+    # nginx's 50 MB body (5 MB of text = 39.5s and ~125k calls). The per-IP
+    # rate limit counts requests, never the work inside one.
+    text: str = Field(..., min_length=1, max_length=settings.ANALYSIS_MAX_TEXT_CHARS)
     language: Optional[Literal['en', 'he', 'auto']] = 'auto'
     private_mode: Optional[bool] = False
     input_type: Optional[Literal['pdf', 'docx', 'pptx', 'txt']] = None
@@ -66,7 +70,17 @@ class AnalysisRequest(BaseModel):
     page_count: Optional[int] = None
     detected_language: Optional[Literal['he', 'en']] = None
     file_storage_ref: Optional[str] = None
-    chunks: Optional[list[str]] = None
+    chunks: Optional[list[str]] = Field(default=None, max_length=settings.ANALYSIS_MAX_CHUNKS)
+
+    @field_validator("chunks")
+    @classmethod
+    def _chunks_within_text_budget(cls, v: Optional[list[str]]) -> Optional[list[str]]:
+        """Chunks are located inside `text`, so they share its character budget."""
+        if v and sum(len(c) for c in v) > settings.ANALYSIS_MAX_TEXT_CHARS:
+            raise ValueError(
+                f"chunks exceed the {settings.ANALYSIS_MAX_TEXT_CHARS} character budget"
+            )
+        return v
 
 
 class Citation(BaseModel):

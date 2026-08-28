@@ -166,6 +166,28 @@ async def upload_batch(
     personal area (GET /api/v1/documents, AC-B4). Guests fall back to
     user_id=NULL, same as the baseline analyze path.
     """
+    # T-B1.2 hardening: the partition key is DERIVED, never trusted.
+    #
+    # client_id is both the weighted-fair-queue partition key and the WebSocket
+    # channel report_ready is published to. Reading it straight off the form was
+    # wrong twice over:
+    #   - the web client never sends one, so every real upload fell back to
+    #     "anonymous". report_ready was published to a channel nobody listens
+    #     on (verified: an authenticated upload ran to `done` with no event on
+    #     the uploader's own socket), and every signed-in user shared a single
+    #     fair-share partition -- exactly the separation AC-B2 exists to give.
+    #   - a caller could pass somebody else's user id and push a report_ready
+    #     for a document that user does not own, or spread one batch across
+    #     invented ids to claim more than a single client's share.
+    #
+    # Authenticated callers are keyed by their own id. Guests keep the supplied
+    # label -- the queue-stress harness simulates many clients that way -- but
+    # namespaced, so a guest label can never collide with a real user's id.
+    if current_user:
+        client_id = str(current_user.id)
+    else:
+        client_id = f"guest:{(client_id or '').strip() or 'anonymous'}"
+
     bind_log_context(
         user_id=current_user.id if current_user else None, client_id=client_id
     )

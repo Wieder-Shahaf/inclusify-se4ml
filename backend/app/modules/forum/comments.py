@@ -2,6 +2,7 @@
 from typing import Optional
 from uuid import UUID
 
+import asyncpg
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 
 from app.modules.forum.antispam import check_forum_limits
@@ -25,27 +26,40 @@ async def create_comment(
     pool=Depends(db_pool),
 ):
     user_id = user["sub"]
+    data = await file.read() if file else None
+
+    # The existence check gets its own short connection, which is RELEASED
+    # before moderation runs. moderate_or_raise() waits on the shared model
+    # semaphore and then on the model itself; holding a pool connection across
+    # that starved the pool (max_size=10) for every other request in the
+    # process -- measured at 3.78s for an unrelated GET while 12 comments were
+    # in flight, against 0.04s for create_post, which already moderates
+    # outside its acquire. See app/modules/forum/posts.py.
     async with pool.acquire() as conn:
         exists = await conn.fetchval("SELECT 1 FROM forum_posts WHERE post_id = $1", post_id)
-        if not exists:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
+    if not exists:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
 
-        data = await file.read() if file else None
-        await check_forum_limits(request, user_id, "comment", media_size=len(data) if data else None)
-        await moderate_or_raise(body)
-        media_ref, media_type = await store_media(file, data)
+    await check_forum_limits(request, user_id, "comment", media_size=len(data) if data else None)
+    await moderate_or_raise(body)
+    media_ref, media_type = await store_media(file, data)
 
-        row = await conn.fetchrow(
-            f"""
-            WITH inserted AS (
-                INSERT INTO forum_comments (post_id, user_id, body, media_ref, media_type)
-                VALUES ($1, $2, $3, $4, $5)
-                RETURNING comment_id, post_id, user_id, body, media_ref, media_type, created_at
+    async with pool.acquire() as conn:
+        try:
+            row = await conn.fetchrow(
+                f"""
+                WITH inserted AS (
+                    INSERT INTO forum_comments (post_id, user_id, body, media_ref, media_type)
+                    VALUES ($1, $2, $3, $4, $5)
+                    RETURNING comment_id, post_id, user_id, body, media_ref, media_type, created_at
+                )
+                SELECT i.*, {AUTHOR_SQL} AS author
+                FROM inserted i JOIN users u ON u.user_id = i.user_id
+                """,
+                post_id, user_id, body, media_ref, media_type,
             )
-            SELECT i.*, {AUTHOR_SQL} AS author
-            FROM inserted i JOIN users u ON u.user_id = i.user_id
-            """,
-            post_id, user_id, body, media_ref, media_type,
-        )
+        except asyncpg.ForeignKeyViolationError:
+            # The post was removed between the check above and this insert.
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
     record_forum_action("comment")
     return dict(row)

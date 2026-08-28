@@ -181,11 +181,11 @@ async def get_analytics(
 async def list_users(
     request: Request,
     user: dict = Depends(require_admin),
-    page: int = Query(default=1, ge=1, description="Page number"),
+    page: int = Query(default=1, ge=1, le=100_000, description="Page number"),
     page_size: int = Query(default=20, ge=1, le=100, description="Items per page"),
     search: str = Query(default=None, max_length=100, description="Email search filter"),
     institution: str = Query(default=None, max_length=200, description="Filter by institution (partial match)"),
-    min_analyses: int = Query(default=None, ge=0, description="Filter users with at least N analyses"),
+    min_analyses: int = Query(default=None, ge=0, le=1_000_000, description="Filter users with at least N analyses"),
 ):
     """Get paginated list of users with optional filters."""
     pool = _verify_db_pool(request)
@@ -263,7 +263,7 @@ async def get_frequency_trends(
 async def get_recent_activity(
     request: Request,
     user: dict = Depends(require_admin),
-    page: int = Query(default=1, ge=1, description="Page number"),
+    page: int = Query(default=1, ge=1, le=100_000, description="Page number"),
     page_size: int = Query(default=20, ge=1, le=100, description="Items per page"),
     days: int = Query(default=30, ge=1, le=365, description="Time range in days")
 ):
@@ -285,7 +285,7 @@ async def get_recent_activity(
 async def list_feedback(
     request: Request,
     user: dict = Depends(require_admin),
-    page: int = Query(default=1, ge=1, description="Page number"),
+    page: int = Query(default=1, ge=1, le=100_000, description="Page number"),
     page_size: int = Query(default=20, ge=1, le=100, description="Items per page"),
     vote: str = Query(default=None, description="Filter by vote: 'up' or 'down'"),
 ):

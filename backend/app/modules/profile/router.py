@@ -93,10 +93,18 @@ async def delete_analysis(
     request: Request,
     user: dict = Depends(get_current_user_from_token),
 ):
+    """Delete the document this run belongs to, and with it all of its runs.
+
+    The run_id is an address, not the unit of deletion: the history page shows
+    one row per document (frontend/app/[locale]/history/page.tsx) and identifies
+    each row by one of its run ids, so removing that row means removing the
+    document. A re-analysed document therefore loses every one of its runs here,
+    which is intended -- see repo.soft_delete_document_by_run.
+    """
     pool = _pool(request)
     user_id = uuid.UUID(user["sub"])
     async with pool.acquire() as conn:
-        deleted = await repo.soft_delete_run(conn, run_id, user_id)
+        deleted = await repo.soft_delete_document_by_run(conn, run_id, user_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis not found")
 
@@ -263,7 +271,7 @@ async def get_history(
     request: Request,
     user: dict = Depends(get_current_user_from_token),
     limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
 ):
     pool = _pool(request)
     user_id = uuid.UUID(user["sub"])

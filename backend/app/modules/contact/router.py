@@ -9,7 +9,6 @@ account password).
 """
 import logging
 import os
-import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.base import MIMEBase
@@ -18,6 +17,7 @@ from email import encoders
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import EmailStr, TypeAdapter, ValidationError
 
+from app.core import email as mailer
 from app.core.ratelimit import check_rate_limit, client_ip, rl_key
 
 router = APIRouter()
@@ -69,10 +69,7 @@ async def send_contact(
                 detail=f"PDF attachment exceeds {MAX_PDF_BYTES} bytes",
             )
 
-    smtp_user = os.getenv("SMTP_USER")
-    smtp_password = os.getenv("SMTP_PASSWORD")
-    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
-    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user, smtp_password, _, _ = mailer.smtp_credentials()
     if not smtp_user or not smtp_password:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -108,11 +105,10 @@ async def send_contact(
         )
         msg.attach(part)
 
+    # Sent from a worker thread (app.core.email): a blocking smtplib call in
+    # this async handler stalled every other request while SMTP was slow.
     try:
-        with smtplib.SMTP(smtp_host, smtp_port) as server:
-            server.starttls()
-            server.login(smtp_user, smtp_password)
-            server.sendmail(smtp_user, [recipient], msg.as_string())
+        await mailer.send_message(msg, [recipient])
     except Exception as exc:
         logger.error("SMTP send failed: %s", exc)
         raise HTTPException(

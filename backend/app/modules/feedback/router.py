@@ -77,14 +77,38 @@ async def submit_feedback(
         logger.debug("DB pool not available — feedback not persisted")
         return FeedbackResponse(success=True)
 
+    # run_id/finding_id are client-supplied. Before this gate, a second user --
+    # or an unauthenticated guest -- could post a vote against any run whose id
+    # they had and it landed in that run's feedback, visible in the admin view.
+    # The vote's own content is still recorded, since this endpoint never fails
+    # a user's vote; only the attribution is dropped when it can't be proven.
+    # Guest runs have no owner, so a guest vote is always stored unattributed.
+    run_id, finding_id = body.run_id, body.finding_id
+    if run_id is not None or finding_id is not None:
+        owned = False
+        if user_id is not None:
+            try:
+                async with pool.acquire(timeout=5.0) as conn:
+                    owned = await repo.feedback_target_owned_by_user(
+                        conn, run_id, finding_id, user_id
+                    )
+            except Exception:
+                logger.warning("Feedback ownership check failed", exc_info=True)
+        if not owned:
+            logger.info(
+                "Feedback run/finding not owned by the caller (user=%s) — storing unattributed",
+                user_id or "guest",
+            )
+            run_id = finding_id = None
+
     try:
         async with pool.acquire(timeout=5.0) as conn:
             await repo.insert_feedback(
                 conn=conn,
                 feedback_type=feedback_type,
                 vote=body.vote,
-                run_id=body.run_id,
-                finding_id=body.finding_id,
+                run_id=run_id,
+                finding_id=finding_id,
                 user_id=user_id,
                 flagged_text=body.flagged_text,
                 severity=body.severity,

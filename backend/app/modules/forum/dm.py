@@ -11,6 +11,8 @@ import logging
 import uuid
 from typing import Optional
 
+import asyncpg
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 
 from app.core import blob_storage
@@ -170,20 +172,31 @@ async def send_dm(
         media_type = "image" if file.content_type.startswith("image/") else "video"
         data = await file.read()
 
+    # The recipient lookup gets its own short connection, RELEASED before
+    # moderation. moderate_or_raise() waits on the shared model semaphore and
+    # then the model; holding a pool connection (max_size=10) across that
+    # stalled every other request -- 3.77s for an unrelated GET with 12 DMs in
+    # flight, against 0.04s for create_post, which moderates outside its
+    # acquire. See app/modules/forum/posts.py.
     async with pool.acquire() as conn:
         recipient = await conn.fetchrow("SELECT user_id FROM users WHERE user_id = $1", recipient_user_id)
-        if recipient is None:
+    if recipient is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipient not found")
+
+    await check_forum_limits(request, sender_id, scope="dm", media_size=len(data) if data is not None else None)
+    await moderate_or_raise(body)
+
+    media_ref = None
+    if data is not None:
+        sha256 = hashlib.sha256(data).hexdigest()
+        media_ref = await blob_storage.upload_file_bytes(sha256, file.filename or "upload.bin", data)
+
+    async with pool.acquire() as conn:
+        try:
+            row = await conn.fetchrow(_INSERT_DM_SQL, sender_id, recipient_user_id, body, media_ref, media_type)
+        except asyncpg.ForeignKeyViolationError:
+            # The recipient was deleted between the lookup above and this insert.
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipient not found")
-
-        await check_forum_limits(request, sender_id, scope="dm", media_size=len(data) if data is not None else None)
-        await moderate_or_raise(body)
-
-        media_ref = None
-        if data is not None:
-            sha256 = hashlib.sha256(data).hexdigest()
-            media_ref = await blob_storage.upload_file_bytes(sha256, file.filename or "upload.bin", data)
-
-        row = await conn.fetchrow(_INSERT_DM_SQL, sender_id, recipient_user_id, body, media_ref, media_type)
 
     record_forum_action("dm")
     message = _row_to_message(row)
@@ -242,7 +255,7 @@ async def search_users(
 async def get_thread(
     other_user_id: str,
     limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=1_000_000),
     user: dict = Depends(current_user),
     pool=Depends(db_pool),
 ):

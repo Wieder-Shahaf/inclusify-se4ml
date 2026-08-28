@@ -4,8 +4,6 @@ User manager for FastAPI Users.
 Handles user lifecycle events and password management.
 """
 import logging
-import os
-import smtplib
 import uuid
 from email.mime.text import MIMEText
 from typing import Optional
@@ -13,6 +11,7 @@ from typing import Optional
 from fastapi import Request
 from fastapi_users import BaseUserManager, UUIDIDMixin
 
+from app.core import email as mailer
 from app.db.models import User
 from app.core.config import settings
 
@@ -78,11 +77,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             </div>
         """
 
-        # Env names match modules/contact/router.py. Sync send in an async
-        # handler mirrors the contact router; a couple of blocked seconds on a
-        # rare, already rate-limited endpoint isn't worth an executor hop.
-        smtp_user = os.getenv("SMTP_USER")
-        smtp_password = os.getenv("SMTP_PASSWORD")
+        # The send runs in a worker thread (app.core.email) -- this endpoint is
+        # unauthenticated, and a blocking smtplib call here froze the whole
+        # event loop for every other request while the mail server was slow.
+        smtp_user, smtp_password, _, _ = mailer.smtp_credentials()
         if not smtp_user or not smtp_password:
             logger.warning("SMTP_USER/SMTP_PASSWORD not set — skipping email send")
             return
@@ -92,12 +90,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         msg["To"] = user.email
         msg["Subject"] = subject
         try:
-            with smtplib.SMTP(
-                os.getenv("SMTP_HOST", "smtp.gmail.com"), int(os.getenv("SMTP_PORT", "587"))
-            ) as server:
-                server.starttls()
-                server.login(smtp_user, smtp_password)
-                server.sendmail(smtp_user, [user.email], msg.as_string())
+            await mailer.send_message(msg, [user.email])
             logger.info(f"Reset email sent to {user.email}")
         except Exception as e:
             logger.error(f"Failed to send reset email to {user.email} via SMTP: {e}")
