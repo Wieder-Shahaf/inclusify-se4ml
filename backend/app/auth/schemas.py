@@ -8,6 +8,7 @@ Uses FastAPI Users base schemas with custom validation rules:
 import uuid
 
 from fastapi_users import schemas
+from pydantic import Field
 
 
 class UserRead(schemas.BaseUser[uuid.UUID]):
@@ -21,31 +22,15 @@ class UserCreate(schemas.BaseUserCreate):
 
     Validation:
     - email: Must be valid email format (inherited from BaseUserCreate)
-    - password: Minimum 8 characters
+    - password: 8-128 characters
+
+    The length check is a Field constraint rather than a custom ``__init__``.
+    An ``__init__`` runs before Pydantic has checked the declared type, so
+    ``len(data["password"])`` raised TypeError -- and HTTP 500 -- for
+    ``{"password": null}`` or a numeric password, instead of a 422.
     """
 
-    password: str  # Will be validated by field_validator
-
-    def __init__(self, **data):
-        # Validate password length before parent init
-        if "password" in data and len(data["password"]) < 8:
-            from pydantic import ValidationError
-            from pydantic_core import InitErrorDetails, PydanticCustomError
-
-            raise ValidationError.from_exception_data(
-                "UserCreate",
-                [
-                    InitErrorDetails(
-                        type=PydanticCustomError(
-                            "string_too_short",
-                            "String should have at least 8 characters",
-                        ),
-                        loc=("password",),
-                        input=data["password"],
-                    )
-                ],
-            )
-        super().__init__(**data)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class UserUpdate(schemas.BaseUserUpdate):

@@ -37,6 +37,26 @@ class TestUserCreateSchema:
         errors = exc_info.value.errors()
         assert any("password" in str(e).lower() or "min_length" in str(e).lower() for e in errors)
 
+    @pytest.mark.parametrize("bad", [None, 12345678, ["password123"], {"a": 1}])
+    def test_non_string_password_is_a_validation_error(self, bad):
+        """A wrong-typed password must raise ValidationError, never TypeError.
+
+        Regression: a custom __init__ called len() before Pydantic had checked
+        the type, so POST /auth/jwt/register with {"password": null} or a
+        numeric password returned HTTP 500 instead of 422.
+        """
+        from app.auth.schemas import UserCreate
+
+        with pytest.raises(ValidationError):
+            UserCreate(email="test@example.com", password=bad)
+
+    def test_password_over_128_chars_rejects(self):
+        """Passwords are capped so an oversized body is not handed to bcrypt."""
+        from app.auth.schemas import UserCreate
+
+        with pytest.raises(ValidationError):
+            UserCreate(email="test@example.com", password="a" * 129)
+
     def test_password_exactly_8_chars_passes(self):
         """UserCreate should accept password of exactly 8 characters."""
         from app.auth.schemas import UserCreate
