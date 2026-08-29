@@ -5,8 +5,12 @@ import { test, expect, type Page } from '@playwright/test';
 // counterpart HASN'T seen (both delete options offered) and one they HAVE
 // (only "delete for me"), then drives the browser UI.
 
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-const APP = process.env.APP_URL || 'http://localhost:3000';
+// Default to the nginx edge, which is the single published entry point of the
+// Compose stack (CONTRACT-TOPO): the backend has no published port, so the old
+// localhost:8000 default made this spec fail at the first fetch on a stack
+// brought up exactly as the README documents.
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost';
+const APP = process.env.APP_URL || 'http://localhost';
 const PW = 'Passw0rd!123';
 
 async function register(email: string) {

@@ -156,6 +156,86 @@ jobs:
       - name: Run tests
         run: cd frontend && npm test
 
+  e2e:
+    name: End-to-End Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The spec drives a real browser against the whole Compose stack through
+      # the nginx edge, so the forum feature must be on (it exercises the DM
+      # delete dialog) and the mock provider stands in for the GPU.
+      - name: Create minimal .env for CI
+        run: |
+          cat > .env <<'EOF'
+          PGHOST=postgres
+          PGPORT=5432
+          PGDATABASE=inclusify
+          PGUSER=postgres
+          PGPASSWORD=devpassword
+          PGSSL=
+          JWT_SECRET=MeSCtFGicG+gC44HNTnrCEaDI9lqqf5aH/t8JdlmZOZcJgs2
+          GOOGLE_CLIENT_ID=
+          GOOGLE_CLIENT_SECRET=
+          FRONTEND_URL=http://localhost
+          NEXT_PUBLIC_API_URL=http://localhost
+          FEATURE_QUEUE=true
+          FEATURE_FORUM=true
+          ALLOWED_ORIGINS=http://localhost,http://127.0.0.1
+          VLLM_URL=http://localhost:8001
+          VLLM_API_KEY=
+          REDIS_URL=redis://localhost:6379
+          BUILD_TARGET=development
+          LLM_PROVIDER=mock
+          MOCK_LLM_DELAY_MS=0
+          OTEL_EXPORTER_OTLP_ENDPOINT=
+          EOF
+
+      - name: Start stack with docker compose
+        run: |
+          docker compose --profile dev up -d --build \
+            backend worker postgres redis azurite frontend nginx
+        env:
+          BUILD_TARGET: development
+
+      - name: Wait for the edge to serve both tiers
+        run: |
+          timeout 300 bash -c '
+            until curl -f -s http://localhost/api/v1/config >/dev/null 2>&1 \
+               && curl -f -s http://localhost/en >/dev/null 2>&1; do
+              echo "Waiting for the stack..."
+              sleep 5
+            done
+          '
+
+      - name: Install Playwright browser
+        run: cd frontend && npx playwright install --with-deps chromium
+
+      - name: Run end-to-end tests
+        run: cd frontend && npm run test:e2e
+
+      - name: Upload traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: frontend/test-results/
+          retention-days: 7
+
+      - name: Clean up
+        if: always()
+        run: docker compose down -v
+
   sanity:
     name: Repo Sanity
     runs-on: ubuntu-latest
