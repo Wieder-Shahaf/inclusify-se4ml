@@ -82,6 +82,9 @@ build/
 *.bin
 ml/data/raw/
 ml/data/private/
+# Training corpora and the Achva source PDFs: ~47 MB of inputs to the ML
+# pipeline, not to the application. Anchored so ml/data/ is unaffected.
+/data/
 
 # Training checkpoints and logs (too large for git)
 ml/adapters/*/checkpoint-*/
