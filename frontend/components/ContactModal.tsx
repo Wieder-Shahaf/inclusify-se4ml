@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -41,6 +41,14 @@ interface ContactModalProps {
   analysis?: AnalysisData | null;
   fileName?: string;
   locale?: string;
+  // A report the caller has already rendered, attached as-is. My Analyses uses
+  // this: a stored run's PDF has to be rebuilt with its persisted score,
+  // filtered findings and counts, and the plain `analysis` path below does not
+  // pass those — so rebuilding here would attach a report whose numbers
+  // disagree with the one the same row downloads.
+  reportBlob?: Blob | null;
+  defaultSubject?: string;
+  defaultMessage?: string;
 }
 
 const schema = z.object({
@@ -50,7 +58,16 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>;
 
-export default function ContactModal({ open, onClose, analysis, fileName, locale }: ContactModalProps) {
+export default function ContactModal({
+  open,
+  onClose,
+  analysis,
+  fileName,
+  locale,
+  reportBlob,
+  defaultSubject,
+  defaultMessage,
+}: ContactModalProps) {
   const t = useTranslations('contact');
   const { user } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -62,13 +79,22 @@ export default function ContactModal({ open, onClose, analysis, fileName, locale
     formState: { errors },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
+    defaultValues: { subject: defaultSubject ?? '', message: defaultMessage ?? '' },
   });
+
+  // The modal stays mounted, so defaultValues alone would only apply the first
+  // time. Re-seed on each open, and only then, so it never overwrites what the
+  // user is part-way through typing.
+  useEffect(() => {
+    if (open) reset({ subject: defaultSubject ?? '', message: defaultMessage ?? '' });
+  }, [open, defaultSubject, defaultMessage, reset]);
 
   const onSubmit = async (data: FormData) => {
     setIsSubmitting(true);
     try {
-      let pdfBlob: Blob | undefined;
-      if (analysis) {
+      // Already-rendered report wins; only fall back to rendering one here.
+      let pdfBlob: Blob | undefined = reportBlob ?? undefined;
+      if (!pdfBlob && analysis) {
         const dataUri = await exportReport(analysis, {
           fileName: fileName || 'analysis',
           locale,
@@ -154,7 +180,7 @@ export default function ContactModal({ open, onClose, analysis, fileName, locale
               </div>
             )}
 
-            {analysis && (
+            {(analysis || reportBlob) && (
               <div className="flex items-center gap-2 text-sm text-green-600 dark:text-green-400 mb-4">
                 <CheckCircle className="w-4 h-4" />
                 <span>{t('attachReport')}</span>
