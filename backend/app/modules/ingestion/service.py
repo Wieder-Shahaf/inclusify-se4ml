@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import tempfile
+import threading
 import time
 
 from pypdf import PdfReader
@@ -10,44 +11,99 @@ from pypdf.errors import PdfReadError
 logger = logging.getLogger(__name__)
 
 MAX_PAGES = 50
-_docling_converter = None
+# Pages sampled by the text-layer probe before choosing an OCR mode.
+_OCR_PROBE_PAGES = 5
+# Below this many extracted characters per sampled page, call the PDF scanned.
+_OCR_MIN_CHARS_PER_PAGE = 100
+
+# Keyed by force_full_page_ocr: scanned PDFs need a different pipeline than
+# text ones, and each converter holds its own copy of the layout/table models.
+_docling_converters = {}
 _hybrid_chunker = None
+# Arq runs several jobs concurrently in ONE thread pool, so these lazy globals
+# are touched from multiple threads at once. Unguarded, two jobs each built a
+# converter and loaded a second copy of the models (seen in production as
+# "Docling converter initialized" twice in the same millisecond).
+_init_lock = threading.Lock()
 
 def _get_hybrid_chunker():
     global _hybrid_chunker
-    if _hybrid_chunker is None:
-        from docling.chunking import HybridChunker
-        _hybrid_chunker = HybridChunker()
-        logger.info("Docling HybridChunker initialized")
-    return _hybrid_chunker
+    with _init_lock:
+        if _hybrid_chunker is None:
+            from docling.chunking import HybridChunker
+            _hybrid_chunker = HybridChunker()
+            logger.info("Docling HybridChunker initialized")
+        return _hybrid_chunker
 
-def _get_docling_converter():
-    global _docling_converter
-    if _docling_converter is None:
+def _get_docling_converter(force_full_page_ocr: bool = False):
+    """Docling converter for one OCR mode, built once and cached.
+
+    force_full_page_ocr re-renders every page as an image and hands the whole
+    page to Tesseract. That is the only way to read a SCANNED page, and a
+    disaster on a page that already has a text layer — _needs_full_page_ocr
+    decides which a given PDF is.
+    """
+    with _init_lock:
+        converter = _docling_converters.get(force_full_page_ocr)
+        if converter is not None:
+            return converter
+
         from docling.document_converter import DocumentConverter, PdfFormatOption
         from docling.datamodel.pipeline_options import PdfPipelineOptions, TesseractCliOcrOptions
         from docling.datamodel.base_models import InputFormat
 
+        from app.core.config import settings
+
         pipeline_opts = PdfPipelineOptions()
-        # OCR scanned pages with Tesseract (Hebrew + English). Docling's default
-        # engine (EasyOCR) has no Hebrew model, so it must not be used here.
-        # Native text layers are still extracted directly — OCR only runs on
-        # bitmap regions, so text-based PDFs pay almost nothing extra.
+        # OCR with Tesseract (Hebrew + English). Docling's default engine
+        # (EasyOCR) has no Hebrew model, so it must not be used here. Without
+        # force_full_page_ocr, OCR runs only on detected bitmap regions — right
+        # for a text PDF's figures, useless on a scanned page (one big image
+        # yields ~0 text per page).
         pipeline_opts.do_ocr = True
-        # force_full_page_ocr: scanned pages are one big image — without it,
-        # only small detected bitmap fragments get OCR'd (~0 text per page).
         pipeline_opts.ocr_options = TesseractCliOcrOptions(
-            lang=["heb", "eng"], force_full_page_ocr=True
+            lang=["heb", "eng"], force_full_page_ocr=force_full_page_ocr
         )
         pipeline_opts.do_table_structure = True
+        # Bound ONE conversion. Docling checks this between pages, so a
+        # pathological document aborts with partial text instead of running
+        # until arq's job_timeout reaps the job — which does NOT stop the work:
+        # run_in_executor threads are not cancellable, so the OCR kept burning
+        # cores behind every job that followed (observed: Tesseract still
+        # spawning 50s after two jobs were failed at 900s).
+        pipeline_opts.document_timeout = settings.DOCLING_TIMEOUT_S
 
-        _docling_converter = DocumentConverter(
+        converter = DocumentConverter(
             format_options={
                 InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_opts),
             }
         )
-        logger.info("Docling converter initialized")
-    return _docling_converter
+        _docling_converters[force_full_page_ocr] = converter
+        logger.info("Docling converter initialized: force_full_page_ocr=%s", force_full_page_ocr)
+        return converter
+
+
+def _needs_full_page_ocr(reader, page_count: int) -> bool:
+    """True when a PDF has no usable text layer, i.e. it is scanned.
+
+    Probes the first few pages with pypdf, which is already open for the page
+    check and costs milliseconds. Any failure falls back to OCR — the previous
+    unconditional behaviour — so a probe bug can only cost time, never text.
+    """
+    sampled = min(_OCR_PROBE_PAGES, page_count) or 1
+    try:
+        chars = sum(
+            len((reader.pages[i].extract_text() or "").strip()) for i in range(sampled)
+        )
+    except Exception:
+        logger.warning("Text-layer probe failed — assuming a scanned PDF", exc_info=True)
+        return True
+    scanned = chars < _OCR_MIN_CHARS_PER_PAGE * sampled
+    logger.info(
+        "Text-layer probe: sampled_pages=%d chars=%d force_full_page_ocr=%s",
+        sampled, chars, scanned,
+    )
+    return scanned
 
 def _extract_docx_fallback(file_bytes: bytes) -> dict:
     """Extract text from DOCX using python-docx when docling is unavailable."""
@@ -125,6 +181,7 @@ def _parse_document_sync(file_bytes: bytes, filename: str, max_pages: int = MAX_
         page_count = 0
         pdf_title = None
         pdf_author = None
+        force_full_page_ocr = False
 
         # TXT passthrough — Docling adds no value for plain text and often
         # introduces spurious layout artifacts, so decode the bytes directly.
@@ -161,6 +218,12 @@ def _parse_document_sync(file_bytes: bytes, filename: str, max_pages: int = MAX_
                         pdf_title = reader.metadata.title
                     if reader.metadata.author:
                         pdf_author = reader.metadata.author
+
+                # Only SCANNED PDFs get full-page OCR. Forcing it on every PDF
+                # re-OCR'd text pypdf can read for free: a 20-page paper cost
+                # ~110s of Tesseract, and two of those running together on the
+                # 4-core VM blew past arq's 900s job_timeout.
+                force_full_page_ocr = _needs_full_page_ocr(reader, page_count)
             except PdfReadError as e:
                 msg = str(e).lower()
                 if "password" in msg or "encrypted" in msg:
@@ -192,11 +255,34 @@ def _parse_document_sync(file_bytes: bytes, filename: str, max_pages: int = MAX_
             else:
                 return {"error": f"Unsupported format {ext} (docling not installed)"}
 
+        from app.core.config import settings
+        docling_timeout = settings.DOCLING_TIMEOUT_S
+
         _t0 = time.monotonic()
         logger.info("Docling conversion started: filename=%s ext=%s", filename, ext)
-        converter = _get_docling_converter()
+        converter = _get_docling_converter(force_full_page_ocr)
         result = converter.convert(temp_path)
-        logger.info("Docling conversion completed: filename=%s elapsed_s=%.3f", filename, time.monotonic() - _t0)
+        _elapsed = time.monotonic() - _t0
+        logger.info(
+            "Docling conversion completed: filename=%s elapsed_s=%.3f status=%s",
+            filename, _elapsed, getattr(result, "status", None),
+        )
+        if getattr(getattr(result, "status", None), "name", "SUCCESS") != "SUCCESS":
+            logger.warning(
+                "Docling conversion incomplete: filename=%s status=%s", filename, result.status
+            )
+        # A DOCLING_TIMEOUT_S abort returns PARTIAL_SUCCESS with only the pages
+        # it finished — a 23-page paper came back as 3k of 65k characters. Fail
+        # rather than hand the analyzer a silent 5% of the document and let it
+        # report a confident score (the same trap as the empty-result runs that
+        # PR #95 made fail loudly). Elapsed is the discriminator: other causes of
+        # PARTIAL_SUCCESS (a few unreadable pages) still go through with a warning.
+        if _elapsed >= docling_timeout:
+            logger.error(
+                "Docling conversion hit DOCLING_TIMEOUT_S: filename=%s elapsed_s=%.1f limit_s=%.1f",
+                filename, _elapsed, docling_timeout,
+            )
+            return {"error": "This document took too long to read. Try a smaller file, or a text PDF rather than a scan."}
         doc_dict = result.document.export_to_dict()
         items = doc_dict.get("texts", [])
 
@@ -369,10 +455,46 @@ async def parse_document_async(file_bytes: bytes, filename: str) -> dict:
     return await loop.run_in_executor(None, _parse_document_sync, file_bytes, filename)
 
 
+def _warm_up_sync() -> None:
+    """Build the converter AND run one throwaway conversion.
+
+    Constructing a DocumentConverter only registers the format options —
+    Docling builds the pipeline and loads the layout/table models lazily, on
+    the first convert(). Warming just the converter left ~70s of model
+    loading (plus a Hugging Face download) inside the first real job's
+    timeout budget, which is what this is meant to avoid.
+    """
+    import io
+    from pypdf import PdfWriter
+
+    converter = _get_docling_converter(False)
+    _get_hybrid_chunker()
+
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buf = io.BytesIO()
+    writer.write(buf)
+    fd, path = tempfile.mkstemp(suffix=".pdf")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(buf.getvalue())
+        converter.convert(path)
+    finally:
+        if os.path.exists(path):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+
 async def warm_up_docling() -> None:
-    """Pre-load Docling model weights at startup so the first upload is not slow."""
+    """Pre-load Docling model weights at startup so the first upload is not slow.
+
+    Only the common no-forced-OCR converter is warmed: the scanned-PDF one is a
+    second copy of the same models, built lazily if a scanned PDF shows up.
+    """
     loop = asyncio.get_running_loop()
     logger.info("Docling warm-up started — loading model weights")
-    await loop.run_in_executor(None, _get_docling_converter)
-    await loop.run_in_executor(None, _get_hybrid_chunker)
-    logger.info("Docling warm-up complete")
+    _t0 = time.monotonic()
+    await loop.run_in_executor(None, _warm_up_sync)
+    logger.info("Docling warm-up complete: elapsed_s=%.1f", time.monotonic() - _t0)

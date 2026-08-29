@@ -107,6 +107,13 @@ class Settings(BaseSettings):
     # pasting huge texts could hit.
     ANALYSIS_TIMEOUT_S: float = 420.0
 
+    # Cap on ONE Docling conversion. Docling checks it between pages, so a
+    # pathological PDF aborts with partial text instead of running until arq's
+    # job_timeout (900s) reaps the job -- which does NOT stop the work, since
+    # run_in_executor threads are not cancellable. Sized to leave room for
+    # ANALYSIS_TIMEOUT_S inside the same job budget.
+    DOCLING_TIMEOUT_S: float = 300.0
+
     # Hard ceiling on the text one /analyze request may carry. The detector
     # fans out one model call per sentence, so without this the only bound was
     # nginx's 50 MB body limit -- a single request bought ~1.25M model calls
@@ -147,6 +154,12 @@ class Settings(BaseSettings):
     # `running` at once. Kept below QUEUE_MAX_CONCURRENT so a picked-up job always
     # gets a model slot immediately (no job stuck "running" while waiting on the
     # semaphore). Raise for throughput; lower to make the queue more demonstrable.
+    # ponytail: sized for the model-call phase (I/O bound, concurrency helps).
+    # The extraction phase is CPU bound and does NOT: measured on 4 cores,
+    # 3 concurrent Docling conversions take 3.7x as long each, so throughput is
+    # flat and only latency suffers. Fine at 3 with DOCLING_TIMEOUT_S bounding
+    # each conversion; if extraction latency ever matters, gate convert() behind
+    # a 1-slot semaphore rather than lowering this and serialising the LLM phase too.
     QUEUE_WORKER_MAX_JOBS: int = 3
 
     # Azure Blob Storage

@@ -148,6 +148,17 @@ async def _startup(ctx):
 
     ctx["db_pool"] = await create_db_pool()
 
+    # Extraction runs HERE, not in the API process, so the worker needs its own
+    # Docling warm-up (main.py's lifespan only covers the backend). Without it
+    # the first job paid model download + init (~14s observed) out of its own
+    # job_timeout budget, and a slow HF Hub could fail it outright.
+    # Lazy import: keeps Docling out of the worker's import path (see tasks.py).
+    try:
+        from app.modules.ingestion.service import warm_up_docling
+        await warm_up_docling()
+    except Exception as e:
+        logger.warning("Docling warm-up failed (will retry on first job): %s", e)
+
     if not settings.FEATURE_QUEUE:
         logger.info("_startup: FEATURE_QUEUE is off — dispatcher not started")
         return

@@ -211,3 +211,187 @@ class TestUploadEndpoint:
             )
             assert response.status_code == 400
             assert "corrupted" in response.json()["detail"]
+
+
+class TestFullPageOcrProbe:
+    """Full-page OCR is for scanned PDFs only.
+
+    Forcing it on every PDF re-OCR'd text pypdf already had: a 20-page paper
+    cost ~110s of Tesseract, and two of those at once on the 4-core VM blew
+    past arq's 900s job_timeout.
+    """
+
+    @staticmethod
+    def _reader(page_texts):
+        pages = []
+        for text in page_texts:
+            page = MagicMock()
+            page.extract_text.return_value = text
+            pages.append(page)
+        reader = MagicMock()
+        reader.pages = pages
+        reader.metadata = None
+        return reader
+
+    def test_text_layer_pdf_skips_full_page_ocr(self):
+        from app.modules.ingestion.service import _needs_full_page_ocr
+        reader = self._reader(["Lorem ipsum dolor sit amet. " * 40] * 20)
+        assert _needs_full_page_ocr(reader, 20) is False
+
+    def test_scanned_pdf_forces_full_page_ocr(self):
+        from app.modules.ingestion.service import _needs_full_page_ocr
+        reader = self._reader(["" for _ in range(20)])
+        assert _needs_full_page_ocr(reader, 20) is True
+
+    def test_extract_text_returning_none_forces_ocr(self):
+        from app.modules.ingestion.service import _needs_full_page_ocr
+        reader = self._reader([None] * 3)
+        assert _needs_full_page_ocr(reader, 3) is True
+
+    def test_probe_failure_falls_back_to_ocr(self):
+        """A broken probe must never cost text - it falls back to the old behaviour."""
+        from app.modules.ingestion.service import _needs_full_page_ocr
+        reader = MagicMock()
+        reader.pages.__getitem__.side_effect = ValueError("bad xref")
+        assert _needs_full_page_ocr(reader, 5) is True
+
+    def test_short_pdf_samples_only_its_pages(self):
+        from app.modules.ingestion.service import _needs_full_page_ocr
+        reader = self._reader(["Plenty of real text on this single page. " * 10])
+        assert _needs_full_page_ocr(reader, 1) is False
+
+    def test_parse_selects_converter_by_probe(self):
+        """End-to-end wiring: a text PDF must not build the OCR pipeline."""
+        from app.modules.ingestion.service import _parse_document_sync
+
+        reader = self._reader(["Readable body text, plenty of it. " * 20] * 5)
+
+        mock_result = MagicMock()
+        mock_result.document.export_to_text.return_value = "Readable body text."
+        mock_result.document.export_to_dict.return_value = {"texts": []}
+        mock_result.document.pages = {1: MagicMock()}
+        converter = MagicMock()
+        converter.convert.return_value = mock_result
+
+        chunker = MagicMock()
+        chunker.chunk.return_value = []
+
+        with patch("app.modules.ingestion.service.PdfReader", return_value=reader), \
+             patch("app.modules.ingestion.service._get_docling_converter", return_value=converter) as get_conv, \
+             patch("app.modules.ingestion.service._get_hybrid_chunker", return_value=chunker):
+            _parse_document_sync(b"%PDF-1.4 fake", "paper.pdf")
+
+        get_conv.assert_called_once_with(False)
+
+    def test_parse_forces_ocr_for_scanned_pdf(self):
+        from app.modules.ingestion.service import _parse_document_sync
+
+        reader = self._reader(["" for _ in range(5)])
+
+        mock_result = MagicMock()
+        mock_result.document.export_to_text.return_value = "OCR'd text."
+        mock_result.document.export_to_dict.return_value = {"texts": []}
+        mock_result.document.pages = {1: MagicMock()}
+        converter = MagicMock()
+        converter.convert.return_value = mock_result
+
+        chunker = MagicMock()
+        chunker.chunk.return_value = []
+
+        with patch("app.modules.ingestion.service.PdfReader", return_value=reader), \
+             patch("app.modules.ingestion.service._get_docling_converter", return_value=converter) as get_conv, \
+             patch("app.modules.ingestion.service._get_hybrid_chunker", return_value=chunker):
+            _parse_document_sync(b"%PDF-1.4 fake", "scan.pdf")
+
+        get_conv.assert_called_once_with(True)
+
+
+class TestConverterCache:
+    """The lazy converter globals are shared by concurrent arq jobs."""
+
+    def test_converter_cached_per_ocr_mode(self):
+        import app.modules.ingestion.service as svc
+
+        built = []
+
+        class FakeConverter:
+            def __init__(self, **kwargs):
+                built.append(kwargs)
+
+        original = dict(svc._docling_converters)
+        svc._docling_converters.clear()
+        try:
+            with patch("docling.document_converter.DocumentConverter", FakeConverter):
+                first = svc._get_docling_converter(False)
+                again = svc._get_docling_converter(False)
+                other = svc._get_docling_converter(True)
+
+            assert first is again, "same OCR mode must reuse one converter"
+            assert other is not first, "each OCR mode needs its own pipeline"
+            assert len(built) == 2
+        finally:
+            svc._docling_converters.clear()
+            svc._docling_converters.update(original)
+
+
+class TestExtractionTimeout:
+    """A DOCLING_TIMEOUT_S abort must fail, not return a truncated document."""
+
+    def test_timed_out_conversion_returns_error(self):
+        import time as _time
+        from app.core.config import settings
+        from app.modules.ingestion.service import _parse_document_sync
+
+        page = MagicMock()
+        page.extract_text.return_value = "Real body text on the page. " * 20
+        reader = MagicMock()
+        reader.pages = [page] * 5
+        reader.metadata = None
+
+        partial = MagicMock()
+        partial.status.name = "PARTIAL_SUCCESS"
+        # Docling returns what it managed to read before the cut-off.
+        partial.document.export_to_text.return_value = "only the first page"
+        partial.document.export_to_dict.return_value = {"texts": []}
+        partial.document.pages = {1: MagicMock()}
+
+        converter = MagicMock()
+        converter.convert.side_effect = lambda *a, **kw: (_time.sleep(0.05), partial)[1]
+
+        with patch("app.modules.ingestion.service.PdfReader", return_value=reader), \
+             patch.object(settings, "DOCLING_TIMEOUT_S", 0.01), \
+             patch("app.modules.ingestion.service._get_docling_converter", return_value=converter), \
+             patch("app.modules.ingestion.service._get_hybrid_chunker", return_value=MagicMock()):
+            result = _parse_document_sync(b"%PDF-1.4 fake", "slow.pdf")
+
+        assert "error" in result, "a cut-off conversion must not pass partial text through"
+        assert "too long" in result["error"]
+        assert "text" not in result
+
+    def test_fast_conversion_is_not_treated_as_timed_out(self):
+        from app.core.config import settings
+        from app.modules.ingestion.service import _parse_document_sync
+
+        page = MagicMock()
+        page.extract_text.return_value = "Real body text on the page. " * 20
+        reader = MagicMock()
+        reader.pages = [page] * 5
+        reader.metadata = None
+
+        ok = MagicMock()
+        ok.status.name = "SUCCESS"
+        ok.document.export_to_text.return_value = "Full document text."
+        ok.document.export_to_dict.return_value = {"texts": []}
+        ok.document.pages = {1: MagicMock()}
+
+        converter = MagicMock()
+        converter.convert.return_value = ok
+
+        with patch("app.modules.ingestion.service.PdfReader", return_value=reader), \
+             patch.object(settings, "DOCLING_TIMEOUT_S", 300.0), \
+             patch("app.modules.ingestion.service._get_docling_converter", return_value=converter), \
+             patch("app.modules.ingestion.service._get_hybrid_chunker", return_value=MagicMock(chunk=MagicMock(return_value=[]))):
+            result = _parse_document_sync(b"%PDF-1.4 fake", "quick.pdf")
+
+        assert "error" not in result
+        assert result["text"] == "Full document text."
