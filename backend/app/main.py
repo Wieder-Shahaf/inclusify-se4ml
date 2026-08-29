@@ -174,6 +174,55 @@ async def _migrate_one_active_job(pool) -> None:
         logger.warning("one-active-job-per-document migration skipped: %s", e)
 
 
+async def _migrate_user_delete_cascade(pool) -> None:
+    """Idempotent: deleting a user removes that user's data (migration 016).
+
+    documents.user_id was ON DELETE SET NULL, so DELETE /users/{id} left every
+    document behind owned by nobody — with its runs, findings and jobs, which
+    cascade from the document and so were never reached. Same for feedback
+    votes. audit_log.actor_user_id stays SET NULL on purpose.
+
+    Looks the constraints up by (table, referenced table) instead of trusting
+    Postgres' default naming, and rewrites one only when its delete rule is not
+    already 'c'; re-running is a no-op.
+
+    Does NOT retro-clean documents orphaned by earlier deletions: user_id IS
+    NULL is also a legitimate guest upload, so the two cannot be told apart
+    afterwards.
+    """
+    if pool is None:
+        return
+    for table in ("documents", "feedback"):
+        try:
+            async with pool.acquire(timeout=5.0) as conn:
+                existing = await conn.fetchval(
+                    """
+                    SELECT c.conname
+                      FROM pg_constraint c
+                      JOIN pg_class t ON t.oid = c.conrelid
+                      JOIN pg_class r ON r.oid = c.confrelid
+                     WHERE t.relname = $1
+                       AND r.relname = 'users'
+                       AND c.contype = 'f'
+                       AND c.confdeltype <> 'c'
+                    """,
+                    table,
+                )
+                if existing is None:
+                    continue
+                async with conn.transaction():
+                    await conn.execute(
+                        f'ALTER TABLE {table} DROP CONSTRAINT "{existing}"'
+                    )
+                    await conn.execute(
+                        f"ALTER TABLE {table} ADD CONSTRAINT {table}_user_id_fkey "
+                        "FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE"
+                    )
+            logger.info("user-delete-cascade migration applied to %s", table)
+        except Exception as e:
+            logger.warning("user-delete-cascade migration skipped for %s: %s", table, e)
+
+
 async def _migrate_feedback_one_vote(pool) -> None:
     """Idempotent: one feedback vote per (finding, user) (migration 015).
 
@@ -235,6 +284,7 @@ async def lifespan(app: FastAPI):
     await _migrate_analysis_run_score(app.state.db_pool)
     await _migrate_one_active_job(app.state.db_pool)
     await _migrate_feedback_one_vote(app.state.db_pool)
+    await _migrate_user_delete_cascade(app.state.db_pool)
 
     # Startup: create SQLAlchemy tables (for FastAPI Users)
     try:

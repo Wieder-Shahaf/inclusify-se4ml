@@ -270,6 +270,46 @@ async def delete_document(conn: asyncpg.Connection, document_id) -> list[str]:
     return orphaned
 
 
+async def blob_refs_owned_only_by_user(conn: asyncpg.Connection, user_id) -> list[str]:
+    """Blob refs that would be left dangling by deleting ``user_id``.
+
+    Call this BEFORE the delete: once the user row is gone the documents have
+    cascaded away with it and the refs are unrecoverable. Storage cannot be
+    reached by a foreign key, so this is the only thing standing between a
+    deleted account and its files living on in blob storage forever.
+
+    Blobs are content-addressed (identical bytes => shared ref), so a ref is
+    returned ONLY when no document outside this user's own still references it.
+    Same contract as delete_document/purge_cancelled: repo stays DB-only, the
+    caller does the storage I/O.
+    """
+    rows = await conn.fetch(
+        "SELECT text_storage_ref, file_storage_ref FROM documents WHERE user_id = $1",
+        user_id,
+    )
+    candidate_refs: set[str] = set()
+    for r in rows:
+        for ref in (r["text_storage_ref"], r["file_storage_ref"]):
+            if ref:
+                candidate_refs.add(ref)
+
+    orphaned: list[str] = []
+    for ref in candidate_refs:
+        shared = await conn.fetchval(
+            """
+            SELECT 1 FROM documents
+             WHERE (text_storage_ref = $1 OR file_storage_ref = $1)
+               AND user_id IS DISTINCT FROM $2
+             LIMIT 1
+            """,
+            ref,
+            user_id,
+        )
+        if not shared:
+            orphaned.append(ref)
+    return orphaned
+
+
 #  Added error_message parameter to handle 'failed' runs
 async def finish_run(
     conn: asyncpg.Connection,
