@@ -285,9 +285,23 @@ npx tsc --noEmit                  # typecheck (no npm script — this is the pat
 npm test                          # jest + Testing Library + jest-axe
 ```
 
+A backend run reports **22 skipped**, and that is the intended result. The
+`tests/test_vllm_integration.py` suite talks to a real model server, so it is
+gated on `VLLM_URL` being set to something other than `localhost` and answering
+on `/v1/models` — CI deliberately points that variable at localhost so the
+suite never burns GPU time on every push. Run it deliberately, against a live
+endpoint, when you want it:
+
+```bash
+VLLM_URL=http://<host>:8001 python -m pytest tests/test_vllm_integration.py -v
+```
+
+The two `test_blob_storage_integration.py` cases skip on the same principle and
+run as soon as Azurite is reachable — they pass against the Compose stack.
+
 ### CI/CD
 
-CI runs on **every push and pull request**: backend lint and tests, `pip-audit`, frontend lint and `npm audit`, frontend typecheck, a repo-structure check, a **queue stress test** against a real Compose stack with the mock model, and a **`gitleaks`** scan over the full git history.
+CI runs **9 jobs** on every push and pull request: backend lint and tests, `pip-audit`, frontend lint and `npm audit`, frontend typecheck, frontend unit tests, an **end-to-end browser test** driving the real UI through the nginx edge against a full Compose stack, a repo-structure check, a **queue stress test** against that stack with the mock model, and a **`gitleaks`** scan over the full git history.
 
 Deployment is **gated on that CI run**: `Build & Deploy` triggers on the CI workflow *completing* for `main` and refuses to run unless its conclusion is `success`, so a commit whose tests failed — or whose run was cancelled — never ships. On a green run, images are built to GHCR (tagged `latest` plus short-SHA) and **auto-deployed to the Azure VM over SSH** (`docker compose pull && up -d` — the VM never builds), after which the public HTTPS endpoint is health-checked.
 

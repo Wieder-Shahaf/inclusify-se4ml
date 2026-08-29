@@ -1659,7 +1659,6 @@
 
     .test-segment {
       display: flex;
-      min-width: 0;
       align-items: center;
       justify-content: center;
       padding: 2mm;
@@ -1672,12 +1671,12 @@
     }
 
     .test-segment.backend {
-      flex: 238 1 0;
+      flex: 493 1 auto;
       background: #ccefdc;
     }
 
     .test-segment.frontend {
-      flex: 46 1 0;
+      flex: 70 1 auto;
       background: #dcecff;
     }
 
@@ -1719,6 +1718,15 @@
       color: var(--ink-600);
       font-size: 2.75mm;
       line-height: 1.22;
+    }
+
+    /* `.jobs strong` is display:block for the section heading above, which also
+       caught the inline emphasis in this note and pushed every job name onto a
+       line of its own. Keep them inline, at the note's own size. */
+    .ci-note strong {
+      display: inline;
+      margin-bottom: 0;
+      font-size: inherit;
     }
 
     .harnesses {
@@ -2098,20 +2106,20 @@
 
       <article class="panel panel-green testing">
         <h2 class="section-title compact">Testing &amp; quality</h2>
-        <figure class="test-composition" aria-label="Composition of 284 automated tests: 238 backend and 46 frontend">
-          <figcaption><strong>284</strong><span>automated tests across the bilingual system</span></figcaption>
+        <figure class="test-composition" aria-label="Composition of 563 automated tests: 493 backend and 70 frontend">
+          <figcaption><strong>563</strong><span>automated tests across the bilingual system</span></figcaption>
           <div class="composition-bar">
-            <div class="test-segment backend">238 backend</div>
-            <div class="test-segment frontend">46 frontend</div>
+            <div class="test-segment backend">493 backend</div>
+            <div class="test-segment frontend">70 frontend</div>
           </div>
         </figure>
 
         <section class="jobs">
-          <strong>7 CI jobs in ci.yml</strong>
+          <strong>9 CI jobs in ci.yml</strong>
           <div class="job-list">
-            <span>backend-lint</span><span>backend-test</span><span>frontend-lint</span><span>frontend-typecheck</span><span>sanity</span><span>queue-stress</span><span>secret-scan</span>
+            <span>backend-lint</span><span>backend-test</span><span>frontend-lint</span><span>frontend-typecheck</span><span>frontend-test</span><span>e2e</span><span>sanity</span><span>queue-stress</span><span>secret-scan</span>
           </div>
-          <p class="ci-note"><strong>queue-stress</strong> runs a real Compose stack with the mock model; <strong>secret-scan</strong> runs gitleaks over the full git history.</p>
+          <p class="ci-note"><strong>e2e</strong> drives a real browser through the nginx edge against a full Compose stack; <strong>queue-stress</strong> runs that stack with the mock model; <strong>secret-scan</strong> runs gitleaks over the full git history. A further 22 backend tests are gated on a live GPU endpoint and skip without one.</p>
         </section>
 
         <section class="harnesses">
