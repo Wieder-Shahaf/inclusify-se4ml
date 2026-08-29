@@ -76,6 +76,8 @@ async def get_analysis_detail(
                 "confidence": f["confidence"],
                 "explanation": f["explanation"],
                 "excerpt": f["excerpt_redacted"],
+                # The caller's own 'up'/'down' vote on this finding, or None.
+                "my_vote": f["my_vote"],
                 "suggestion": f["replacement_text"],
                 "citation": (
                     {"name": f["source_name"], "url": f["source_url"]}

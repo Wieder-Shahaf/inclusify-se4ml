@@ -272,6 +272,15 @@ CREATE INDEX idx_feedback_run ON feedback(run_id);
 CREATE INDEX idx_feedback_finding ON feedback(finding_id);
 CREATE INDEX idx_feedback_type ON feedback(feedback_type);
 
+-- One vote per (finding, user): a repeat vote is a change of opinion, not a
+-- second data point, so the admin dashboard's totals can't be inflated by
+-- re-voting. Partial because guest votes (user_id NULL) and votes stripped of
+-- attribution by the ownership gate (finding_id NULL) are anonymous and cannot
+-- be deduplicated. See db/migrations/015_feedback_one_vote_per_finding.sql.
+CREATE UNIQUE INDEX uq_feedback_one_vote_per_finding
+  ON feedback (finding_id, user_id)
+  WHERE finding_id IS NOT NULL AND user_id IS NOT NULL;
+
 -- 13) Usage Events
 CREATE TABLE usage_events (
   event_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

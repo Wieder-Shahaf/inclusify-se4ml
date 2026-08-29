@@ -2,6 +2,7 @@
 
 import { ThumbsUp, ThumbsDown } from 'lucide-react';
 
+import { cn } from '@/lib/utils';
 import { submitFeedback, type FindingDetail } from '@/lib/api/client';
 
 // Per-finding feedback (thumbs up/down) on a STORED run. This is the same
@@ -10,6 +11,11 @@ import { submitFeedback, type FindingDetail } from '@/lib/api/client';
 // the backend's ownership gate attributes the vote instead of dropping it to
 // anonymous. Without this, the admin Feedback tab only ever saw votes from the
 // live analyze session and stayed empty for everything in My Analyses.
+//
+// A vote is the user's CURRENT opinion, not an event: re-voting REPLACES the
+// previous one (upsert onto uq_feedback_one_vote_per_finding, migration 015),
+// so the admin totals can't be inflated by clicking twice. That is also why
+// both buttons stay on screen after voting — the user can correct a misclick.
 export function FindingFeedback({
   finding,
   runId,
@@ -24,7 +30,7 @@ export function FindingFeedback({
   isHe: boolean;
 }) {
   const handleVote = (v: 'up' | 'down') => {
-    if (vote) return; // one vote per finding per session — matches the side panel
+    if (vote === v) return; // same opinion again — nothing to record
     onVote(finding.finding_id, v);
     submitFeedback({
       vote: v,
@@ -41,29 +47,35 @@ export function FindingFeedback({
     });
   };
 
-  if (vote) {
-    return (
-      <div className="flex items-center gap-2 pt-1">
-        {vote === 'up'
-          ? <ThumbsUp className="w-3.5 h-3.5 text-green-600 dark:text-green-400 shrink-0" />
-          : <ThumbsDown className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />}
-        <span className="text-[11px] text-slate-600 dark:text-slate-300">
-          {isHe ? 'תודה!' : 'Thanks for the feedback!'}
-        </span>
-      </div>
-    );
-  }
+  const base =
+    'flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-medium transition-all';
+  const idle = 'border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300';
 
   return (
     <div className="flex items-center gap-2 pt-1">
       <span className="text-[11px] text-slate-500 dark:text-slate-400 flex-1">
-        {isHe ? 'האם הדגל הזה מועיל?' : 'Was this flag helpful?'}
+        {vote
+          ? isHe
+            ? 'תודה! אפשר לשנות את הדירוג.'
+            : 'Thanks! You can change your rating.'
+          : isHe
+            ? 'האם הדגל הזה מועיל?'
+            : 'Was this flag helpful?'}
       </span>
       <div className="flex gap-1.5 shrink-0">
         <button
           onClick={() => handleVote('up')}
           aria-label={isHe ? 'כן' : 'Yes'}
-          className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-600 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-green-400 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-900/20 dark:hover:text-green-400 transition-all"
+          aria-pressed={vote === 'up'}
+          className={cn(
+            base,
+            vote === 'up'
+              ? 'border-green-400 bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
+              : cn(
+                  idle,
+                  'hover:border-green-400 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-900/20 dark:hover:text-green-400',
+                ),
+          )}
         >
           <ThumbsUp className="w-3 h-3" />
           {isHe ? 'כן' : 'Yes'}
@@ -71,7 +83,16 @@ export function FindingFeedback({
         <button
           onClick={() => handleVote('down')}
           aria-label={isHe ? 'לא' : 'No'}
-          className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-600 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-rose-400 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-900/20 dark:hover:text-rose-400 transition-all"
+          aria-pressed={vote === 'down'}
+          className={cn(
+            base,
+            vote === 'down'
+              ? 'border-rose-400 bg-rose-50 text-rose-700 dark:bg-rose-900/20 dark:text-rose-400'
+              : cn(
+                  idle,
+                  'hover:border-rose-400 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-900/20 dark:hover:text-rose-400',
+                ),
+          )}
         >
           <ThumbsDown className="w-3 h-3" />
           {isHe ? 'לא' : 'No'}
@@ -80,4 +101,3 @@ export function FindingFeedback({
     </div>
   );
 }
-

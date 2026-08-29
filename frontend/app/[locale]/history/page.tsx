@@ -250,12 +250,24 @@ function DetailModal({ runId, locale, onClose }: { runId: string; locale: string
   // re-expanding a row must not hand out a second vote for one already sent.
   const [votes, setVotes] = useState<Record<string, 'up' | 'down'>>({});
   const handleVote = useCallback((findingId: string, vote: 'up' | 'down') => {
-    setVotes(prev => (prev[findingId] ? prev : { ...prev, [findingId]: vote }));
+    setVotes(prev => ({ ...prev, [findingId]: vote }));
   }, []);
 
   useEffect(() => {
     getAnalysisDetail(runId)
-      .then(setDetail)
+      .then(d => {
+        setDetail(d);
+        // Seed from the server so a re-opened analysis shows the votes this
+        // user already cast, rather than offering them a fresh vote on
+        // something they've rated before.
+        setVotes(
+          Object.fromEntries(
+            d.findings
+              .filter(f => f.my_vote === 'up' || f.my_vote === 'down')
+              .map(f => [f.finding_id, f.my_vote as 'up' | 'down'])
+          )
+        );
+      })
       .catch(() => setError(true))
       .finally(() => setLoading(false));
   }, [runId]);

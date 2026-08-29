@@ -174,6 +174,40 @@ async def _migrate_one_active_job(pool) -> None:
         logger.warning("one-active-job-per-document migration skipped: %s", e)
 
 
+async def _migrate_feedback_one_vote(pool) -> None:
+    """Idempotent: one feedback vote per (finding, user) (migration 015).
+
+    Deletes pre-existing duplicates, keeping each user's most recent vote, so
+    the unique index can be built on a database that already has them. Without
+    this the admin Feedback tab counted every re-vote as a new data point.
+    """
+    if pool is None:
+        return
+    try:
+        async with pool.acquire(timeout=5.0) as conn:
+            await conn.execute(
+                """
+                DELETE FROM feedback f
+                 WHERE f.finding_id IS NOT NULL
+                   AND f.user_id IS NOT NULL
+                   AND EXISTS (
+                         SELECT 1 FROM feedback k
+                          WHERE k.finding_id = f.finding_id
+                            AND k.user_id    = f.user_id
+                            AND (k.created_at, k.feedback_id) > (f.created_at, f.feedback_id)
+                       )
+                """
+            )
+            await conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_feedback_one_vote_per_finding "
+                "ON feedback (finding_id, user_id) "
+                "WHERE finding_id IS NOT NULL AND user_id IS NOT NULL"
+            )
+        logger.info("one-vote-per-finding migration applied (idempotent)")
+    except Exception as e:
+        logger.warning("one-vote-per-finding migration skipped: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage application lifespan - pool creation and cleanup."""
@@ -200,6 +234,7 @@ async def lifespan(app: FastAPI):
     await _migrate_dm_soft_delete(app.state.db_pool)
     await _migrate_analysis_run_score(app.state.db_pool)
     await _migrate_one_active_job(app.state.db_pool)
+    await _migrate_feedback_one_vote(app.state.db_pool)
 
     # Startup: create SQLAlchemy tables (for FastAPI Users)
     try:

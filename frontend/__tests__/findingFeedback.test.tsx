@@ -88,12 +88,34 @@ it('tolerates a finding with no excerpt', () => {
   expect(submitFeedbackMock.mock.calls[0][0].flaggedText).toBe('');
 });
 
-it('shows a thank-you instead of buttons once voted, so no double vote', () => {
+it('marks the cast vote as pressed so a re-opened analysis shows it', () => {
   renderIt({ vote: 'up' });
 
-  expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'No' })).toBeNull();
-  expect(screen.getByText(/thanks for the feedback/i)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'No' })).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByText(/change your rating/i)).toBeInTheDocument();
+});
+
+it('does not re-send the vote already held — no duplicate row, no wasted write', () => {
+  const { onVote } = renderIt({ vote: 'up' });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+
+  expect(submitFeedbackMock).not.toHaveBeenCalled();
+  expect(onVote).not.toHaveBeenCalled();
+});
+
+it('lets a user switch their vote, correcting a misclick', () => {
+  const { onVote } = renderIt({ vote: 'up' });
+
+  fireEvent.click(screen.getByRole('button', { name: 'No' }));
+
+  // The backend upserts on (finding_id, user_id), so this REPLACES the
+  // previous vote rather than adding a second one.
+  expect(onVote).toHaveBeenCalledWith('f-1', 'down');
+  expect(submitFeedbackMock).toHaveBeenCalledWith(
+    expect.objectContaining({ vote: 'down', findingId: 'f-1', runId: 'run-1' })
+  );
 });
 
 it('renders Hebrew copy in the he locale', () => {
