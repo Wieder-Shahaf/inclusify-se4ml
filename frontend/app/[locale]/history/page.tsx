@@ -24,9 +24,10 @@ import { useConfig } from '@/hooks/useConfig';
 import { MY_DOCUMENTS_KEY, MY_HISTORY_KEY } from '@/lib/myAnalyses';
 import {
   Clock, Loader2, BookOpen, Globe, Trash2, X, ChevronDown, ChevronUp,
-  CheckCircle2, FileText, TrendingUp, AlertTriangle, RotateCcw, History, Download,
+  CheckCircle2, FileText, TrendingUp, AlertTriangle, RotateCcw, History, Download, MessageSquarePlus,
 } from 'lucide-react';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import ContactModal from '@/components/ContactModal';
 import { FindingFeedback } from '@/components/FindingFeedback';
 import { exportReport, dataUriToPdfBlob } from '@/lib/exportReport';
 import { uploadReportPdf } from '@/lib/api/client';
@@ -402,6 +403,11 @@ export default function MyAnalysesPage() {
   }, [jobsActive, mutateHistory]);
 
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  // Review request: the row being sent, its already-rendered report, and which
+  // row is currently rendering one (the PDF can take a moment to rebuild).
+  const [reviewRow, setReviewRow] = useState<Row | null>(null);
+  const [reviewBlob, setReviewBlob] = useState<Blob | null>(null);
+  const [preparingReview, setPreparingReview] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Row | null>(null);
   const [pendingCancel, setPendingCancel] = useState<Row | null>(null);
 
@@ -442,9 +448,37 @@ export default function MyAnalysesPage() {
   // Download the stored report; when none exists (queue-processed runs never
   // rendered the analyze page, so nothing was auto-stored) generate it now
   // from the run detail, save it, and store it for the next download.
+  // The row's report PDF: the stored one when there is one, otherwise rebuilt
+  // from the run's detail. Shared by Download and Request review so the report
+  // a reviewer receives is byte-identical to the one the user downloaded —
+  // rebuilding it separately would risk two different PDFs for one run.
+  const getReportBlob = useCallback(async (row: Row): Promise<Blob> => {
+    if (!row.runId) throw new Error('no run');
+    try {
+      return await downloadReportPdf(row.runId);
+    } catch {
+      const detail = await getAnalysisDetail(row.runId, { includeText: true });
+      const { analysis, results, counts } = reportInputsFromDetail(detail);
+      const dataUri = await exportReport(analysis, {
+        fileName: docLabel(row.doc, locale),
+        locale,
+        returnBase64: true,
+        filteredResults: results,
+        displayScore: detail.score ?? 100,
+        displayCounts: counts,
+      });
+      const pdf = dataUriToPdfBlob(dataUri);
+      if (!pdf) throw new Error('report generation failed');
+      // Best-effort cache so the next fetch is a plain download.
+      uploadReportPdf(row.runId, pdf).catch(() => {});
+      return pdf;
+    }
+  }, [locale]);
+
   const handleDownloadReport = useCallback(async (row: Row) => {
     if (!row.runId) return;
-    const saveBlob = (blob: Blob) => {
+    try {
+      const blob = await getReportBlob(row);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       const safe = docLabel(row.doc, locale)
@@ -455,33 +489,31 @@ export default function MyAnalysesPage() {
       a.download = `${safe}_inclusify_report.pdf`;
       a.click();
       URL.revokeObjectURL(url);
-    };
-    try {
-      saveBlob(await downloadReportPdf(row.runId));
     } catch {
-      try {
-        const detail = await getAnalysisDetail(row.runId, { includeText: true });
-        const { analysis, results, counts } = reportInputsFromDetail(detail);
-        const dataUri = await exportReport(analysis, {
-          fileName: docLabel(row.doc, locale),
-          locale,
-          returnBase64: true,
-          filteredResults: results,
-          displayScore: detail.score ?? 100,
-          displayCounts: counts,
-        });
-        const pdf = dataUriToPdfBlob(dataUri);
-        if (!pdf) throw new Error('report generation failed');
-        saveBlob(pdf);
-        // Best-effort cache so the next download is a plain fetch.
-        uploadReportPdf(row.runId!, pdf).catch(() => {});
-      } catch {
-        toast.error(isHe
-          ? 'לא ניתן להוריד דוח עבור ניתוח זה'
-          : 'Could not download a report for this analysis');
-      }
+      toast.error(isHe
+        ? 'לא ניתן להוריד דוח עבור ניתוח זה'
+        : 'Could not download a report for this analysis');
     }
-  }, [locale, isHe]);
+  }, [locale, isHe, getReportBlob]);
+
+  // Ask a human to look at a stored analysis. Same contact pipeline the analyze
+  // screen used in the original product — the report rides along as the email's
+  // PDF attachment, so the reviewer gets the findings, not just a request.
+  const handleRequestReview = useCallback(async (row: Row) => {
+    if (!row.runId) return;
+    setPreparingReview(row.runId);
+    try {
+      const blob = await getReportBlob(row);
+      setReviewRow(row);
+      setReviewBlob(blob);
+    } catch {
+      toast.error(isHe
+        ? 'לא ניתן להכין את הדוח לבקשת סקירה'
+        : 'Could not prepare the report for a review request');
+    } finally {
+      setPreparingReview(null);
+    }
+  }, [isHe, getReportBlob]);
 
   const loading = docsSwr.isLoading || historySwr.isLoading;
 
@@ -585,6 +617,27 @@ export default function MyAnalysesPage() {
         onCancel={() => setPendingCancel(null)}
       />
 
+      {/* Same contact pipeline the analyze screen used in the original product,
+          reached from a stored run instead of a live one. The report is passed
+          already rendered so the reviewer receives exactly the PDF this row
+          downloads. */}
+      <ContactModal
+        open={reviewRow !== null}
+        onClose={() => { setReviewRow(null); setReviewBlob(null); }}
+        locale={locale}
+        reportBlob={reviewBlob}
+        defaultSubject={reviewRow
+          ? (isHe
+              ? `בקשת סקירה נוספת: ${docLabel(reviewRow.doc, locale)}`
+              : `Further review requested: ${docLabel(reviewRow.doc, locale)}`)
+          : ''}
+        defaultMessage={reviewRow
+          ? (isHe
+              ? `שלום,\n\nאשמח לסקירה נוספת של הניתוח המצורף עבור "${docLabel(reviewRow.doc, locale)}"${reviewRow.score != null ? ` (ציון ${reviewRow.score})` : ''}.\n\nתודה,`
+              : `Hello,\n\nI'd appreciate a further review of the attached analysis for "${docLabel(reviewRow.doc, locale)}"${reviewRow.score != null ? ` (score ${reviewRow.score})` : ''}.\n\nThank you,`)
+          : ''}
+      />
+
       <div className="flex-1 w-full" style={{ maxWidth: 1200, margin: '0 auto', padding: '28px 16px 56px' }} dir={isHe ? 'rtl' : 'ltr'}>
         <h1 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: 'var(--text-3xl)', color: 'var(--text-heading)' }}>
           {isHe ? 'הניתוחים שלי' : 'My Analyses'}
@@ -671,6 +724,17 @@ export default function MyAnalysesPage() {
                           <button onClick={() => handleDownloadReport(r)} title={isHe ? 'הורדת דוח' : 'Download report'} aria-label={isHe ? 'הורדת דוח' : 'Download report'}
                             style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', display: 'flex' }}>
                             <Download size={15} />
+                          </button>
+                        )}
+                        {completedRow && r.runId && (
+                          <button onClick={() => handleRequestReview(r)}
+                            disabled={preparingReview === r.runId}
+                            title={isHe ? 'בקשת סקירה נוספת' : 'Request further review'}
+                            aria-label={isHe ? 'בקשת סקירה נוספת' : 'Request further review'}
+                            style={{ background: 'none', border: 'none', cursor: preparingReview === r.runId ? 'wait' : 'pointer', color: 'var(--text-faint)', display: 'flex' }}>
+                            {preparingReview === r.runId
+                              ? <Loader2 size={15} className="animate-spin" />
+                              : <MessageSquarePlus size={15} />}
                           </button>
                         )}
                         {((completedRow && r.runId) || r.status === 'cancelled' || r.status === 'failed') && (
