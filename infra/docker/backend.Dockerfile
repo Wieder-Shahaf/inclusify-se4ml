@@ -97,10 +97,19 @@ RUN groupadd --gid 1000 appuser \
 COPY backend/requirements-dev.txt backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements-dev.txt
 
+# Bake Docling's layout + table weights (~500MB) into the image. Fetching them
+# from the Hugging Face Hub on the first convert() cost 58s (66.6s cold vs 8.1s
+# with the cache warm) out of a job's timeout budget, and made every cold
+# container depend on the Hub being up and not rate-limiting us. The VM's worker
+# mounts no cache volume, so it paid that on every restart.
+# Deliberately BEFORE the app COPY: this layer must survive a code change, or
+# every build re-downloads 500MB.
+USER appuser
+COPY --chown=appuser:appuser infra/docker/prefetch_docling_models.py /tmp/prefetch.py
+RUN python /tmp/prefetch.py && rm /tmp/prefetch.py
+
 # Copy application code
 COPY --chown=appuser:appuser backend/app ./app
-
-USER appuser
 
 EXPOSE 8000
 
@@ -120,7 +129,13 @@ ARG GIT_COMMIT
 ENV PYTHONUNBUFFERED=1 \
     PYTHONPYCACHEPREFIX=/tmp/pycache \
     BUILD_TIME=${BUILD_TIME} \
-    GIT_COMMIT=${GIT_COMMIT}
+    GIT_COMMIT=${GIT_COMMIT} \
+    # Same cache dirs as the development stage. These were previously unset
+    # here and only resolved by accident, off HOME=/home/appuser — which is
+    # also where the prefetch below writes, so state it.
+    HF_HOME=/home/appuser/.cache/huggingface \
+    TORCH_HOME=/home/appuser/.cache/torch \
+    XDG_CACHE_HOME=/home/appuser/.cache
 
 WORKDIR /app
 
@@ -147,11 +162,20 @@ RUN groupadd --gid 1000 appuser \
     && useradd --uid 1000 --gid 1000 --shell /bin/bash --create-home appuser \
     && chown -R appuser:appuser /app
 
+# Bake Docling's layout + table weights (~500MB) into the image. Fetching them
+# from the Hugging Face Hub on the first convert() cost 58s (66.6s cold vs 8.1s
+# with the cache warm) out of a job's timeout budget, and made every cold
+# container depend on the Hub being up and not rate-limiting us. The VM's worker
+# mounts no cache volume, so it paid that on every restart.
+# Deliberately BEFORE the app COPY: this layer must survive a code change, or
+# every build re-downloads 500MB.
+USER appuser
+COPY --chown=appuser:appuser infra/docker/prefetch_docling_models.py /tmp/prefetch.py
+RUN python /tmp/prefetch.py && rm /tmp/prefetch.py
+
 # Copy application code
 COPY --chown=appuser:appuser backend/app ./app
 COPY --chown=appuser:appuser backend/requirements.txt .
-
-USER appuser
 
 EXPOSE 8000
 
