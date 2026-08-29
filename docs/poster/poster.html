@@ -594,6 +594,13 @@
       object-position: center top;
     }
 
+    /* The main shot is a list of document cards, so a bottom-LEFT label lands on
+       a document title. The right edge of a card is only icons and whitespace. */
+    .shot.main .shot-label {
+      left: auto;
+      right: 2.3mm;
+    }
+
     .shot.he img {
       object-position: center 18%;
     }
@@ -1800,11 +1807,11 @@
 
         <div class="product-collage" aria-label="Inclusify product screenshots">
           <figure class="shot main">
-            <img src="../screenshots/analysis.png" alt="English academic document analysis with highlighted findings">
-            <figcaption class="shot-label">Prioritised analysis</figcaption>
+            <img src="../screenshots/dashboard.png" alt="My Analyses: every uploaded document with its score and severity breakdown">
+            <figcaption class="shot-label">Bulk analysis &middot; per document</figcaption>
           </figure>
           <figure class="shot he">
-            <img src="../screenshots/analysis-he.png" alt="Hebrew document analysis interface">
+            <img src="../screenshots/analyze-he.png" alt="Hebrew upload page, fully right-to-left">
             <figcaption class="shot-label">Hebrew + RTL</figcaption>
           </figure>
           <figure class="shot glossary">

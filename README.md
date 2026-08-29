@@ -22,6 +22,8 @@ Built at the Technion and delivered as a working product to Achva, then hardened
 
 _▶️ **[Watch the full 50-second walkthrough](docs/media/inclusify-demo.mp4)**_
 
+<sub>⚠️ The clip above was recorded for the **original Inclusify project**, which this one builds on. It shows the single-document analysis flow that predates this version. This project analyses documents **in bulk** — a batch upload feeding a fair priority queue, with per-document reports — so the UI in the clip is not the UI here. See the [screenshots](#screenshots) below for the current product.</sub>
+
 <!-- To embed an inline video PLAYER (instead of a link): open this README in the GitHub web
      editor and drag docs/media/inclusify-demo.mp4 into it — GitHub uploads it and inserts a
      player automatically. The GIF above already autoplays inline. -->
@@ -156,17 +158,24 @@ Otherwise, evaluate analysis on the [deployed environment](#try-it-live), which 
 
 ## Screenshots
 
-### Analysis Results
-The document on the left, severity-graded findings and an LGBTQ+ inclusivity score on the right.
-![Analysis Results](docs/screenshots/analysis.png)
+### Analyze — upload a batch
+Documents are analysed in bulk: drop up to 10 files at once and each becomes an
+independently tracked job in the priority queue, rather than one document at a time.
+![Analyze page with multi-file upload](docs/screenshots/analyze.png)
 
-### Finding Detail
-Click any finding for the explanation, model confidence, inclusive alternative, and references.
-![Finding detail side panel](docs/screenshots/analysis-detail.png)
+### Findings, per document
+Open any completed document from My Analyses for its inclusivity score and the full
+findings list — severity, category, the explanation, and the suggested rewrite.
+![Findings drawer for one analysed document](docs/screenshots/findings-drawer.png)
+
+### Downloadable report
+Every analysis exports to a shareable PDF: score, findings by category, and each
+finding with its suggested fix.
+![First page of an exported analysis report](docs/screenshots/report-pdf.png)
 
 ### Hebrew / RTL
 Full right-to-left layout with a bilingual interface.
-![Hebrew RTL results](docs/screenshots/analysis-he.png)
+![Hebrew RTL analyze page](docs/screenshots/analyze-he.png)
 
 ### Landing Page
 ![Landing Page](docs/screenshots/landing.png)
@@ -196,7 +205,7 @@ Real-time DMs over a per-user WebSocket channel, with unread state.
 Live request rate and latency. Provisioned dashboards also cover queue fairness per client, per-replica HTTP, moderation cost, and logs.
 ![Grafana traffic dashboard](docs/screenshots/grafana-traffic.png)
 
-<sub>Screenshots are captured from a running local stack by [`scripts/capture-screenshots.mjs`](scripts/capture-screenshots.mjs) so they can be regenerated rather than hand-collected. The forum and analysis content is seeded demo data.</sub>
+<sub>These screenshots are captured from a running local stack by [`scripts/capture-screenshots.mjs`](scripts/capture-screenshots.mjs), so they can be regenerated rather than hand-collected. The forum content is seeded demo data. Two are the exception: **Findings, per document** and **Downloadable report** show a real analysis run against the GPU deployment, because a local stack substitutes an 8-phrase mock matcher and cannot produce a representative result.</sub>
 
 ---
 
