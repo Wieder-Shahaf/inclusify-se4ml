@@ -12,6 +12,8 @@ from fastapi import Request
 from fastapi_users import BaseUserManager, UUIDIDMixin
 
 from app.core import email as mailer
+from app.core import blob_storage
+from app.db import repository as repo
 from app.db.models import User
 from app.core.config import settings
 
@@ -49,6 +51,52 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 )
             except Exception:
                 logger.debug("last_login_at update failed", exc_info=True)
+
+    async def on_before_delete(
+        self, user: User, request: Optional[Request] = None
+    ) -> None:
+        """Called before DELETE /users/{id} removes the account.
+
+        The database side is handled by ON DELETE CASCADE (migration 016):
+        documents — and through them runs, findings and jobs — plus forum posts,
+        comments, reactions, notifications, direct messages, oauth accounts and
+        feedback votes all go with the user.
+
+        Blob storage has no foreign key to cascade along, so the stored text and
+        original files are removed here. It must happen BEFORE the delete: once
+        the user row is gone the documents have cascaded away and the refs are
+        unrecoverable. Blobs are content-addressed, so a ref another user's
+        document still points at is deliberately kept.
+
+        Best-effort by design: a storage failure must not block the account
+        deletion the user asked for. The worst case is a leftover blob, which is
+        storage cost, not a correctness or privacy problem for the DB — and it
+        is logged loudly enough to clean up by hand.
+        """
+        logger.info("User %s is being deleted — reclaiming stored files", user.id)
+        pool = getattr(getattr(request, "app", None), "state", None)
+        pool = getattr(pool, "db_pool", None) if pool else None
+        if pool is None:
+            logger.warning(
+                "User %s deleted without a DB pool — blobs not reclaimed", user.id
+            )
+            return
+        try:
+            async with pool.acquire(timeout=10.0) as conn:
+                refs = await repo.blob_refs_owned_only_by_user(conn, user.id)
+        except Exception:
+            logger.warning(
+                "Could not collect blob refs for deleted user %s", user.id, exc_info=True
+            )
+            return
+
+        for ref in refs:
+            try:
+                await blob_storage.delete(ref)
+            except Exception:
+                logger.warning("Failed to delete blob %s", ref, exc_info=True)
+        if refs:
+            logger.info("Reclaimed %d blob(s) for deleted user %s", len(refs), user.id)
 
     async def on_after_forgot_password(
         self, user: User, token: str, request: Optional[Request] = None

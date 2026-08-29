@@ -49,7 +49,12 @@ CREATE INDEX idx_oauth_user ON oauth_accounts(user_id);
 -- 3) Documents
 CREATE TABLE documents (
   document_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID REFERENCES users(user_id) ON DELETE SET NULL,
+  -- CASCADE, not SET NULL: SET NULL kept the document (and its runs, findings
+  -- and stored text) alive after the owner was deleted, owned by nobody and
+  -- reachable from no personal area — deleting an account left its analyses in
+  -- the database. Blobs cannot be reached by a foreign key at all; the account
+  -- delete path removes those (see UserManager.on_before_delete).
+  user_id UUID REFERENCES users(user_id) ON DELETE CASCADE,
 
   input_type TEXT NOT NULL CHECK (input_type IN ('pdf', 'docx', 'pptx', 'txt')),
   language TEXT NOT NULL DEFAULT 'auto' CHECK (language IN ('he','en','auto')),
@@ -251,7 +256,11 @@ CREATE TABLE feedback (
   -- analyses (private mode / DB not connected) where no run was persisted.
   run_id UUID REFERENCES analysis_runs(run_id) ON DELETE CASCADE,
   finding_id UUID REFERENCES findings(finding_id) ON DELETE SET NULL,
-  user_id UUID REFERENCES users(user_id) ON DELETE SET NULL,
+  -- CASCADE: a vote belongs to the voter. Under SET NULL a deleted account's
+  -- votes stayed and still counted, and they fell outside the one-vote-per-user
+  -- index (it is partial on user_id IS NOT NULL), so they could never be
+  -- reconciled either.
+  user_id UUID REFERENCES users(user_id) ON DELETE CASCADE,
 
   feedback_type TEXT NOT NULL
     CHECK (feedback_type IN ('helpful','false_positive','false_negative')),
@@ -299,6 +308,8 @@ CREATE INDEX idx_events_type_time ON usage_events(event_type, event_at);
 CREATE TABLE audit_log (
   audit_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
+  -- Deliberately SET NULL, not CASCADE: an audit trail that disappears when the
+  -- actor is deleted is not an audit trail. The row survives, anonymised.
   actor_user_id UUID REFERENCES users(user_id) ON DELETE SET NULL,
 
   action TEXT NOT NULL,
