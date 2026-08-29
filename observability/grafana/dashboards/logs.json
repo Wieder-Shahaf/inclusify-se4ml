@@ -375,7 +375,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "{service=~\"$service\", level=~\"$level\"} ${noise:raw} |~ \"(?i)$search\" | json | user_id=~\"$user_id\" | run_id=~\"$run_id\""
+          "expr": "{service=~\"$service\", level=~\"$level\"} ${noise:raw} |~ \"(?i)$search\" | json | drop __error__, __error_details__ | user_id=~\"$user_id\" | run_id=~\"$run_id\""
         }
       ]
     }
