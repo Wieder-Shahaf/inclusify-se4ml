@@ -7,7 +7,11 @@ import pytest
 from app.core.config import settings
 from app.modules.analysis.hybrid_detector import HybridDetector
 from app.modules.analysis.provider import MockLLMProvider
-from app.modules.forum.moderation import ModerationRejected, moderate_or_raise
+from app.modules.forum.moderation import (
+    ModerationRejected,
+    ModerationUnavailable,
+    moderate_or_raise,
+)
 from app.modules.queue import semaphore as semaphore_module
 from app.modules.queue.semaphore import model_call_slot
 
@@ -151,7 +155,7 @@ async def test_moderation_and_queue_share_semaphore_without_deadlock_or_starvati
 
 
 # ---------------------------------------------------------------------------
-# Base-model verdict parsing + fail-open (VLLMClient.classify)
+# Base-model verdict parsing + fail-CLOSED (VLLMClient.classify)
 # ---------------------------------------------------------------------------
 
 
@@ -176,22 +180,31 @@ def test_parse_moderation_verdict(reply, expected):
 
 
 @pytest.mark.asyncio
-async def test_classify_fails_open_when_breaker_open():
-    """A model outage must not block the forum — classify returns 'ok' (NFR-X6)."""
+async def test_classify_reports_unavailable_when_breaker_open():
+    """A model outage must never read as approval — classify says 'unavailable'.
+
+    Previously this returned "ok" (fail-open), which published unchecked
+    content for the whole 60s the breaker stayed open.
+    """
     from app.modules.analysis.circuit_breaker import vllm_breaker
     from app.modules.analysis.llm_client import VLLMClient
 
     vllm_breaker.open()
     try:
-        assert await VLLMClient().classify("anything at all") == "ok"
+        assert await VLLMClient().classify("anything at all") == "unavailable"
     finally:
         vllm_breaker.close()
 
 
 @pytest.mark.asyncio
-async def test_classify_times_out_fast_and_fails_open(monkeypatch):
-    """A slow/cold model must not hold the submit request: classify is wall-clock
-    bounded and fails open, so the post is never lost to a client disconnect."""
+async def test_classify_times_out_and_fails_closed(monkeypatch):
+    """A model that never answers must NOT be treated as approval.
+
+    classify stays wall-clock bounded (it can't hang forever), but on hitting
+    that bound it reports "unavailable" so the caller refuses the write. The
+    production bound is 240s — long enough to out-wait a GPU cold start; this
+    test shrinks it purely to keep the suite fast.
+    """
     import time as _time
 
     from app.modules.analysis import llm_client
@@ -210,5 +223,65 @@ async def test_classify_times_out_fast_and_fails_open(monkeypatch):
 
     t0 = _time.monotonic()
     verdict = await VLLMClient().classify("some subtle text the lexicon misses")
-    assert verdict == "ok"
-    assert _time.monotonic() - t0 < 2, "classify did not honor the short timeout"
+    assert verdict == "unavailable", "a timed-out classify must never read as approval"
+    assert _time.monotonic() - t0 < 2, "classify did not honor its timeout"
+
+
+# ---------------------------------------------------------------------------
+# Fail-closed: no verdict → no publish (the cold-start hole)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_unreachable_classifier_refuses_the_write(monkeypatch):
+    """THE regression: a classifier that can't be reached must NOT approve.
+
+    The old behaviour returned "ok" on a cold start / timeout / open breaker,
+    so subtle harmful content the ~15-term lexicon misses was published. Now
+    the seam raises 503 and nothing reaches the DB.
+    """
+    monkeypatch.setattr(
+        MockLLMProvider, "classify", AsyncMock(return_value="unavailable")
+    )
+
+    with pytest.raises(ModerationUnavailable) as exc_info:
+        await moderate_or_raise("subtle harmful text the lexicon does not catch")
+
+    assert exc_info.value.status_code == 503
+    assert exc_info.value.detail["code"] == "moderation_unavailable"
+    # The user is told to wait, not that their content was judged harmful.
+    assert "few minutes" in exc_info.value.detail["reason"]
+
+
+@pytest.mark.asyncio
+async def test_lexicon_still_blocks_without_the_model(monkeypatch):
+    """An unreachable model must not downgrade a lexicon hit to 'unavailable' —
+    an obvious slur is still a 422 block, and never calls the model at all."""
+    classify = AsyncMock(return_value="unavailable")
+    monkeypatch.setattr(MockLLMProvider, "classify", classify)
+
+    with pytest.raises(ModerationRejected) as exc_info:
+        await moderate_or_raise("go kill yourself")
+
+    assert exc_info.value.status_code == 422
+    classify.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_only_a_real_ok_verdict_publishes(monkeypatch):
+    """The approval path is unchanged: a genuine 'ok' still passes silently."""
+    monkeypatch.setattr(MockLLMProvider, "classify", AsyncMock(return_value="ok"))
+    assert await moderate_or_raise("Looking forward to the reading group!") is None
+
+
+def test_moderation_timeout_outwaits_a_cold_start():
+    """Guard the config itself: the bound that caused the bug was 8s against a
+    ~2-3 min GPU cold start. It must out-wait a cold start and stay under
+    nginx's 300s proxy_read_timeout (see nginx/nginx.conf)."""
+    assert settings.MODERATION_TIMEOUT_S >= 180, (
+        "moderation timeout must out-wait a ~2-3 min GPU cold start, "
+        "or every first write after idle is refused"
+    )
+    assert settings.MODERATION_TIMEOUT_S < 300, (
+        "must stay under nginx proxy_read_timeout (300s) or the edge 504s first"
+    )

@@ -3,7 +3,8 @@
 import { Loader2 } from 'lucide-react';
 
 // Shared moderation feedback for post / comment / DM composers (kit 08/09):
-// an inline "checking" spinner while a submit is in flight, and an inline red
+// an inline "checking" spinner while a submit is in flight (with the cold-start
+// wait spelled out, since moderation is fail-closed), and an inline red
 // banner (not just a toast) when the LLM moderation returns a 422 block.
 // New copy — no existing i18n keys for these strings.
 export function ModerationStatus({
@@ -16,10 +17,20 @@ export function ModerationStatus({
   isHe: boolean;
 }) {
   if (checking) {
+    // Moderation is fail-closed: nothing publishes until the model returns a
+    // real verdict, and a scale-to-zero GPU cold start makes that take minutes.
+    // Say so here, or the wait reads as a hung form and people navigate away.
     return (
-      <div className="flex items-center gap-2 text-xs text-pride-purple">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        {isHe ? 'בודקים את התוכן לשפה מכילה…' : 'Checking content for inclusive language…'}
+      <div className="flex items-start gap-2 text-xs text-pride-purple" aria-live="polite">
+        <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />
+        <span>
+          {isHe ? 'בודקים את התוכן לשפה מכילה…' : 'Checking content for inclusive language…'}
+          <span className="block opacity-80">
+            {isHe
+              ? 'הבדיקה עשויה להימשך עד כמה דקות בזמן שהמודל מתחיל לפעול. אל תסגרו את החלון.'
+              : 'This can take up to a few minutes while the model starts up. Please keep this window open.'}
+          </span>
+        </span>
       </div>
     );
   }

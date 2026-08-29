@@ -53,7 +53,10 @@ export function PostComments({
       await refresh();
       onCommentAdded?.();
     } catch (err) {
-      if (err instanceof ForumApiError && err.code === 'moderation_blocked') {
+      if (
+        err instanceof ForumApiError &&
+        (err.code === 'moderation_blocked' || err.code === 'moderation_unavailable')
+      ) {
         setBlockedReason(err.message);
       } else if (err instanceof ForumApiError && err.code === 'rate_limited') {
         toast.error(isHe ? 'את/ה מגיב/ה מהר מדי, נסה/י שוב בעוד רגע' : "You're commenting too fast — try again shortly");

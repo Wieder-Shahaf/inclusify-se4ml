@@ -74,6 +74,17 @@ export async function sendDm(
       const data = await response.json().catch(() => null);
       throw new DmError(422, 'Message blocked by moderation', data?.detail?.reason);
     }
+    // 503: fail-closed moderation could not reach the model (cold start) —
+    // the message was refused without being judged. Retry, don't rewrite.
+    if (response.status === 503) {
+      const data = await response.json().catch(() => null);
+      throw new DmError(
+        503,
+        'Content review unavailable',
+        data?.detail?.reason ||
+          'Content review is still warming up — this can take a few minutes. Please try again shortly.'
+      );
+    }
     if (response.status === 429) {
       throw new DmError(429, 'Rate limit exceeded');
     }

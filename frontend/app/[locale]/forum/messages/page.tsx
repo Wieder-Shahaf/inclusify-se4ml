@@ -345,7 +345,7 @@ function MessagesContent() {
       setMessageBody('');
       setAttachedFile(null);
     } catch (err) {
-      if (err instanceof DmError && err.status === 422) {
+      if (err instanceof DmError && (err.status === 422 || err.status === 503)) {
         setBlockedReason(err.reason || (isHe ? 'ההודעה נחסמה על ידי המערכת' : 'Message was blocked by content review'));
       } else if (err instanceof DmError && err.status === 429) {
         toast.error(isHe ? 'שולחים יותר מדי הודעות, נסו שוב בעוד רגע' : 'Sending too fast — try again in a moment.');
