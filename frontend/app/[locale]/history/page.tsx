@@ -26,6 +26,7 @@ import {
   CheckCircle2, FileText, TrendingUp, AlertTriangle, RotateCcw, History, Download,
 } from 'lucide-react';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import { FindingFeedback } from '@/components/FindingFeedback';
 import { exportReport, dataUriToPdfBlob } from '@/lib/exportReport';
 import { uploadReportPdf } from '@/lib/api/client';
 import type { Severity } from '@/components/SeverityBadge';
@@ -166,7 +167,13 @@ function StatusPill({ status, locale }: { status: RowStatus; locale: string }) {
 
 // ── Finding row + detail modal (unchanged report view) ───────────────────────
 
-function FindingRow({ finding, locale }: { finding: FindingDetail; locale: string }) {
+function FindingRow({ finding, locale, runId, vote, onVote }: {
+  finding: FindingDetail;
+  locale: string;
+  runId: string;
+  vote: 'up' | 'down' | undefined;
+  onVote: (findingId: string, vote: 'up' | 'down') => void;
+}) {
   const [open, setOpen] = useState(false);
   const isHe = locale === 'he';
   const col = severityColor(finding.severity);
@@ -221,6 +228,13 @@ function FindingRow({ finding, locale }: { finding: FindingDetail; locale: strin
           ) : (
             <p className="text-[11px] italic text-slate-400">{isHe ? 'לא מאומת — ללא מקור' : 'Unverified — no citation'}</p>
           )}
+          <FindingFeedback
+            finding={finding}
+            runId={runId}
+            vote={vote}
+            onVote={onVote}
+            isHe={isHe}
+          />
         </div>
       )}
     </div>
@@ -232,6 +246,12 @@ function DetailModal({ runId, locale, onClose }: { runId: string; locale: string
   const [detail, setDetail] = useState<AnalysisDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  // Votes live at the modal level rather than inside FindingRow: collapsing and
+  // re-expanding a row must not hand out a second vote for one already sent.
+  const [votes, setVotes] = useState<Record<string, 'up' | 'down'>>({});
+  const handleVote = useCallback((findingId: string, vote: 'up' | 'down') => {
+    setVotes(prev => (prev[findingId] ? prev : { ...prev, [findingId]: vote }));
+  }, []);
 
   useEffect(() => {
     getAnalysisDetail(runId)
@@ -293,7 +313,16 @@ function DetailModal({ runId, locale, onClose }: { runId: string; locale: string
                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
                   {isHe ? `${detail.findings.length} ממצאים` : `${detail.findings.length} findings`}
                 </p>
-                {detail.findings.map(f => <FindingRow key={f.finding_id} finding={f} locale={locale} />)}
+                {detail.findings.map(f => (
+                  <FindingRow
+                    key={f.finding_id}
+                    finding={f}
+                    locale={locale}
+                    runId={runId}
+                    vote={votes[f.finding_id]}
+                    onVote={handleVote}
+                  />
+                ))}
               </>
             )
           )}
