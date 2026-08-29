@@ -21,6 +21,7 @@ import {
   type FindingDetail,
 } from '@/lib/api/client';
 import { useConfig } from '@/hooks/useConfig';
+import { MY_DOCUMENTS_KEY, MY_HISTORY_KEY } from '@/lib/myAnalyses';
 import {
   Clock, Loader2, BookOpen, Globe, Trash2, X, ChevronDown, ChevronUp,
   CheckCircle2, FileText, TrendingUp, AlertTriangle, RotateCcw, History, Download,
@@ -379,14 +380,14 @@ export default function MyAnalysesPage() {
   const isHe = locale === 'he';
   const config = useConfig();
 
-  const docsSwr = useSWR('my-documents', getMyDocuments, {
+  const docsSwr = useSWR(MY_DOCUMENTS_KEY, getMyDocuments, {
     revalidateOnFocus: false,
     refreshInterval: (latest) => (hasActiveJob(latest) ? POLL_MS : 0),
   });
   // Poll history on the docs cadence while jobs are active: queued runs land
   // in history (score, findings) the moment the worker finishes — without
   // this, a live-completing row showed a dash until the page was reloaded.
-  const historySwr = useSWR('my-history', () => getHistory(200, 0), {
+  const historySwr = useSWR(MY_HISTORY_KEY, () => getHistory(200, 0), {
     revalidateOnFocus: false,
     refreshInterval: hasActiveJob(docsSwr.data) ? POLL_MS : 0,
   });
