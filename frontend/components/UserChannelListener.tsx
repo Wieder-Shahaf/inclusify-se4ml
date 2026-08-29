@@ -2,9 +2,9 @@
 
 import { useEffect } from 'react';
 import { useLocale } from 'next-intl';
-import { mutate } from 'swr';
 import { toast } from 'sonner';
 import { useUserChannel } from '@/hooks/useUserChannel';
+import { refreshMyAnalyses } from '@/lib/myAnalyses';
 import { armNotificationSound, playNotificationSound } from '@/lib/notificationSound';
 import { useNotifications, type ForumNotification } from '@/lib/api/forum';
 import { notificationText } from '@/components/forum/NotificationBell';
@@ -42,8 +42,7 @@ export function UserChannelListener({ forum, queue }: { forum: boolean; queue: b
     // and it already knows a job is active.
     report_ready: () => {
       if (!queue) return;
-      mutate('my-documents');
-      mutate('my-history');
+      refreshMyAnalyses();
       playNotificationSound();
       toast.message(isHe ? 'הניתוח שלך מוכן' : 'Your analysis is ready', {
         action: {

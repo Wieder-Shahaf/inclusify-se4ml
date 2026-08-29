@@ -23,6 +23,7 @@ import { useConfig } from '@/hooks/useConfig';
 import { createPost, ForumApiError } from '@/lib/api/forum';
 import AnalysisReport from '@/components/analyze/AnalysisReport';
 import MultiProcessing from '@/components/analyze/MultiProcessing';
+import { refreshMyAnalyses } from '@/lib/myAnalyses';
 import { Button, SegmentedControl, Switch, Textarea, Tooltip } from '@/components/ids';
 import {
   FileText, Type, Lock, UploadCloud, ScanSearch, Sparkles,
@@ -139,30 +140,37 @@ export default function AnalyzePage() {
     return () => clearInterval(interval);
   }, []);
 
-  const handleApiError = useCallback((error: unknown) => {
-    let message = t('errors.generic');
-    if (error instanceof Error) {
-      const errorText = error.message.toLowerCase();
-      if (errorText.includes('analysis_unavailable') || errorText.includes('503')) {
-        message = t('errors.serviceUnavailable');
-      } else if (errorText.includes('password-protected') || errorText.includes('password')) {
-        message = t('errors.passwordProtected');
-      } else if (errorText.includes('scanned') || errorText.includes('no extractable text')) {
-        message = t('errors.scannedPdf');
-      } else if (errorText.includes('corrupted')) {
-        message = t('errors.corruptedFile');
-      } else if (errorText.includes('50 pages') || errorText.includes('page limit')) {
-        message = t('errors.tooManyPages');
-      } else if (errorText.includes('50mb') || errorText.includes('file size')) {
-        message = t('errors.fileTooLarge');
-      } else if (errorText.includes('upload')) {
-        message = t('errors.uploadFailed');
-      }
+  // Split out of handleApiError so the batch path can put the SAME specific
+  // message in a toast: once the user has followed "Go to My Analyses" this
+  // component is unmounted, and the inline banner handleApiError sets can no
+  // longer reach them.
+  const apiErrorMessage = useCallback((error: unknown) => {
+    if (!(error instanceof Error)) return t('errors.generic');
+    const errorText = error.message.toLowerCase();
+    if (errorText.includes('analysis_unavailable') || errorText.includes('503')) {
+      return t('errors.serviceUnavailable');
+    } else if (errorText.includes('password-protected') || errorText.includes('password')) {
+      return t('errors.passwordProtected');
+    } else if (errorText.includes('scanned') || errorText.includes('no extractable text')) {
+      return t('errors.scannedPdf');
+    } else if (errorText.includes('corrupted')) {
+      return t('errors.corruptedFile');
+    } else if (errorText.includes('50 pages') || errorText.includes('page limit')) {
+      return t('errors.tooManyPages');
+    } else if (errorText.includes('50mb') || errorText.includes('file size')) {
+      return t('errors.fileTooLarge');
+    } else if (errorText.includes('upload')) {
+      return t('errors.uploadFailed');
     }
+    return t('errors.generic');
+  }, [t]);
+
+  const handleApiError = useCallback((error: unknown) => {
+    const message = apiErrorMessage(error);
     setErrorMessage(message);
     setViewState('upload');
     announce(message, 'assertive');
-  }, [t, announce]);
+  }, [apiErrorMessage, announce]);
 
   // Shared post-analysis step: adopt the backend's stored clean-text score
   // (client mirror only as fallback, e.g. demo mode) and switch to results
@@ -279,6 +287,12 @@ export default function AnalyzePage() {
   // reverts to the upload view with an error.
   const handleBatchUpload = useCallback(async () => {
     setErrorMessage(null);
+    // The confirmation screen (with its "Go to My Analyses" link) renders NOW,
+    // while the upload is still in flight — that is deliberate, the point of
+    // the queue is that the user can leave. It does mean they can land on My
+    // Analyses before these documents exist, which the refresh below repairs.
+    // Everything after the await must therefore assume this component is
+    // already unmounted: setState is a no-op, only global effects land.
     setViewState('multi-processing');
     try {
       const res = await uploadBatch(files);
@@ -288,12 +302,21 @@ export default function AnalyzePage() {
           res.skipped.map((s) => s.filename).join(', '),
         );
       }
+      // The rows exist as of now. Revalidate the two keys My Analyses reads
+      // (same keys UserChannelListener refreshes on report_ready) so the page
+      // fills in whether the user is already sitting on it having arrived
+      // early, or has not left this screen yet and will arrive to a warm cache.
+      refreshMyAnalyses();
     } catch (error) {
       if (error instanceof AnalysisCancelledError) return;
       console.error('Batch upload failed:', error);
+      // handleApiError only sets page state, which reaches nobody once the user
+      // has followed the link — without a toast they would sit on an empty My
+      // Analyses with no idea the upload never landed.
+      toast.error(apiErrorMessage(error));
       handleApiError(error);
     }
-  }, [files, handleApiError]);
+  }, [files, handleApiError, apiErrorMessage]);
 
   // Warn before leaving while an analysis is running, and intercept in-app
   // link navigation so we can cancel the job gracefully before leaving.
