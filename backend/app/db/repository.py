@@ -466,14 +466,22 @@ async def get_run_details(conn: asyncpg.Connection, run_id, user_id) -> Optional
         SELECT f.finding_id, f.category, f.severity, f.start_idx, f.end_idx,
                f.confidence, f.explanation, f.excerpt_redacted,
                s.replacement_text,
-               gs.name AS source_name, gs.url AS source_url
+               gs.name AS source_name, gs.url AS source_url,
+               fb.vote AS my_vote
         FROM findings f
         LEFT JOIN suggestions s ON s.finding_id = f.finding_id
         LEFT JOIN guideline_sources gs ON gs.source_id = s.source_id
+        -- The caller's own vote, so re-opening an analysis shows what they
+        -- already said instead of offering a fresh vote. At most one row:
+        -- uq_feedback_one_vote_per_finding (migration 015) makes
+        -- (finding_id, user_id) unique, so this cannot fan out the result.
+        LEFT JOIN feedback fb
+               ON fb.finding_id = f.finding_id AND fb.user_id = $2
         WHERE f.run_id = $1
         ORDER BY f.start_idx
         """,
         run_id,
+        user_id,
     )
     result = dict(row)
     result["findings"] = [dict(f) for f in findings]
@@ -560,6 +568,25 @@ async def insert_feedback(
           (run_id, finding_id, user_id, feedback_type, vote,
            flagged_text, severity, start_idx, end_idx, comment)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        -- One vote per (finding, user): a repeat vote REPLACES the previous
+        -- one instead of adding a row, so re-opening an analysis and voting
+        -- again is a change of opinion, not a second data point inflating the
+        -- admin totals. Matches the partial index from migration 015, so the
+        -- conflict target repeats its predicate. Guest / unattributed votes
+        -- (either column NULL) fall outside the index and still plain-insert.
+        ON CONFLICT (finding_id, user_id)
+          WHERE finding_id IS NOT NULL AND user_id IS NOT NULL
+        DO UPDATE SET
+          vote          = EXCLUDED.vote,
+          feedback_type = EXCLUDED.feedback_type,
+          run_id        = EXCLUDED.run_id,
+          flagged_text  = EXCLUDED.flagged_text,
+          severity      = EXCLUDED.severity,
+          start_idx     = EXCLUDED.start_idx,
+          end_idx       = EXCLUDED.end_idx,
+          -- keep an earlier written comment when the new vote carries none
+          comment       = COALESCE(EXCLUDED.comment, feedback.comment),
+          created_at    = NOW()
         RETURNING feedback_id;
         """,
         run_id,

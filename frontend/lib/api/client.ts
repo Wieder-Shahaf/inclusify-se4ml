@@ -494,6 +494,8 @@ export interface HistoryResponse {
 
 export interface FindingDetail {
   finding_id: string;
+  /** The signed-in caller's own vote on this finding, if they already cast one. */
+  my_vote?: 'up' | 'down' | null;
   category: string;
   severity: 'low' | 'medium' | 'high';
   start_idx: number;
