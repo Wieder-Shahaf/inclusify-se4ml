@@ -24,6 +24,11 @@ class PostOut(BaseModel):
 
 class PostsListResponse(BaseModel):
     posts: list[PostOut]
+    # Echo back as ?cursor= for the next page. None means this was the last one —
+    # the server knows because it over-fetches by one, so the client never has to
+    # infer "more exist" from a full page (wrong when the total is an exact
+    # multiple of the page size).
+    next_cursor: Optional[str] = None
 
 
 class CommentOut(BaseModel):
@@ -43,3 +48,12 @@ class CommentOut(BaseModel):
 class PostDetailResponse(BaseModel):
     post: PostOut
     comments: list[CommentOut]
+    # Comments were previously unbounded — one popular thread returned every
+    # comment it had ever collected in a single response. Now the detail carries
+    # the first page and this token for GET /posts/{id}/comments.
+    comments_next_cursor: Optional[str] = None
+
+
+class CommentsListResponse(BaseModel):
+    comments: list[CommentOut]
+    next_cursor: Optional[str] = None

@@ -52,7 +52,11 @@ const threadKey = (userId: string) => `dm-thread:${userId}`;
 // ── helpers ──────────────────────────────────────────────────────────────
 
 function appendMessage(current: ThreadResponse | undefined, message: DmMessage): ThreadResponse {
-  if (!current) return { messages: [message], limit: 50, offset: 0, other_online: false };
+  // No thread loaded yet: this message is the whole thread, so there is no
+  // history behind it to page back to.
+  if (!current) {
+    return { messages: [message], limit: 50, offset: 0, next_cursor: null, other_online: false };
+  }
   return { ...current, messages: [...current.messages, message] };
 }
 
@@ -231,6 +235,13 @@ function MessagesContent() {
   const [blockedReason, setBlockedReason] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
+  // Older pages walked backwards from the newest page SWR holds. Kept out of
+  // the SWR cache on purpose: revalidating the thread must not silently discard
+  // history the reader already pulled in.
+  const [older, setOlder] = useState<DmMessage[]>([]);
+  const [olderCursor, setOlderCursor] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const draftInputRef = useRef<HTMLTextAreaElement>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
@@ -246,9 +257,45 @@ function MessagesContent() {
     () => searchUsers(searchQuery)
   );
 
+  // Switching threads starts history over.
+  useEffect(() => {
+    setOlder([]);
+    setOlderCursor(null);
+  }, [selectedUserId]);
+
+  const messages = older.length ? [...older, ...(thread?.messages ?? [])] : thread?.messages ?? [];
+  // The newest page's cursor until the reader pages back, then the oldest one.
+  const historyCursor = older.length ? olderCursor : thread?.next_cursor ?? null;
+
+  // Keyed on the LAST message, not the count: prepending older messages also
+  // grows the count, and scrolling to the bottom because the reader asked to
+  // see history is precisely wrong.
+  const newestId = thread?.messages?.[thread.messages.length - 1]?.message_id;
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [thread?.messages.length]);
+  }, [newestId]);
+
+  const loadOlder = async () => {
+    if (!selectedUserId || !historyCursor || loadingOlder) return;
+    setLoadingOlder(true);
+    const el = scrollRef.current;
+    const heightBefore = el?.scrollHeight ?? 0;
+    try {
+      const res = await getThread(selectedUserId, 50, historyCursor);
+      setOlder((prev) => [...res.messages, ...prev]);
+      setOlderCursor(res.next_cursor);
+      // Prepending pushes the content the reader was looking at down by exactly
+      // the height that was added, while scrollTop stays put — so without this
+      // the view jumps. Restore the delta after paint.
+      requestAnimationFrame(() => {
+        if (el) el.scrollTop += el.scrollHeight - heightBefore;
+      });
+    } catch {
+      toast.error(isHe ? 'לא ניתן לטעון הודעות ישנות' : 'Could not load older messages');
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   // Mark inbound messages read once per thread open (kit 09): clears the
   // unread badge and triggers the backend `dm_read` push to the sender.
@@ -504,13 +551,28 @@ function MessagesContent() {
                 </button>
               </div>
 
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+              <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
                 {threadLoading ? (
                   <div className="flex justify-center py-8">
                     <Loader2 className="h-5 w-5 animate-spin text-pride-purple" />
                   </div>
                 ) : (
-                  (thread?.messages ?? []).map((m, i, arr) => {
+                  <>
+                  {historyCursor && (
+                    <div className="flex justify-center pb-1">
+                      <button
+                        type="button"
+                        onClick={loadOlder}
+                        disabled={loadingOlder}
+                        className="rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        {loadingOlder
+                          ? (isHe ? 'טוען…' : 'Loading…')
+                          : (isHe ? 'טען הודעות קודמות' : 'Load older messages')}
+                      </button>
+                    </div>
+                  )}
+                  {messages.map((m, i, arr) => {
                     const label = dayLabel(m.created_at, locale);
                     const prevLabel = i > 0 ? dayLabel(arr[i - 1].created_at, locale) : null;
                     return (
@@ -525,7 +587,8 @@ function MessagesContent() {
                         <MessageBubble message={m} mine={m.sender_id === user?.id} locale={locale} />
                       </Fragment>
                     );
-                  })
+                  })}
+                  </>
                 )}
                 <div ref={messagesEndRef} />
               </div>

@@ -7,10 +7,13 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 
 from app.core import blob_storage
 from app.modules.forum.antispam import check_forum_limits
+from app.modules.forum.cursor import decode_cursor, page_with_cursor
 from app.modules.forum.deps import current_user, db_pool
 from app.core.telemetry.forum_metrics import record_forum_action
 from app.modules.forum.moderation import moderate_or_raise
-from app.modules.forum.schemas import PostDetailResponse, PostOut, PostsListResponse
+from app.modules.forum.schemas import (
+    CommentsListResponse, PostDetailResponse, PostOut, PostsListResponse,
+)
 
 # Flag+auth gating comes from the parent forum router (include_router forwards its deps).
 router = APIRouter()
@@ -100,13 +103,51 @@ REACTION_COLS_SQL = """
 """
 
 
+# Comments per page. Also the cap on the post-detail response, which used to
+# return every comment a post had.
+COMMENT_PAGE = 50
+
+_COMMENTS_SQL = f"""
+    SELECT c.comment_id, c.post_id, c.user_id, c.body, c.media_ref, c.media_type,
+           c.created_at, {AUTHOR_SQL} AS author,
+           {REACTION_COLS_SQL.format(t="comment", col="c.comment_id", uid="$2")}
+    FROM forum_comments c
+    JOIN users u ON u.user_id = c.user_id
+    WHERE c.post_id = $1
+    ORDER BY c.created_at ASC, c.comment_id ASC
+    LIMIT $3
+"""
+
+
 @router.get("/posts", response_model=PostsListResponse)
 async def list_posts(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0, le=1_000_000),
+    cursor: Optional[str] = Query(
+        None, description="next_cursor from the previous page. Takes precedence over offset."
+    ),
     user: dict = Depends(current_user),
     pool=Depends(db_pool),
 ):
+    """Newest-first page of posts.
+
+    Pass `cursor` (echoed from next_cursor) to page; `offset` is kept working
+    for older callers but cannot be made safe against concurrent posting — see
+    cursor.py. `next_cursor` is null exactly when the last page has been read.
+
+    ORDER BY carries post_id as a tie-break, not just created_at: the seed file
+    inserts several posts in one statement, so their timestamps are identical
+    and an ordering on created_at alone is not total — the tie group can repeat
+    across pages or be skipped entirely.
+    """
+    where_cursor = ""
+    args: list = [limit + 1, offset, user["sub"]]
+    if cursor:
+        created_at, post_id = decode_cursor(cursor)
+        args.extend([created_at, post_id])
+        where_cursor = "WHERE (p.created_at, p.post_id) < ($4, $5)"
+        offset = 0  # a cursor already names the boundary; skipping past it would drop rows
+
     async with pool.acquire() as conn:
         rows = await conn.fetch(
             f"""
@@ -117,12 +158,15 @@ async def list_posts(
                    {REACTION_COLS_SQL.format(t="post", col="p.post_id", uid="$3")}
             FROM forum_posts p
             JOIN users u ON u.user_id = p.user_id
-            ORDER BY p.created_at DESC
+            {where_cursor}
+            ORDER BY p.created_at DESC, p.post_id DESC
             LIMIT $1 OFFSET $2
             """,
-            limit, offset, user["sub"],
+            *args,
         )
-    return {"posts": [dict(r) for r in rows]}
+
+    page, next_cursor = page_with_cursor(rows, limit, "created_at", "post_id")
+    return {"posts": [dict(r) for r in page], "next_cursor": next_cursor}
 
 
 @router.get("/posts/{post_id}", response_model=PostDetailResponse)
@@ -145,16 +189,43 @@ async def get_post(post_id: UUID, user: dict = Depends(current_user), pool=Depen
         if post is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
 
-        comments = await conn.fetch(
-            f"""
-            SELECT c.comment_id, c.post_id, c.user_id, c.body, c.media_ref, c.media_type,
-                   c.created_at, {AUTHOR_SQL} AS author,
-                   {REACTION_COLS_SQL.format(t="comment", col="c.comment_id", uid="$2")}
-            FROM forum_comments c
-            JOIN users u ON u.user_id = c.user_id
-            WHERE c.post_id = $1
-            ORDER BY c.created_at ASC
-            """,
-            post_id, user_id,
+        rows = await conn.fetch(_COMMENTS_SQL, post_id, user_id, COMMENT_PAGE + 1)
+
+    page, next_cursor = page_with_cursor(rows, COMMENT_PAGE, "created_at", "comment_id")
+    return {
+        "post": dict(post),
+        "comments": [dict(c) for c in page],
+        "comments_next_cursor": next_cursor,
+    }
+
+
+@router.get("/posts/{post_id}/comments", response_model=CommentsListResponse)
+async def list_comments(
+    post_id: UUID,
+    cursor: Optional[str] = Query(None, description="comments_next_cursor from the post detail."),
+    user: dict = Depends(current_user),
+    pool=Depends(db_pool),
+):
+    """Comments after `cursor`, oldest-first.
+
+    Comments read forward (ASC), so the cursor is an "after this one" bound —
+    the mirror of the newest-first feed. Same tie-break reasoning: comment_id
+    makes the ordering total so a burst inserted in one transaction cannot
+    straddle a page boundary.
+    """
+    user_id = user["sub"]
+    if cursor:
+        created_at, comment_id = decode_cursor(cursor)
+        sql = _COMMENTS_SQL.replace(
+            "WHERE c.post_id = $1",
+            "WHERE c.post_id = $1 AND (c.created_at, c.comment_id) > ($4, $5)",
         )
-    return {"post": dict(post), "comments": [dict(c) for c in comments]}
+        args = (post_id, user_id, COMMENT_PAGE + 1, created_at, comment_id)
+    else:
+        sql, args = _COMMENTS_SQL, (post_id, user_id, COMMENT_PAGE + 1)
+
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(sql, *args)
+
+    page, next_cursor = page_with_cursor(rows, COMMENT_PAGE, "created_at", "comment_id")
+    return {"comments": [dict(c) for c in page], "next_cursor": next_cursor}

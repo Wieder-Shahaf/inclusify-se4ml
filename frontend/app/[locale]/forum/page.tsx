@@ -119,7 +119,8 @@ function ForumFeed() {
   const params = useParams();
   const locale = (params?.locale as string) ?? 'en';
   const isHe = locale === 'he';
-  const { posts, error, isLoading, refresh } = useForumPosts();
+  const { posts, error, isLoading, isLoadingMore, hasMore, loadMore, refresh } =
+    useForumPosts();
 
   return (
     <div className="flex-1 max-w-7xl mx-auto w-full py-8" dir={isHe ? 'rtl' : 'ltr'}>
@@ -151,6 +152,33 @@ function ForumFeed() {
           {posts.map((post) => (
             <PostCard key={post.post_id} post={post} locale={locale} onCommentAdded={() => refresh()} />
           ))}
+
+          {/* The feed used to stop dead at 20 posts with nothing to say so.
+              hasMore comes from the server's next_cursor, so this button is
+              shown when older posts exist and never when they don't. */}
+          {hasMore ? (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={loadMore}
+                disabled={isLoadingMore}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                {isLoadingMore ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {isHe ? 'טוען…' : 'Loading…'}
+                  </>
+                ) : (
+                  isHe ? 'טען עוד פוסטים' : 'Load more posts'
+                )}
+              </button>
+            </div>
+          ) : (
+            <p className="pt-2 text-center text-sm text-slate-400 dark:text-slate-500">
+              {isHe ? 'הגעתם לסוף' : "You've reached the end"}
+            </p>
+          )}
         </div>
       )}
     </div>

@@ -13,7 +13,7 @@ import { ModerationStatus } from '@/components/forum/ModerationStatus';
 import { ReactionButtons } from '@/components/forum/ReactionButtons';
 import {
   createComment,
-  useForumPost,
+  usePostComments,
   ForumApiError,
 } from '@/lib/api/forum';
 
@@ -107,7 +107,8 @@ function PostDetail() {
   const locale = (params?.locale as string) ?? 'en';
   const isHe = locale === 'he';
   const postId = (params?.postId as string) ?? '';
-  const { detail, error, isLoading, refresh } = useForumPost(postId);
+  const { detail, comments, error, isLoading, hasMoreComments, loadingMore, loadMoreComments, refresh } =
+    usePostComments(postId);
 
   if (isLoading) {
     return (
@@ -165,22 +166,36 @@ function PostDetail() {
       </div>
 
       <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 mb-3">
-        {detail.comments.length} {isHe ? 'תגובות' : 'comments'}
+        {/* The post's own COUNT(*), not comments.length — comments are paged, so
+            the number loaded is not the number that exist. */}
+        {detail.post.comment_count} {isHe ? 'תגובות' : 'comments'}
       </h2>
 
       <div className="mb-4">
         <AddCommentForm postId={postId} locale={locale} onCreated={() => refresh()} />
       </div>
 
-      {detail.comments.length === 0 ? (
+      {comments.length === 0 ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">
           {isHe ? 'אין עדיין תגובות. היו הראשונים להגיב!' : 'No comments yet. Be the first to reply!'}
         </p>
       ) : (
         <div className="space-y-3">
-          {detail.comments.map((comment) => (
+          {comments.map((comment) => (
             <CommentCard key={comment.comment_id} comment={comment} locale={locale} />
           ))}
+          {hasMoreComments && (
+            <button
+              type="button"
+              onClick={loadMoreComments}
+              disabled={loadingMore}
+              className="w-full rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {loadingMore
+                ? (isHe ? 'טוען…' : 'Loading…')
+                : (isHe ? 'טען עוד תגובות' : 'Load more comments')}
+            </button>
+          )}
         </div>
       )}
     </div>
