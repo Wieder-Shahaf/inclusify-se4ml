@@ -85,11 +85,14 @@ class Settings(BaseSettings):
     # LoRA is fine-tuned for structured span detection and degrades a yes/no
     # moderation prompt. Confirmed live via GET /v1/models on the Modal endpoint.
     VLLM_BASE_MODEL_NAME: str = "Qwen/Qwen2.5-3B-Instruct"
-    # Forum moderation sits on the user's submit path, so its classify call gets
-    # a SHORT wall-clock bound (not the 120s analysis timeout). On exceeding it
-    # — e.g. a Modal GPU cold start — classify fails open to the lexicon so the
-    # request returns fast and the post is never lost to a client disconnect.
-    MODERATION_TIMEOUT_S: float = 8.0
+    # Forum moderation sits on the user's submit path and is FAIL-CLOSED: a
+    # post/comment/DM is only approved on a real HTTP 200 verdict from vLLM.
+    # So this bound must OUT-WAIT a scale-to-zero GPU cold start (~2-3 min on
+    # Modal), not cut it short. At the old 8s every first write after idle
+    # timed out, fell open to "ok", and published unchecked.
+    # Ceiling: nginx's proxy_read_timeout is 300s (see nginx/nginx.conf), so
+    # stay under it — otherwise the edge 504s before the backend can answer.
+    MODERATION_TIMEOUT_S: float = 240.0
     # Per-call cap for the optional post-analysis suggestion regeneration.
     # These run sequentially per finding AFTER the model is already warm, so a
     # few seconds each is normal — without this cap they inherit VLLM_TIMEOUT

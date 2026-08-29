@@ -6,6 +6,19 @@ from app.core.config import settings
 
 AUTH_PATCH = "app.auth.deps.jwt.decode"
 
+
+@pytest.fixture(autouse=True)
+def _mock_moderation_provider(monkeypatch):
+    """Use the deterministic mock provider for moderation.
+
+    Moderation is fail-closed: with the default vllm provider these tests hit
+    an unreachable model, get "unavailable", and every send 503s. They used to
+    pass only because classify failed OPEN to "ok" — i.e. the very hole this
+    suite was silently depending on. Same fixture as test_forum_moderation.py.
+    """
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "mock")
+    monkeypatch.setattr(settings, "MOCK_LLM_DELAY_MS", 0)
+
 SENDER_ID = "11111111-1111-1111-1111-111111111111"
 RECIPIENT_ID = "22222222-2222-2222-2222-222222222222"
 

@@ -52,7 +52,10 @@ function CreatePostForm({ locale, onCreated }: { locale: string; onCreated: () =
       toast.success(isHe ? 'הפוסט פורסם!' : 'Post published!');
       onCreated();
     } catch (err) {
-      if (err instanceof ForumApiError && err.code === 'moderation_blocked') {
+      if (
+        err instanceof ForumApiError &&
+        (err.code === 'moderation_blocked' || err.code === 'moderation_unavailable')
+      ) {
         setBlockedReason(err.message);
       } else if (err instanceof ForumApiError && err.code === 'rate_limited') {
         toast.error(isHe ? 'את/ה מפרסם/ת מהר מדי, נסה/י שוב בעוד רגע' : "You're posting too fast — try again shortly");

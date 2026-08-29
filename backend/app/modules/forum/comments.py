@@ -9,7 +9,7 @@ from app.modules.forum.antispam import check_forum_limits
 from app.modules.forum.deps import current_user, db_pool
 from app.core.telemetry.forum_metrics import record_forum_action
 from app.modules.forum.moderation import moderate_or_raise
-from app.modules.forum.posts import AUTHOR_SQL, store_media
+from app.modules.forum.posts import AUTHOR_SQL, resolve_media_type, store_media
 from app.modules.forum.schemas import CommentOut
 
 # Flag+auth gating comes from the parent forum router (include_router forwards its deps).
@@ -41,6 +41,7 @@ async def create_comment(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
 
     await check_forum_limits(request, user_id, "comment", media_size=len(data) if data else None)
+    resolve_media_type(file, data)  # cheap 400 before the slow, fail-closed moderation call
     await moderate_or_raise(body)
     media_ref, media_type = await store_media(file, data)
 

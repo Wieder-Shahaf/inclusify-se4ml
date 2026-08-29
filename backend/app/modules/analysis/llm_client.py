@@ -524,12 +524,19 @@ class VLLMClient:
     async def classify(self, text: str) -> str:
         """Single-shot forum moderation verdict against the BASE model.
 
-        Returns "harmful" or "ok". Fail-open: on breaker-open, timeout, or any
-        error returns "ok" so a model outage (e.g. Modal cold start) degrades
-        moderation to the lexicon instead of blocking all forum writes (NFR-X6).
+        Returns "harmful", "ok", or "unavailable". FAIL-CLOSED: "ok" is only
+        ever returned for a real HTTP 200 verdict from vLLM. On breaker-open,
+        timeout, or any error the answer is "unavailable" and the caller
+        (``forum/moderation.py``) refuses the write.
+
+        This used to fail open to "ok". With an 8s bound against a ~2-3 min
+        Modal cold start, EVERY first post after idle skipped the classifier
+        and published unchecked — the lexicon is a ~15-term denylist, so
+        anything subtler than a slur went straight through.
         """
         if vllm_breaker.current_state == "open":
-            return "ok"
+            logger.warning("Moderation classify: circuit breaker open → unavailable")
+            return "unavailable"
 
         async def _call() -> str:
             async with self._get_semaphore():
@@ -555,13 +562,13 @@ class VLLMClient:
                 return parse_moderation_verdict(content)
 
         try:
-            # Hard wall-clock bound over the WHOLE call (semaphore wait + all
-            # cold-start redirects), so moderation can never hold the submit
-            # request for minutes. Timeout/error → fail open (lexicon still applied).
+            # Wall-clock bound over the WHOLE call (semaphore wait + every
+            # cold-start redirect). It must out-wait a GPU cold start, not cut
+            # it short: cutting it short is what let unchecked posts through.
             return await asyncio.wait_for(_call(), timeout=settings.MODERATION_TIMEOUT_S)
         except Exception as exc:
-            logger.warning("Moderation classify failed/timed out (fail-open → ok): %s", exc)
-            return "ok"
+            logger.warning("Moderation classify failed/timed out (fail-closed → unavailable): %s", exc)
+            return "unavailable"
 
     @vllm_breaker
     async def _make_request(self, sentence: str) -> Optional[dict]:

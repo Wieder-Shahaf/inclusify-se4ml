@@ -49,7 +49,7 @@ export interface ForumPostDetail {
 // Structured forum write-path error — the moderation reason (422) or a
 // rate-limit signal (429) both need to reach the UI, not just a status code.
 export class ForumApiError extends Error {
-  code: 'moderation_blocked' | 'rate_limited' | 'other';
+  code: 'moderation_blocked' | 'moderation_unavailable' | 'rate_limited' | 'other';
   constructor(code: ForumApiError['code'], message: string) {
     super(message);
     this.code = code;
@@ -70,6 +70,16 @@ async function throwForumError(response: Response): Promise<never> {
   if (response.status === 422) {
     const reason = typeof data?.detail === 'object' ? data.detail.reason : undefined;
     throw new ForumApiError('moderation_blocked', reason || 'Blocked by moderation.');
+  }
+  // 503: moderation is fail-closed and could not reach the model (e.g. a GPU
+  // cold start), so the write was refused WITHOUT being judged. Distinct from
+  // a 422 block — the user should retry, not rewrite.
+  if (response.status === 503) {
+    const reason = typeof data?.detail === 'object' ? data.detail.reason : undefined;
+    throw new ForumApiError(
+      'moderation_unavailable',
+      reason || 'Content review is still warming up — this can take a few minutes. Please try again shortly.'
+    );
   }
   if (response.status === 429) {
     throw new ForumApiError('rate_limited', 'Posting too fast — please slow down.');

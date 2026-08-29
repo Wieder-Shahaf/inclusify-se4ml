@@ -19,24 +19,38 @@ router = APIRouter()
 AUTHOR_SQL = "COALESCE(u.full_name, split_part(u.email, '@', 1))"
 
 
+def resolve_media_type(file: Optional[UploadFile], data: Optional[bytes]) -> Optional[str]:
+    """Content-type check only — no upload. Returns "image"/"video", or None
+    when no file was attached. Raises 400 for anything else.
+
+    Split out of ``store_media`` so callers can reject a bad file BEFORE
+    moderation: moderation is fail-closed and waits out a GPU cold start (up
+    to MODERATION_TIMEOUT_S), and making someone wait minutes to be told their
+    .zip is the wrong type is a papercut. dm.py already validated first; this
+    lets posts/comments match it.
+    """
+    if not data:
+        return None
+    content_type = file.content_type or "" if file else ""
+    if content_type.startswith("image/"):
+        return "image"
+    if content_type.startswith("video/"):
+        return "video"
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Unsupported media type; only images or videos are allowed",
+    )
+
+
 async def store_media(file: Optional[UploadFile], data: Optional[bytes]) -> tuple[Optional[str], Optional[str]]:
     """Validate + upload optional post/comment media.
 
     Returns (media_ref, media_type), both None when no file was attached.
     Raises 400 for any content-type that isn't image/* or video/*.
     """
-    if not data:
+    media_type = resolve_media_type(file, data)
+    if media_type is None:
         return None, None
-    content_type = file.content_type or "" if file else ""
-    if content_type.startswith("image/"):
-        media_type = "image"
-    elif content_type.startswith("video/"):
-        media_type = "video"
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unsupported media type; only images or videos are allowed",
-        )
     sha256 = hashlib.sha256(data).hexdigest()
     media_ref = await blob_storage.upload_file_bytes(sha256, file.filename or "upload", data)
     # Storage unconfigured (e.g. no Azurite locally) -> save without media rather than fail the post.
@@ -55,6 +69,7 @@ async def create_post(
     user_id = user["sub"]
     data = await file.read() if file else None
     await check_forum_limits(request, user_id, "post", media_size=len(data) if data else None)
+    resolve_media_type(file, data)  # cheap 400 before the slow, fail-closed moderation call
     await moderate_or_raise(f"{title}\n{body}")
     media_ref, media_type = await store_media(file, data)
 
