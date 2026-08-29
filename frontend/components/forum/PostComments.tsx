@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { ImagePlus, Loader2, Send, X } from 'lucide-react';
 import { CommentCard } from '@/components/forum/CommentCard';
 import { ModerationStatus } from '@/components/forum/ModerationStatus';
-import { createComment, useForumPost, ForumApiError } from '@/lib/api/forum';
+import { createComment, usePostComments, ForumApiError } from '@/lib/api/forum';
 
 const MAX_MEDIA_BYTES = 50 * 1024 * 1024;
 
@@ -23,7 +23,8 @@ export function PostComments({
   onCommentAdded?: () => void;
 }) {
   const isHe = locale === 'he';
-  const { detail, isLoading, refresh } = useForumPost(postId);
+  const { comments, isLoading, hasMoreComments, loadingMore, loadMoreComments, refresh } =
+    usePostComments(postId);
   const [body, setBody] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [checking, setChecking] = useState(false);
@@ -76,9 +77,21 @@ export function PostComments({
         </div>
       ) : (
         <div className="space-y-3">
-          {(detail?.comments ?? []).map((comment) => (
+          {comments.map((comment) => (
             <CommentCard key={comment.comment_id} comment={comment} locale={locale} />
           ))}
+          {hasMoreComments && (
+            <button
+              type="button"
+              onClick={loadMoreComments}
+              disabled={loadingMore}
+              className="w-full rounded-lg border border-slate-200 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {loadingMore
+                ? (isHe ? 'טוען…' : 'Loading…')
+                : (isHe ? 'טען עוד תגובות' : 'Load more comments')}
+            </button>
+          )}
         </div>
       )}
 

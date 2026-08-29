@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from app.core import blob_storage
 from app.modules.admin.router import ws_manager
 from app.modules.forum.antispam import check_forum_limits
+from app.modules.forum.cursor import decode_cursor, page_with_cursor
 from app.modules.forum.deps import current_user, db_pool
 from app.core.telemetry.forum_metrics import record_forum_action
 from app.modules.forum.moderation import moderate_or_raise
@@ -39,13 +40,27 @@ _INSERT_DM_SQL = """
     FROM ins JOIN users u ON u.user_id = ins.sender_id
 """
 
+# message_id tie-breaks created_at so the ordering is total: two messages can
+# share a timestamp, and a non-unique sort key has no stable "next" — the tie
+# group can repeat across pages or be skipped. Same reasoning as the feed.
 _THREAD_SQL = """
     SELECT message_id, sender_id, recipient_id, body, media_ref, media_type, created_at, read_at
     FROM direct_messages
     WHERE ((sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1))
       AND NOT ($1 = ANY(deleted_by))
-    ORDER BY created_at DESC
+    ORDER BY created_at DESC, message_id DESC
     LIMIT $3 OFFSET $4
+"""
+
+# Paging backwards into history: strictly older than the oldest message held.
+_THREAD_BEFORE_SQL = """
+    SELECT message_id, sender_id, recipient_id, body, media_ref, media_type, created_at, read_at
+    FROM direct_messages
+    WHERE ((sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1))
+      AND NOT ($1 = ANY(deleted_by))
+      AND (created_at, message_id) < ($4, $5)
+    ORDER BY created_at DESC, message_id DESC
+    LIMIT $3
 """
 
 # Latest message per counterpart: window down to one row/counterpart, then
@@ -77,6 +92,7 @@ _CONVERSATIONS_SQL = """
     ) t
     JOIN users u ON u.user_id = t.counterpart_id
     ORDER BY t.created_at DESC
+    LIMIT $2
 """
 
 _SEARCH_USERS_SQL = """
@@ -224,6 +240,15 @@ async def send_dm(
     return message
 
 
+# One row per counterpart, so this is bounded by the number of people the
+# caller has ever messaged — not by message volume. It is capped anyway because
+# the query does an unread-count and a read-receipt lookup PER ROW, so an
+# unbounded result is unbounded work. No cursor: at this ceiling the list is
+# complete for anything this app will see, and paging a sidebar that already
+# scrolls would add a control nobody needs.
+CONVERSATIONS_CAP = 500
+
+
 @router.get("/dm/conversations")
 async def list_conversations(
     user: dict = Depends(current_user),
@@ -231,7 +256,7 @@ async def list_conversations(
 ):
     """The caller's conversation list — latest message per counterpart."""
     async with pool.acquire() as conn:
-        rows = await conn.fetch(_CONVERSATIONS_SQL, user["sub"])
+        rows = await conn.fetch(_CONVERSATIONS_SQL, user["sub"], CONVERSATIONS_CAP)
     conversations = [_row_to_conversation(r) for r in rows]
     for c in conversations:
         c["online"] = ws_manager.is_online(c["counterpart_id"])
@@ -256,21 +281,41 @@ async def get_thread(
     other_user_id: str,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0, le=1_000_000),
+    cursor: Optional[str] = Query(
+        None, description="next_cursor from a previous page — returns OLDER messages."
+    ),
     user: dict = Depends(current_user),
     pool=Depends(db_pool),
 ):
-    """The two-party thread, oldest→newest within the page (RBAC: caller-scoped)."""
+    """The two-party thread, oldest→newest within the page (RBAC: caller-scoped).
+
+    The newest messages come first without a cursor, which is the end of the
+    conversation a reader wants. `cursor` then walks backwards into history;
+    `next_cursor` is null once the thread has been read to its start. `offset`
+    still works for older callers, but it slides under concurrent sending — a
+    message that arrives mid-read shifts every older row by one.
+    """
     if not _is_uuid(other_user_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
+    caller = user["sub"]
     async with pool.acquire() as conn:
-        rows = await conn.fetch(_THREAD_SQL, user["sub"], other_user_id, limit, offset)
+        if cursor:
+            created_at, message_id = decode_cursor(cursor)
+            rows = await conn.fetch(
+                _THREAD_BEFORE_SQL, caller, other_user_id, limit + 1, created_at, message_id
+            )
+        else:
+            rows = await conn.fetch(
+                _THREAD_SQL, caller, other_user_id, limit + 1, offset
+            )
 
-    messages = [_row_to_message(r) for r in reversed(rows)]
+    page, next_cursor = page_with_cursor(list(rows), limit, "created_at", "message_id")
     return {
-        "messages": messages,
+        "messages": [_row_to_message(r) for r in reversed(page)],
         "limit": limit,
         "offset": offset,
+        "next_cursor": next_cursor,
         "other_online": ws_manager.is_online(other_user_id),
     }
 

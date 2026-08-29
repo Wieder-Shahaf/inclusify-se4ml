@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import useSWR from 'swr';
+import useSWRInfinite from 'swr/infinite';
 import { fetchWithAuth } from './client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
@@ -39,11 +40,14 @@ export interface ForumComment {
 
 export interface ForumPostsResponse {
   posts: ForumPost[];
+  // Echo as ?cursor= for the next page; null means this was the last page.
+  next_cursor: string | null;
 }
 
 export interface ForumPostDetail {
   post: ForumPost;
   comments: ForumComment[];
+  comments_next_cursor: string | null;
 }
 
 // Structured forum write-path error — the moderation reason (422) or a
@@ -95,13 +99,39 @@ const fetcher = async (url: string) => {
   return response.json();
 };
 
-export function useForumPosts(limit = 20, offset = 0) {
-  const { data, error, isLoading, mutate } = useSWR<ForumPostsResponse>(
-    `${API_BASE_URL}/api/v1/forum/posts?limit=${limit}&offset=${offset}`,
-    fetcher,
-    { revalidateOnFocus: false }
-  );
-  return { posts: data?.posts, isLoading, error, refresh: mutate };
+// Cursor pages, accumulated. useSWRInfinite (already part of swr — no new
+// dependency) owns the page array and revalidates every loaded page on
+// refresh(), so a new post or a reaction still updates a page the reader
+// scrolled past.
+//
+// getKey returns null to stop: SWR asks for page N given page N-1's data, and
+// a null next_cursor means there is nothing after it. That is what ends the
+// list — never "the page looked full", which is wrong precisely when the total
+// is a multiple of the page size.
+export function useForumPosts(limit = 20) {
+  const getKey = (index: number, previous: ForumPostsResponse | null) => {
+    if (previous && !previous.next_cursor) return null;
+    if (index === 0) return `${API_BASE_URL}/api/v1/forum/posts?limit=${limit}`;
+    return `${API_BASE_URL}/api/v1/forum/posts?limit=${limit}&cursor=${encodeURIComponent(
+      previous!.next_cursor!
+    )}`;
+  };
+
+  const { data, error, isLoading, isValidating, size, setSize, mutate } =
+    useSWRInfinite<ForumPostsResponse>(getKey, fetcher, { revalidateOnFocus: false });
+
+  const pages = data ?? [];
+  return {
+    posts: data ? pages.flatMap((p) => p.posts) : undefined,
+    isLoading,
+    // Only a Load-more fetch, not the initial load or a background revalidation
+    // of pages already on screen.
+    isLoadingMore: isValidating && size > pages.length,
+    hasMore: pages.length > 0 && Boolean(pages[pages.length - 1].next_cursor),
+    loadMore: () => setSize(size + 1),
+    error,
+    refresh: mutate,
+  };
 }
 
 export function useForumPost(postId: string | null) {
@@ -113,6 +143,50 @@ export function useForumPost(postId: string | null) {
   return { detail: data, isLoading, error, refresh: mutate };
 }
 
+// Post detail plus its comments, paging forward from the first page the detail
+// carries. Both the inline feed section and the standalone post page need the
+// identical thing, so the walk lives here rather than twice in the UI.
+export function usePostComments(postId: string | null) {
+  const { detail, error, isLoading, refresh } = useForumPost(postId);
+  const [extra, setExtra] = useState<ForumComment[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  // A refresh re-fetches only the first page, so pages walked on top of it are
+  // stale the moment the post changes underneath. Drop them and start over
+  // rather than show a first page joined to a stale tail.
+  const firstPageCursor = detail?.comments_next_cursor ?? null;
+  useEffect(() => {
+    setExtra([]);
+    setCursor(null);
+  }, [postId, firstPageCursor]);
+
+  const nextCursor = extra.length ? cursor : firstPageCursor;
+
+  const loadMoreComments = async () => {
+    if (!postId || !nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await getMoreComments(postId, nextCursor);
+      setExtra((prev) => [...prev, ...res.comments]);
+      setCursor(res.next_cursor);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  return {
+    detail,
+    comments: [...(detail?.comments ?? []), ...extra],
+    isLoading,
+    error,
+    hasMoreComments: Boolean(nextCursor),
+    loadingMore,
+    loadMoreComments,
+    refresh,
+  };
+}
+
 export async function createPost(title: string, body: string, file?: File | null): Promise<ForumPost> {
   const formData = new FormData();
   formData.append('title', title);
@@ -122,6 +196,19 @@ export async function createPost(title: string, body: string, file?: File | null
     method: 'POST',
     body: formData,
   });
+  if (!response.ok) await throwForumError(response);
+  return response.json();
+}
+
+// Older comments beyond the page the post detail carried. Comments read
+// forward, so this walks toward newer ones.
+export async function getMoreComments(
+  postId: string,
+  cursor: string
+): Promise<{ comments: ForumComment[]; next_cursor: string | null }> {
+  const response = await fetchWithAuth(
+    `${API_BASE_URL}/api/v1/forum/posts/${postId}/comments?cursor=${encodeURIComponent(cursor)}`
+  );
   if (!response.ok) await throwForumError(response);
   return response.json();
 }

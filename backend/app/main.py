@@ -174,6 +174,33 @@ async def _migrate_one_active_job(pool) -> None:
         logger.warning("one-active-job-per-document migration skipped: %s", e)
 
 
+async def _migrate_forum_keyset_indexes(pool) -> None:
+    """Idempotent: composite indexes for the forum's keyset paging (migration 017).
+
+    The feed/comments/DM thread page by (created_at, id). Indexing that exact
+    pair turns a page into a range scan whose cost is independent of how deep
+    the reader has scrolled, which OFFSET can never be — it walks and discards
+    every skipped row.
+    """
+    if pool is None:
+        return
+    statements = (
+        "CREATE INDEX IF NOT EXISTS idx_forum_posts_keyset "
+        "ON forum_posts (created_at DESC, post_id DESC)",
+        "CREATE INDEX IF NOT EXISTS idx_forum_comments_keyset "
+        "ON forum_comments (post_id, created_at ASC, comment_id ASC)",
+        "CREATE INDEX IF NOT EXISTS idx_dm_thread_keyset "
+        "ON direct_messages (sender_id, recipient_id, created_at DESC, message_id DESC)",
+    )
+    try:
+        async with pool.acquire(timeout=10.0) as conn:
+            for sql in statements:
+                await conn.execute(sql)
+        logger.info("forum keyset indexes ensured (idempotent)")
+    except Exception as e:
+        logger.warning("forum keyset index migration skipped: %s", e)
+
+
 async def _migrate_user_delete_cascade(pool) -> None:
     """Idempotent: deleting a user removes that user's data (migration 016).
 
@@ -285,6 +312,7 @@ async def lifespan(app: FastAPI):
     await _migrate_one_active_job(app.state.db_pool)
     await _migrate_feedback_one_vote(app.state.db_pool)
     await _migrate_user_delete_cascade(app.state.db_pool)
+    await _migrate_forum_keyset_indexes(app.state.db_pool)
 
     # Startup: create SQLAlchemy tables (for FastAPI Users)
     try:

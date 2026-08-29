@@ -39,6 +39,9 @@ export interface ThreadResponse {
   messages: DmMessage[];
   limit: number;
   offset: number;
+  // Pass back as `cursor` to load the messages BEFORE this page. Null once the
+  // thread has been read back to its first message.
+  next_cursor: string | null;
   other_online: boolean;
 }
 
@@ -101,13 +104,19 @@ export async function getConversations(): Promise<Conversation[]> {
   return data.conversations;
 }
 
+// Without a cursor this is the newest page — the end of the conversation, which
+// is where a reader wants to land. Pass next_cursor to walk BACKWARDS into
+// history; the response is always oldest-to-newest within the page.
 export async function getThread(
   otherUserId: string,
   limit = 50,
-  offset = 0
+  cursor?: string | null
 ): Promise<ThreadResponse> {
+  const query = cursor
+    ? `limit=${limit}&cursor=${encodeURIComponent(cursor)}`
+    : `limit=${limit}`;
   const response = await fetchWithAuth(
-    `${API_BASE_URL}/api/v1/forum/dm/${otherUserId}?limit=${limit}&offset=${offset}`
+    `${API_BASE_URL}/api/v1/forum/dm/${otherUserId}?${query}`
   );
   if (!response.ok) throw new Error(`Failed to load thread: ${response.status}`);
   return response.json();
