@@ -110,54 +110,8 @@ def _instrument_fastapi(app) -> None:
     _instrument_guarded("fastapi", lambda: _fastapi_instrument(app))
 
 
-def _patch_otel_route_details_for_included_routers() -> None:
-    """Work around a crash in opentelemetry-instrumentation-fastapi's route
-    lookup on this fastapi version's ``_IncludedRouter`` wrapper.
-
-    fastapi==0.141.1 wraps routers added via ``include_router`` (every
-    ``/api/v1/<feature>`` mount in main.py) in a ``fastapi.routing._IncludedRouter``
-    that has no ``.path`` attribute. opentelemetry-instrumentation-fastapi==0.62b1's
-    ``_get_route_details`` already guards the FULL-match branch against that
-    (AttributeError -> falls back to scope["path"]), but the PARTIAL-match
-    branch — hit on every method that isn't registered on the matched route,
-    e.g. a CORS preflight OPTIONS against a POST-only endpoint — has no such
-    guard and raises, crashing the ASGI call before CORSMiddleware ever runs.
-    That turns every cross-origin OPTIONS to a sub-router route (analyze,
-    ingestion/upload, ...) into a 500 the browser reports as a CORS failure.
-    Mirrors the library's own FULL-match fallback for the PARTIAL branch.
-    Safe to drop once upstream ships a fix for newer fastapi routers.
-    """
-    import opentelemetry.instrumentation.fastapi as _mod
-    from starlette.routing import Match, Route
-
-    def _get_route_details(scope):
-        app = scope["app"]
-        route = None
-        for starlette_route in app.routes:
-            match, _ = (
-                Route.matches(starlette_route, scope)
-                if isinstance(starlette_route, Route)
-                else starlette_route.matches(scope)
-            )
-            if match == Match.FULL:
-                try:
-                    route = starlette_route.path
-                except AttributeError:
-                    route = scope.get("path")
-                break
-            if match == Match.PARTIAL:
-                try:
-                    route = starlette_route.path
-                except AttributeError:
-                    route = scope.get("path")
-        return route
-
-    _mod._get_route_details = _get_route_details
-
-
 def _fastapi_instrument(app) -> None:
     from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-    _patch_otel_route_details_for_included_routers()
     FastAPIInstrumentor.instrument_app(app)
     # We're called from lifespan startup, and Starlette has ALREADY built and
     # cached app.middleware_stack on the lifespan __call__ that got us here.
