@@ -248,3 +248,164 @@ def test_worker_job_timeout_covers_real_pdf_jobs():
     from app.modules.queue.worker import WorkerSettings
 
     assert WorkerSettings.job_timeout == 900
+
+
+class _FakeRedisTime:
+    """Redis stand-in with a controllable server clock and a real-enough zset."""
+
+    def __init__(self, now: float = 1_000_000.0):
+        self.now = now
+        self.z: dict[str, float] = {}    # seen
+        self.z2: dict[str, float] = {}   # warm
+
+    def _set(self, key):
+        from app.modules.queue.presence import WORKER_WARM_ZSET
+        return self.z2 if key == WORKER_WARM_ZSET else self.z
+
+    async def time(self):
+        return int(self.now), int((self.now % 1) * 1_000_000)
+
+    async def zadd(self, key, mapping):
+        self._set(key).update(mapping)
+
+    async def zrem(self, key, member):
+        self._set(key).pop(member, None)
+
+    async def zremrangebyscore(self, key, lo, hi):
+        cutoff = float(str(hi).lstrip("("))
+        d = self._set(key)
+        for m in [m for m, sc in d.items() if sc <= cutoff]:
+            del d[m]
+
+    async def zcount(self, key, lo, hi):
+        cutoff = float(str(lo).lstrip("("))
+        return sum(1 for sc in self._set(key).values() if sc > cutoff)
+
+
+@pytest.mark.asyncio
+async def test_warm_worker_set_decays_instead_of_latching():
+    """A worker that stops beating must stop counting as warm.
+
+    This is why presence is a scored set and not a flag: a flag survives the
+    worker that set it, so a replica that warmed and then died would report a
+    warm queue to anything that asked — including the stress harness, whose
+    timing bounds are only meaningful against a running system.
+    """
+    from app.modules.queue.presence import (
+        WORKER_WARM_HEARTBEAT_S,
+        WORKER_WARM_STALE_AFTER_S,
+        count_workers,
+        publish_presence,
+    )
+
+    r = _FakeRedisTime()
+    await publish_presence(r, warm=True)
+    assert await count_workers(r) == (1, 1)
+
+    r.now += WORKER_WARM_HEARTBEAT_S
+    await publish_presence(r, warm=True)
+    assert await count_workers(r) == (1, 1), "a beating worker must stay warm"
+
+    r.now += WORKER_WARM_STALE_AFTER_S + 1
+    assert await count_workers(r) == (0, 0), "a silent worker must not still read as warm"
+    assert r.z == {} and r.z2 == {}, "decayed entries should be pruned, not just filtered"
+
+
+@pytest.mark.asyncio
+async def test_a_partly_warm_fleet_does_not_read_as_ready(monkeypatch):
+    """One warm replica among cold ones must not satisfy a readiness check.
+
+    `--scale worker=N` starts N replicas that each warm independently. Gating on
+    "at least one warm" would open the measured window while the rest were still
+    loading models, and their jobs would pay that cost — which is what inflated
+    the queue-stress bounds in the first place. `seen` is the denominator that
+    makes the difference visible.
+    """
+    from app.modules.queue.presence import count_workers, publish_presence
+
+    from app.modules.queue import presence as presence_mod
+
+    r = _FakeRedisTime()
+    # Two replicas start; only the first finishes warming. A second replica is a
+    # second process, so it differs by its id — patch that rather than teaching
+    # the fake to rewrite members, which would disagree with zrem.
+    await publish_presence(r, warm=True)
+    monkeypatch.setattr(presence_mod, "worker_id", lambda: "replica-2:2")
+    await publish_presence(r, warm=False)
+
+    seen, warm = await count_workers(r)
+    assert (seen, warm) == (2, 1), f"expected a 1-of-2 fleet, got warm={warm} seen={seen}"
+    assert warm != seen, "a partly warm fleet must not satisfy warm == seen"
+
+    # It finishes warming — now the fleet is ready.
+    await publish_presence(r, warm=True)
+    assert await count_workers(r) == (2, 2)
+
+
+@pytest.mark.asyncio
+async def test_shutdown_leaves_the_warm_set_immediately():
+    """A clean shutdown deregisters rather than waiting to decay out."""
+    from app.modules.queue.presence import count_workers, publish_presence
+
+    r = _FakeRedisTime()
+    await publish_presence(r, warm=True)
+    assert await count_workers(r) == (1, 1)
+
+    await _shutdown({"redis": r, "presence_task": None, "dispatcher_task": None})
+    assert await count_workers(r) == (0, 0), "shutdown should have removed this replica"
+
+
+@pytest.mark.asyncio
+async def test_a_restarted_replica_does_not_inherit_its_own_warmth():
+    """A replica that crashes and restarts must come back cold.
+
+    Containerised workers restart as PID 1 on the same hostname, so a restart
+    reuses the same id, and a crash runs no shutdown to deregister. Without an
+    explicit retraction the previous life's warm entry is still inside the
+    freshness window, and the fleet reads fully warm while this replica is
+    loading models — the gate would open on exactly the state it exists to
+    reject.
+    """
+    from app.modules.queue.presence import count_workers, publish_presence
+
+    r = _FakeRedisTime()
+    await publish_presence(r, warm=True)
+    assert await count_workers(r) == (1, 1)
+
+    # Crash: no shutdown runs. Restart: same id, and not yet warm.
+    await publish_presence(r, warm=False)
+    seen, warm = await count_workers(r)
+    assert (seen, warm) == (1, 0), (
+        f"a restarted replica inherited its own warmth: seen={seen} warm={warm}"
+    )
+
+    # And it becomes warm again only once it actually finishes warming.
+    await publish_presence(r, warm=True)
+    assert await count_workers(r) == (1, 1)
+
+
+def test_presence_stays_importable_without_the_backend_dependencies():
+    """presence.py must not grow an import the queue-stress harness cannot meet.
+
+    That harness runs on a bare CI runner with four packages installed, not in
+    the backend image. Reaching app.core.blob_storage — and therefore the Azure
+    SDK — from this import path kills it before it runs a single assertion,
+    which is exactly how this module came to be separate from worker.py.
+    """
+    import ast
+    import pathlib
+
+    from app.modules.queue import presence
+
+    tree = ast.parse(pathlib.Path(presence.__file__).read_text())
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module.split(".")[0])
+
+    assert imported <= {"os", "socket"}, (
+        f"presence.py grew imports beyond the stdlib: {sorted(imported - {'os', 'socket'})} — "
+        f"the queue-stress harness imports this module on a runner that has none of them"
+    )

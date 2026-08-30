@@ -174,6 +174,50 @@ class Scenario:
         ]
 
 
+async def wait_for_a_warm_worker(arq_redis, timeout_s: float) -> float:
+    """Block until a worker replica reports it is past its Docling warm-up.
+
+    The bounds below describe a RUNNING system, not a booting one. A worker
+    warms Docling in its own on_startup — model load, plus a Hugging Face fetch
+    if the image cache is cold — and a job enqueued during that window waits for
+    it. That inflates the AC-B2 wait with one-time boot cost which has nothing
+    to do with fairness.
+
+    This used to be masked. The backend awaited its own warm-up inside the
+    lifespan, so `/api/v1/config` — the readiness gate CI waits on — could not
+    answer until roughly as long as a worker needs for the same work, and the
+    harness measured a warm system by coincidence. The backend warms in the
+    background now (blocking it made the API 502 every route, /health
+    included), so the dependency has to be stated rather than assumed.
+
+    Returns seconds waited, for the run log.
+    """
+    # presence, not worker: worker pulls in blob_storage and the Azure SDK,
+    # which this harness's CI runner does not install.
+    from app.modules.queue.presence import count_workers
+
+    t0 = time.monotonic()
+    deadline = t0 + timeout_s
+    seen = warm = 0
+    while time.monotonic() < deadline:
+        seen, warm = await count_workers(arq_redis)
+        # EVERY live replica, not just one. Jobs are dispatched across the whole
+        # fleet, so a single warm worker among N cold ones still leaves most of
+        # this run paying model-load time. Comparing warm to seen needs no
+        # replica count from the caller, so it cannot be given the wrong one.
+        if seen >= 1 and warm == seen:
+            elapsed = time.monotonic() - t0
+            logger.info("%d/%d worker(s) warm after %.1fs — measuring from here",
+                        warm, seen, elapsed)
+            return elapsed
+        await asyncio.sleep(POLL_INTERVAL)
+    raise AssertionError(
+        f"only {warm}/{seen} worker(s) warm after {timeout_s:.0f}s — the timing bounds below "
+        f"would be measuring a booting stack, not a running one. A replica whose Docling "
+        f"warm-up failed stays out of the warm set on purpose; check the worker logs."
+    )
+
+
 async def submit_scenario(
     session: aiohttp.ClientSession, host: str, cfg: argparse.Namespace, arq_redis
 ) -> Scenario:
@@ -378,6 +422,9 @@ async def main(argv: list[str] | None = None) -> int:
 
     pg_pool, arq_redis = await _connect(args)
     try:
+        # Warm first, measure second — see wait_for_a_warm_worker's docstring.
+        await wait_for_a_warm_worker(arq_redis, timeout_s=args.timeout_s)
+
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as session:
             t_start = time.monotonic()
             scenario = await submit_scenario(session, args.host, args, arq_redis)

@@ -24,7 +24,11 @@ _hybrid_chunker = None
 # are touched from multiple threads at once. Unguarded, two jobs each built a
 # converter and loaded a second copy of the models (seen in production as
 # "Docling converter initialized" twice in the same millisecond).
-_init_lock = threading.Lock()
+#
+# Reentrant because _warm_up_sync holds it across calls that acquire it again
+# (see there): the weights load lazily inside convert(), not in the converter
+# build, so guarding only the build leaves the expensive part unsynchronised.
+_init_lock = threading.RLock()
 
 def _get_hybrid_chunker():
     global _hybrid_chunker
@@ -467,24 +471,36 @@ def _warm_up_sync() -> None:
     import io
     from pypdf import PdfWriter
 
-    converter = _get_docling_converter(False)
-    _get_hybrid_chunker()
+    # _init_lock is held across the convert(), not just the converter build.
+    # DocumentConverter caches its pipeline on itself and loads the weights on
+    # first convert(), so a real upload fetching the same cached instance from
+    # _get_docling_converter would otherwise call convert() concurrently and
+    # race that lazy init. This used to be unreachable because the warm-up
+    # finished before the app served a request; it runs in the background now
+    # (app/main.py's lifespan), so the window is real.
+    #
+    # An upload arriving mid-warm-up therefore blocks in _get_docling_converter
+    # until the pipeline is built — waiting for a model load it would otherwise
+    # have had to do itself, which is the point of warming at all.
+    with _init_lock:
+        converter = _get_docling_converter(False)
+        _get_hybrid_chunker()
 
-    writer = PdfWriter()
-    writer.add_blank_page(width=72, height=72)
-    buf = io.BytesIO()
-    writer.write(buf)
-    fd, path = tempfile.mkstemp(suffix=".pdf")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(buf.getvalue())
-        converter.convert(path)
-    finally:
-        if os.path.exists(path):
-            try:
-                os.unlink(path)
-            except OSError:
-                pass
+        writer = PdfWriter()
+        writer.add_blank_page(width=72, height=72)
+        buf = io.BytesIO()
+        writer.write(buf)
+        fd, path = tempfile.mkstemp(suffix=".pdf")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(buf.getvalue())
+            converter.convert(path)
+        finally:
+            if os.path.exists(path):
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
 
 
 async def warm_up_docling() -> None:
@@ -497,4 +513,4 @@ async def warm_up_docling() -> None:
     logger.info("Docling warm-up started — loading model weights")
     _t0 = time.monotonic()
     await loop.run_in_executor(None, _warm_up_sync)
-    logger.info("Docling warm-up complete: elapsed_s=%.1f", time.monotonic() - _t0)
+    logger.info("Docling warm-up complete: elapsed_s=%.1f", time.monotonic() - _t0)

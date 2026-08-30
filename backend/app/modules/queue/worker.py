@@ -33,6 +33,12 @@ from app.modules.queue.tasks import process_analysis
 
 logger = logging.getLogger(__name__)
 
+from app.modules.queue.presence import (  # noqa: E402  (kept beside its users)
+    WORKER_WARM_HEARTBEAT_S,
+    deregister,
+    publish_presence,
+)
+
 
 def _redis_settings() -> RedisSettings:
     return RedisSettings.from_dsn(settings.REDIS_URL)
@@ -153,11 +159,36 @@ async def _startup(ctx):
     # the first job paid model download + init (~14s observed) out of its own
     # job_timeout budget, and a slow HF Hub could fail it outright.
     # Lazy import: keeps Docling out of the worker's import path (see tasks.py).
+    # Join `seen` and start beating BEFORE warming: a reader has to be able to
+    # see that this replica exists and is not yet warm, or "warm == seen" would
+    # read true simply because a cold replica had not announced itself.
+    state = ctx["presence_state"] = {"warm": False}
+    try:
+        await publish_presence(ctx["redis"], warm=False)
+        ctx["presence_task"] = asyncio.create_task(_presence_heartbeat(ctx["redis"], state))
+    except Exception as e:
+        logger.warning("could not publish worker presence: %s", e)
+
     try:
         from app.modules.ingestion.service import warm_up_docling
         await warm_up_docling()
     except Exception as e:
+        # Deliberately stays out of `warm`. This replica will load the models on
+        # its first job, so anything gating on a warm fleet should keep waiting
+        # (and fail loudly) rather than measure a worker that is still cold.
         logger.warning("Docling warm-up failed (will retry on first job): %s", e)
+    else:
+        state["warm"] = True
+        with contextlib.suppress(Exception):
+            await publish_presence(ctx["redis"], warm=True)
+
+    # Publish that this replica is past its warm-up. Nothing else could tell:
+    # a worker has no HTTP surface, so "is the queue actually ready" was only
+    # ever answerable by submitting a job and seeing how long it took. The
+    # stress harness needs it to know when its timing bounds become meaningful
+    # — a job enqueued mid-warm-up waits for the model load, which is boot cost,
+    # not unfairness. Best-effort: readiness reporting must never be the thing
+    # that stops a worker from working.
 
     if not settings.FEATURE_QUEUE:
         logger.info("_startup: FEATURE_QUEUE is off — dispatcher not started")
@@ -185,7 +216,39 @@ async def _startup(ctx):
     )
 
 
+# Which worker replicas are warm RIGHT NOW: a sorted set of replica ids scored
+# by their last heartbeat. Deliberately not a single flag — a flag latches. One
+# that warmed, set it, then died would keep reporting a warm queue for the whole
+# TTL, which is exactly the cold stack the stress harness must not measure
+# against; and with `--scale worker=N` one warm replica would speak for N-1 cold
+# ones. Scored membership decays instead: a replica that stops beating falls out
+# of the freshness window on its own, a restart re-registers under the same id,
+# and a caller that cares how MANY are warm can count them.
+#
+# Scores come from Redis TIME, not the worker's clock: readers live in other
+# containers, and comparing two container clocks is how a freshness window turns
+# into a coin flip.
+async def _presence_heartbeat(redis, state: dict) -> None:
+    """Keep this replica inside the freshness window for as long as it lives."""
+    while True:
+        await asyncio.sleep(WORKER_WARM_HEARTBEAT_S)
+        try:
+            await publish_presence(redis, warm=state["warm"])
+        except Exception as e:  # never let presence reporting kill the worker
+            logger.warning("worker presence heartbeat failed: %s", e)
+
+
 async def _shutdown(ctx):
+    hb = ctx.get("presence_task")
+    if hb is not None:
+        hb.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await hb
+    redis = ctx.get("redis")
+    if redis is not None:
+        with contextlib.suppress(Exception):
+            await deregister(redis)
+
     task = ctx.get("dispatcher_task")
     if task is not None:
         task.cancel()
