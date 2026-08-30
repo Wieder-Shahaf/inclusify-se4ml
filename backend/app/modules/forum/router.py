@@ -16,7 +16,7 @@ from app.modules.forum import comments as comments_module
 from app.modules.forum import notifications as notifications_module
 from app.modules.forum import posts as posts_module
 from app.modules.forum import reactions as reactions_module
-from app.modules.forum.deps import current_user, require_forum
+from app.modules.forum.deps import current_user, db_pool, require_forum
 from app.modules.forum.dm import router as dm_router
 
 router = APIRouter(dependencies=[Depends(require_forum), Depends(current_user)])
@@ -31,19 +31,38 @@ _MEDIA_REF_RE = re.compile(
 )
 
 
-# ponytail: auth-required + unguessable sha256-based refs guards DM media;
-# per-conversation ACL on media only if the course demo ever needs it. H1: the
-# ref is additionally pinned to files/{sha256}.{ext} in the default container
-# (exactly what upload_file_bytes produces) — without this, any blob:// ref
-# (reports, .txt document text, another container) could be pulled through
-# this authenticated-but-unscoped route. Note this prefix is shared with
-# ingestion uploads (same upload_file_bytes helper), so a source document is
-# reachable by any authenticated user who has its sha256 — same accepted
-# posture as DM media: unguessable, not access-controlled per-owner.
+# The ref shape (files/{sha256}.{ext} in the default container) is shared with
+# ingestion uploads, so shape alone cannot say whether a caller may read a blob:
+# it admits other users' source documents too. Authorisation is therefore a
+# lookup, not a pattern — the ref must be attached to forum content this caller
+# can actually see. Posts and comments are public to signed-in users; a DM
+# attachment is readable only by its two participants; anything else (documents,
+# reports, another user's upload) matches no row and 404s.
+_MEDIA_VISIBLE_SQL = """
+SELECT 1 FROM forum_posts WHERE media_ref = $1
+UNION ALL
+SELECT 1 FROM forum_comments WHERE media_ref = $1
+UNION ALL
+SELECT 1 FROM direct_messages
+ WHERE media_ref = $1
+   AND $2::uuid IN (sender_id, recipient_id)
+   AND NOT ($2::uuid = ANY(deleted_by))
+LIMIT 1
+"""
+
+
 @router.get("/media/{ref:path}")
-async def get_media(ref: str):
-    """Stream a stored media blob (image/video) by its storage ref."""
+async def get_media(
+    ref: str,
+    user: dict = Depends(current_user),
+    pool=Depends(db_pool),
+):
+    """Stream a stored media blob (image/video) the caller is allowed to see."""
     if not _MEDIA_REF_RE.match(ref):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found")
+    async with pool.acquire() as conn:
+        visible = await conn.fetchval(_MEDIA_VISIBLE_SQL, ref, user["sub"])
+    if not visible:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found")
     data = await blob_storage.get(ref)
     if data is None:
