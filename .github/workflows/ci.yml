@@ -39,6 +39,28 @@ jobs:
   backend-test:
     name: Backend Tests
     runs-on: ubuntu-latest
+    # A real PostgreSQL for tests/test_db_integration.py. The rest of the suite
+    # runs against a mocked pool and does not touch this — note PGHOST is still
+    # "" below, so the FastAPI-Users engine cannot bind to it (see the guard in
+    # tests/conftest.py). The integration file connects via TEST_PG_DSN instead,
+    # and creates and drops its own throwaway database.
+    #
+    # No credential handover is involved: this is the same non-secret dev
+    # password committed in .env.example, and the service is provisioned by this
+    # workflow. Contrast the GPU endpoint, which is somebody else's
+    # infrastructure behind a token and is skipped rather than mocked.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: devpassword
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -59,6 +81,10 @@ jobs:
         env:
           PGHOST: ""
           PGPASSWORD: ""
+          # Only tests/test_db_integration.py reads this; everything else keeps
+          # its mocked pool. Separate from PG* on purpose — those stay empty so
+          # the auth engine cannot reach a real database.
+          TEST_PG_DSN: "postgresql://postgres:devpassword@localhost:5432/postgres"
           # C1: config.py hard-fails on short-known-default secrets; a real-looking
           # 48-char literal is fine to commit — it's CI-only, never a live secret.
           JWT_SECRET: "MeSCtFGicG+gC44HNTnrCEaDI9lqqf5aH/t8JdlmZOZcJgs2"
