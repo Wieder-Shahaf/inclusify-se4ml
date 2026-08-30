@@ -91,3 +91,58 @@ async def test_health_db_latency_present(test_client):
     assert "components" in data
     assert "database" in data["components"]
     assert "latency_ms" in data["components"]["database"]
+
+
+@pytest.mark.asyncio
+async def test_startup_does_not_wait_on_the_docling_warm_up(monkeypatch):
+    """A warm-up that never returns must not hold the lifespan open.
+
+    The weights are baked into the image, so this path only runs with a cold
+    cache — and then it fetches from the Hugging Face Hub. An unreachable Hub
+    raises and is caught; a *throttled* one raises nothing and simply crawls,
+    which once left the backend 502-ing every route, /health included, for 25
+    minutes because uvicorn never finished startup.
+
+    A timeout would not be enough: the warm-up runs in a thread via
+    run_in_executor, which is not cancellable, so a bounded await would return
+    while the work carried on unsupervised. It must not be awaited at all.
+    """
+    import asyncio
+
+    from app import main as app_main
+
+    started = asyncio.Event()
+
+    async def _hangs_forever():
+        started.set()
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(app_main, "warm_up_docling", _hangs_forever)
+
+    async def _run_startup():
+        async with app_main.lifespan(app_main.app):
+            # Inside the lifespan == uvicorn would be serving by now.
+            await asyncio.sleep(0)  # let the background task actually start
+            assert started.is_set(), "the warm-up was never scheduled"
+            task = app_main.app.state.docling_warmup
+            assert not task.done(), "the warm-up should still be running in the background"
+            return True
+
+    loop = asyncio.get_running_loop()
+    t0 = loop.time()
+    try:
+        await asyncio.wait_for(_run_startup(), timeout=20)
+    except asyncio.TimeoutError:
+        pytest.fail("startup blocked on the warm-up instead of backgrounding it")
+    elapsed = loop.time() - t0
+
+    assert elapsed < 10, f"startup took {elapsed:.1f}s with a warm-up that never returns"
+
+    # Shutdown must request cancellation rather than leave the task pending —
+    # but must not await it: the real warm-up's run_in_executor future cannot be
+    # cancelled once its thread has started, so awaiting would block shutdown on
+    # exactly the work we refused to block startup on. So assert the request was
+    # made, not that the task has finished unwinding.
+    task = app_main.app.state.docling_warmup
+    assert task.cancelling() > 0 or task.done(), \
+        "shutdown left the warm-up task pending without requesting cancellation"

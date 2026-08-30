@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -323,11 +324,32 @@ async def lifespan(app: FastAPI):
     # Startup: ensure blob storage container exists
     await ensure_container()
 
-    # Startup: pre-load Docling model weights so first upload is instant
-    try:
-        await warm_up_docling()
-    except Exception as e:
-        logger.warning("Docling warm-up failed (will retry on first upload): %s", e)
+    # Startup: pre-load Docling model weights so the first upload is not slow.
+    #
+    # Deliberately NOT awaited. Awaiting it held the lifespan open, and until
+    # that returns uvicorn never completes startup and the edge 502s every
+    # route, /health included — a throttled Hugging Face Hub raises nothing and
+    # simply crawls, which kept a container unreachable for 25 minutes.
+    #
+    # A timeout is NOT the fix: warm_up_docling hands the work to a thread via
+    # run_in_executor, and those are not cancellable (the same trap documented
+    # on ingestion/service.py's document_timeout — a reaped job left Tesseract
+    # burning cores behind every job that followed). wait_for would return
+    # control while the download carried on unsupervised.
+    #
+    # So it runs as a background task: startup completes immediately and the
+    # warm-up lands when it lands. Serving before the warm-up finishes means an
+    # upload can now arrive mid-warm-up, which the converter cache alone did NOT
+    # make safe — the weights load lazily inside convert(), outside the lock that
+    # guards the build. _warm_up_sync holds _init_lock across its convert() so
+    # that upload waits for the pipeline instead of racing it; see the note there.
+    async def _warm_up_docling_bg() -> None:
+        try:
+            await warm_up_docling()
+        except Exception as e:
+            logger.warning("Docling warm-up failed (the first upload will load the weights): %s", e)
+
+    app.state.docling_warmup = asyncio.create_task(_warm_up_docling_bg())
 
     # Startup: initialize Redis for refresh tokens
     try:
@@ -338,6 +360,13 @@ async def lifespan(app: FastAPI):
         app.state.redis = None
 
     yield
+
+    # Shutdown: stop waiting on the warm-up. Cancelling the task does not stop
+    # the executor thread underneath it (see above) — this only drops our
+    # reference so the loop is not left with a pending task on close.
+    warmup = getattr(app.state, "docling_warmup", None)
+    if warmup is not None and not warmup.done():
+        warmup.cancel()
 
     # Shutdown: close Redis
     await close_redis()
